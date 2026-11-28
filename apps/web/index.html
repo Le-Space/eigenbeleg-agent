@@ -50,11 +50,15 @@
 					<a href="#agents" data-i18n="navAgents">Für Agenten</a>
 					<a href="#hilfe" data-i18n="navHelp">Hilfe</a>
 					<a href="#datenschutz" data-i18n="navPrivacy">Datenschutz</a>
+					<!-- On a phone the pill has no room beside the tools; it moves into the menu. -->
+					<button type="button" class="support-pill in-nav" data-donate data-i18n="supportShort">Unterstützen</button>
 				</nav>
 				<div class="tools">
 					<nav class="lang" aria-label="Sprache" data-i18n-aria="langLabel">
 						<a href="?lang=de" hreflang="de" lang="de" data-to="de" aria-label="Deutsch" aria-current="true">DE</a><span class="sep" aria-hidden="true">|</span><a href="?lang=en" hreflang="en" lang="en" data-to="en" aria-label="English">EN</a>
 					</nav>
+					<!-- The amber pill of the Le Space sites: opens the donate dialog at the end of the page. -->
+					<button type="button" class="support-pill" data-donate data-i18n="supportShort">Unterstützen</button>
 					<!-- The GitHub mark as the Le Space sites draw it (Lucide's "github", ISC licence). -->
 					<a class="round" href="https://github.com/Le-Space/eigenbeleg-agent" rel="noopener noreferrer" aria-label="Quellcode auf GitHub" title="Quellcode auf GitHub" data-i18n-aria="githubLabel">
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5a11 11 0 0 0-6 0C8 2 7 2 7 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 6 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" /><path d="M9 18c-4.51 2-5-2-7-2" /></svg>
@@ -435,6 +439,57 @@ claude plugin install eigenbeleg@le-space</pre>
 				<p><span data-i18n="licence">Le Space UG · AGPL-3.0-or-later</span><span id="build" data-release="__BUILD_RELEASE__" data-commit="__BUILD_COMMIT__" data-date="__BUILD_DATE__" hidden></span></p>
 			</footer>
 		</main>
+		<!-- The donate dialog of the Le Space sites (packages/shared DonateModal.svelte in Le-Space/landing),
+		     ported to plain markup: the same four ways, each address checked against its checksum there.
+		     src/donate.js opens it, copies and draws the QR codes; nothing in it is fetched. -->
+		<dialog id="donate" class="donate" aria-labelledby="donate-title">
+			<h2 id="donate-title" data-i18n="donateTitle">Diese Arbeit unterstützen</h2>
+			<p class="why" data-i18n="donateWhy">Dahinter stecken Mannjahre Arbeit, nicht Feierabende: Laptops und Telefone zum Testen, Funkgeräte, Server, Reisen zu Konferenzen, Jahre an Entwurf und Fehlersuche. Nichts davon ist finanziert und nichts ist käuflich — der Quelltext ist quelloffen und bleibt es, es kauft also nichts frei.</p>
+			<ul>
+					<li data-way="btc">
+						<span class="head"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="11" fill="#F7931A"/><path d="M16.4 10.6c.2-1.4-.8-2.1-2.2-2.6l.5-1.9-1.2-.3-.5 1.8-.9-.2.5-1.9-1.1-.3-.5 1.9-2.3-.6-.3 1.2s.85.2.83.21c.47.12.55.43.53.68l-1.28 5.1c-.06.14-.2.35-.52.27.01.01-.83-.21-.83-.21L6.5 16.1l2.2.55-.5 1.95 1.15.29.48-1.92.92.24-.48 1.9 1.16.3.49-1.94c1.98.37 3.47.22 4.1-1.57.5-1.44-.03-2.27-1.07-2.81.76-.18 1.33-.68 1.48-1.72zm-2.65 3.83c-.36 1.44-2.79.66-3.58.47l.65-2.6c.79.2 3.31.58 2.93 2.13zm.36-3.85c-.33 1.31-2.35.64-3.01.48l.59-2.36c.66.17 2.76.47 2.42 1.88z" fill="#fff"/></svg><strong>Bitcoin</strong></span>
+						<span class="row">
+							<code>bc1qz7xswl5fsq8qswgphu5vv75qwf99wx6ca6zw57</code>
+							<button type="button" class="way-btn" data-way-copy aria-label="Kopieren" data-i18n-aria="donateCopy"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="donateCopy">Kopieren</span></button>
+							<button type="button" class="way-btn" data-way-qr aria-expanded="false" aria-label="QR-Code anzeigen" data-i18n-aria="donateQr"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="currentColor"><path d="M3 3h8v8H3zm2 2v4h4V5zM13 3h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zM13 13h3v3h-3zM18 13h3v3h-3zM13 18h3v3h-3zM18 18h3v3h-3z"/></svg>QR</button>
+						</span>
+						<span class="qr-wrap" hidden><span class="qr-plaque"></span><span class="qr-note" data-i18n="donateQrWallet">Mit der Wallet-App scannen — der Betrag wird dort eingegeben.</span></span>
+					</li>
+					<li data-way="eth">
+						<span class="head"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="11" fill="#627EEA"/><path d="M12 3.5v6.3l5.1 2.3z" fill="#fff" fill-opacity="0.6"/><path d="M12 3.5 6.9 12.1 12 9.8z" fill="#fff"/><path d="M12 15.6v4.9l5.1-7.2z" fill="#fff" fill-opacity="0.6"/><path d="M12 20.5v-4.9l-5.1-2.3z" fill="#fff"/><path d="m12 14.6 5.1-2.5L12 9.8z" fill="#fff" fill-opacity="0.25"/><path d="M6.9 12.1l5.1 2.5V9.8z" fill="#fff" fill-opacity="0.6"/></svg><strong>Ethereum</strong></span>
+						<span class="row">
+							<code>0x888B6254a45BBBDC6566292446c937Fa3E18c7b3</code>
+							<button type="button" class="way-btn" data-way-copy aria-label="Kopieren" data-i18n-aria="donateCopy"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="donateCopy">Kopieren</span></button>
+							<button type="button" class="way-btn" data-way-qr aria-expanded="false" aria-label="QR-Code anzeigen" data-i18n-aria="donateQr"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="currentColor"><path d="M3 3h8v8H3zm2 2v4h4V5zM13 3h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zM13 13h3v3h-3zM18 13h3v3h-3zM13 18h3v3h-3zM18 18h3v3h-3z"/></svg>QR</button>
+						</span>
+						<span class="qr-wrap" hidden><span class="qr-plaque"></span><span class="qr-note" data-i18n="donateQrWallet">Mit der Wallet-App scannen — der Betrag wird dort eingegeben.</span></span>
+					</li>
+					<li data-way="xmr">
+						<span class="head"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="11" fill="#FF6600"/><path d="M4 14.6V8.2l4.4 4.4 3.6-3.6 3.6 3.6L20 8.2v6.4h-3.1V11l-2.9 2.9L12 11.7l-2 2.2L7.1 11v3.6z" fill="#fff"/></svg><strong>Monero</strong></span>
+						<span class="row">
+							<code>47L7qyE2GLvDSd4RkVjxy8du78J12Lj4JLvrWBRDakkZGSCpLDmTbY5DRs4BjGdbrySQ35e5wpZfBUwdU5ZcMSUw49E1y7j</code>
+							<button type="button" class="way-btn" data-way-copy aria-label="Kopieren" data-i18n-aria="donateCopy"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="donateCopy">Kopieren</span></button>
+							<button type="button" class="way-btn" data-way-qr aria-expanded="false" aria-label="QR-Code anzeigen" data-i18n-aria="donateQr"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="currentColor"><path d="M3 3h8v8H3zm2 2v4h4V5zM13 3h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zM13 13h3v3h-3zM18 13h3v3h-3zM13 18h3v3h-3zM18 18h3v3h-3z"/></svg>QR</button>
+						</span>
+						<span class="qr-wrap" hidden><span class="qr-plaque"></span><span class="qr-note" data-i18n="donateQrWallet">Mit der Wallet-App scannen — der Betrag wird dort eingegeben.</span></span>
+					</li>
+					<li data-way="iban">
+						<span class="head"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><rect x="2" y="4" width="20" height="16" rx="2" fill="#3EDC97"/><path d="M2 9h20M6 15h5" stroke="#0B0E15" stroke-width="1.6"/></svg><strong>GLS Bank</strong><span class="note" data-i18n="donateBank">Le Space UG (Nico Krause) · GLS Bank Bochum</span></span>
+						<span class="row">
+							<code>DE73 4306 0967 8219 2914 00</code>
+							<button type="button" class="way-btn" data-way-copy aria-label="Kopieren" data-i18n-aria="donateCopy"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="donateCopy">Kopieren</span></button>
+							<button type="button" class="way-btn" data-way-qr aria-expanded="false" aria-label="QR-Code anzeigen" data-i18n-aria="donateQr"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="currentColor"><path d="M3 3h8v8H3zm2 2v4h4V5zM13 3h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zM13 13h3v3h-3zM18 13h3v3h-3zM13 18h3v3h-3zM18 18h3v3h-3z"/></svg>QR</button>
+						</span>
+						<span class="qr-wrap" hidden><span class="qr-plaque"></span><span class="qr-note" data-i18n="donateQrBank">GiroCode: mit der Banking-App scannen — 100 € vorbelegt, in der App änderbar.</span></span>
+					</li>
+			</ul>
+			<p class="checked" data-i18n="donateChecked">Jede Adresse wurde vor der Veröffentlichung an ihrer eigenen Prüfsumme geprüft: bech32 für Bitcoin, EIP-55 für Ethereum, Keccak-256 für Monero, Mod-97 für die IBAN.</p>
+			<div class="foot">
+				<a class="sponsor" href="https://github.com/sponsors/NiKrause" rel="noopener noreferrer" data-i18n="donateSponsor">Auf GitHub sponsern</a>
+				<a class="source" href="https://github.com/Le-Space/eigenbeleg-agent" rel="noopener noreferrer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5a11 11 0 0 0-6 0C8 2 7 2 7 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 6 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" /><path d="M9 18c-4.51 2-5-2-7-2" /></svg><span data-i18n="donateSource">Quelltext</span></a>
+				<button type="button" class="close" data-donate-close data-i18n="donateClose">Schließen</button>
+			</div>
+		</dialog>
 		<script type="module" src="/src/main.js"></script>
 	</body>
 </html>

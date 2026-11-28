@@ -213,8 +213,8 @@ header.site .logo { --size: 44px; }
 .menu svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .menu .close, .menu[aria-expanded='true'] .open { display: none; }
 .menu[aria-expanded='true'] .close { display: inline; }
-/* Signet with its words, five sections and the tools need about 56 rem in German. */
-@media (max-width: 56rem) {
+/* Signet with its words, five sections and the tools (with the support pill) need about 65 rem in German. */
+@media (max-width: 66rem) {
 	header.site .bar { grid-template-columns: auto auto; justify-content: space-between; height: 68px; }
 	.jump { display: none; position: absolute; left: 0; right: 0; top: 68px; flex-direction: column; gap: 0; padding: 8px 1rem 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
 	.jump.open { display: flex; }
@@ -237,3 +237,49 @@ header.site .logo { --size: 44px; }
 .pilot a { white-space: nowrap; }
 .pilot-reason { margin-left: 0.6rem; font-size: 0.88rem; color: var(--muted); }
 .pilot-check { margin: 0 0 1rem; padding: 0.6rem 0.8rem; font-size: 0.92rem; background: var(--bg); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0 10px 10px 0; }
+
+/*
+ * The amber support pill of the Le Space sites: amber fill, dark ink, the same in both modes.
+ * In the header beside the tools; on a phone it moves into the menu.
+ */
+.support-pill { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: #ffc24b; color: #1a0e0c; font: inherit; font-size: 15px; font-weight: 650; white-space: nowrap; cursor: pointer; box-shadow: 0 0 14px rgba(255, 194, 75, 0.35); }
+.support-pill:hover { background: #ffd27a; }
+.support-pill:focus-visible { outline: 2px solid #1a0e0c; outline-offset: 2px; }
+.support-pill.in-nav { display: none; }
+@media (max-width: 35rem) {
+	.tools .support-pill { display: none; }
+	.jump.open .support-pill.in-nav { display: block; margin: 8px 0 0; min-height: 48px; border-radius: 10px; font-size: 17px; }
+}
+
+/* The donate dialog, drawn as on the Le Space sites. */
+.donate { width: min(34rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 1.5rem; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
+.donate::backdrop { background: rgba(0, 0, 0, 0.55); }
+.donate h2 { margin: 0 0 0.4rem; font-size: 1.2rem; }
+.donate .why { margin: 0 0 1rem; color: var(--muted); font-size: 0.92rem; line-height: 1.6; }
+.donate ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+.donate .head { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.4rem; }
+.donate .head svg { flex: none; }
+.donate .note { color: var(--muted); font-size: 0.8rem; }
+.donate .row { display: flex; gap: 0.5rem; align-items: stretch; }
+.donate code { flex: 1; min-width: 0; padding: 0.45rem 0.6rem; border-radius: 8px; background: rgba(127, 127, 127, 0.16); font-family: var(--mono); font-size: 0.78rem; overflow-wrap: anywhere; }
+.donate .way-btn { flex: none; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0 0.8rem; min-height: 40px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 0.85rem; cursor: pointer; }
+.donate .way-btn:hover, .donate .way-btn[aria-expanded='true'] { border-color: var(--link); color: var(--fg); }
+.donate .qr-wrap { display: flex; align-items: center; gap: 1rem; margin-top: 0.6rem; }
+.donate .qr-wrap[hidden] { display: none; }
+/* A white plaque in both modes: a camera reads it, not the theme. */
+.donate .qr-plaque { flex: none; width: 160px; padding: 6px; background: #ffffff; border-radius: 8px; line-height: 0; }
+.donate .qr-plaque svg { width: 100%; height: auto; }
+.donate .qr-note { color: var(--muted); font-size: 0.85rem; }
+.donate .checked { margin: 1rem 0 0; color: var(--muted); font-size: 0.8rem; }
+.donate .foot { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-top: 1.2rem; }
+.donate .sponsor { padding: 9px 16px; border-radius: 999px; background: var(--cta-bg); color: var(--cta-fg); font-weight: 650; text-decoration: none; }
+.donate .source { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--fg); }
+.donate .close { margin-left: auto; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.donate .close:hover { color: var(--fg); }
+@media (max-width: 30rem) {
+	.donate { padding: 1.1rem; }
+	.donate .row { flex-wrap: wrap; }
+	.donate code { flex-basis: 100%; }
+	.donate .way-btn { flex: 1; justify-content: center; }
+	.donate .qr-wrap { flex-direction: column; align-items: flex-start; }
+}

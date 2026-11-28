@@ -18,6 +18,7 @@ import { KEYED_BLOCKS, blocksFor, isAlchemyKey, keyedSources } from '@eigenbeleg
 import { dataSources } from '@eigenbeleg/pipeline/sources';
 import { bundleZip } from '@eigenbeleg/pipeline/bundle';
 import { detectLang, lang, locale, setLang, t } from './i18n.js';
+import { setupDonate } from './donate.js';
 import { fileName, isNearblocksKey, keptAddresses, rememberAccounts, rememberKey, rememberNearblocksKey, rememberPayer, rememberedAccounts, rememberedKey, rememberedNearblocksKey, rememberedPayer, requestBody, referenceEur } from './request.js';
 import { AKASH_INDEXER } from './config.js';
 import { registerServiceWorker } from './pwa.js';
@@ -507,6 +508,7 @@ function applyLang() {
 
 setLang(detectLang());
 applyLang();
+setupDonate();
 // DE | EN: real links (each language has its own address, for search engines and a cmd-click), while a
 // plain click switches in place and keeps what is filled in and where the reader is.
 for (const a of document.querySelectorAll('.lang a')) {

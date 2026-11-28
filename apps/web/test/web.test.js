@@ -185,7 +185,8 @@ test('the page has no wallet, no payment and no call to an API of ours', async (
 		assert.doesNotMatch(code, /^import .*(keyed\.js|readers\/evm\.js|chains\/alchemy)/m, `pipeline/src/${m}.js`);
 	}
 	const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
-	assert.deepEqual(Object.keys(pkg.dependencies).sort(), ['@eigenbeleg/pipeline', '@fontsource-variable/sora', '@fontsource/ibm-plex-mono']);
+	// uqr only draws the donate dialog's QR codes, in the browser; it connects to nothing.
+	assert.deepEqual(Object.keys(pkg.dependencies).sort(), ['@eigenbeleg/pipeline', '@fontsource-variable/sora', '@fontsource/ibm-plex-mono', 'uqr']);
 });
 
 test('German and English have the same texts and placeholders; German is the default', async () => {

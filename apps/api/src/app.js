@@ -11,7 +11,7 @@
 //   GET  /eigenbeleg/subscribe/:id/cancel?token=…  the link in each mail; deletes the subscription
 //   POST /testnet/eigenbeleg  the test route: testnet data only, paid in testnet USDC, every PDF
 //        marked TESTNET; a few per hour per IP; on only with a testnet paywall (TESTNET_PAY_TO)
-//   GET  /ui/          the web UI (apps/web/dist), when it is built; ?lang=de and ?lang=en are each language under its own address
+//   GET  /ui/          the web UI (apps/web/dist), when it is built: German; ?lang=en is the English page
 //   GET  /robots.txt, /sitemap.xml   for crawlers, with the UI: the page's addresses
 //
 // No storage beyond the request: the body (payer's name and address, and an
@@ -671,20 +671,19 @@ export const WEB_DIST = fileURLToPath(new URL('../../web/dist', import.meta.url)
 function mountUi(app, dir, publicUrl, { doi = false } = {}) {
 	const html = readFileSync(`${dir}/index.html`, 'utf8');
 	// Each language under its own address, for search engines and shared links (apps/web/seo.js):
-	// ?lang=en is the English markup, ?lang=de the German one with its own canonical.
-	const variant = (/** @type {string} */ l) => (existsSync(`${dir}/index.${l}.html`) ? readFileSync(`${dir}/index.${l}.html`, 'utf8') : html);
+	// /ui/ is German, ?lang=en the English markup. ?lang=de is the German page, its canonical /ui/.
 	const shown = (/** @type {string} */ h) => (doi ? h.replaceAll(' data-pay-doi hidden', ' data-pay-doi') : h);
-	const pages = /** @type {Record<string, string>} */ ({ de: shown(variant('de')), en: shown(variant('en')) });
 	const page = shown(html);
+	const english = existsSync(`${dir}/index.en.html`) ? shown(readFileSync(`${dir}/index.en.html`, 'utf8')) : page;
 	const csp = existsSync(`${dir}/csp.txt`) ? readFileSync(`${dir}/csp.txt`, 'utf8').trim() : "default-src 'self'";
 	app.get('/ui', (_req, res) => res.redirect(301, '/ui/'));
 	app.get('/ui/', (req, res) => {
 		res.setHeader('Content-Security-Policy', `${csp}; frame-ancestors 'none'`);
 		res.setHeader('Referrer-Policy', 'no-referrer');
 		res.setHeader('Cache-Control', 'no-cache');
-		const lang = req.query.lang === 'en' || req.query.lang === 'de' ? req.query.lang : null;
-		res.setHeader('Content-Language', lang ?? 'de');
-		res.type('html').send((lang ? pages[lang] : page).replaceAll('__PUBLIC_URL__', origin(req, publicUrl)));
+		const en = req.query.lang === 'en';
+		res.setHeader('Content-Language', en ? 'en' : 'de');
+		res.type('html').send((en ? english : page).replaceAll('__PUBLIC_URL__', origin(req, publicUrl)));
 	});
 	// For crawlers: what may be read, and the page's addresses. Cancel links of subscriptions stay out.
 	app.get('/robots.txt', (req, res) => {
@@ -698,8 +697,9 @@ function mountUi(app, dir, publicUrl, { doi = false } = {}) {
 			res.status(404).json({ error: 'not found' });
 			return;
 		}
-		const urls = ['', '?lang=de', '?lang=en'].map((q) => `${base}/ui/${q}`);
-		const links = [`<xhtml:link rel="alternate" hreflang="de" href="${urls[1]}"/>`, `<xhtml:link rel="alternate" hreflang="en" href="${urls[2]}"/>`, `<xhtml:link rel="alternate" hreflang="x-default" href="${urls[0]}"/>`].join('');
+		// German is /ui/ itself (and x-default); ?lang=de only points there, so it is not listed.
+		const urls = ['', '?lang=en'].map((q) => `${base}/ui/${q}`);
+		const links = [`<xhtml:link rel="alternate" hreflang="de" href="${urls[0]}"/>`, `<xhtml:link rel="alternate" hreflang="en" href="${urls[1]}"/>`, `<xhtml:link rel="alternate" hreflang="x-default" href="${urls[0]}"/>`].join('');
 		res.setHeader('Cache-Control', 'public, max-age=3600');
 		res.type('application/xml').send(
 			`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.map((u) => `<url><loc>${u}</loc>${links}</url>`).join('\n')}\n</urlset>\n`

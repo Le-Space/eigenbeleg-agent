@@ -345,14 +345,13 @@ test('GET /ui/ serves the built PWA with the build\'s CSP; no UI, no route', asy
 	}
 });
 
-test('for crawlers: each language under its own address, robots.txt, a sitemap and the icon at the root', async () => {
+test('for crawlers: one address per language, robots.txt, a sitemap and the icon at the root', async () => {
 	const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
 	const { tmpdir } = await import('node:os');
 	const { join } = await import('node:path');
 	const dir = await mkdtemp(join(tmpdir(), 'eigenbeleg-seo-'));
 	const page = (/** @type {string} */ l, /** @type {string} */ q) => `<html lang="${l}"><link rel="canonical" href="__PUBLIC_URL__/ui/${q}">`;
 	await writeFile(`${dir}/index.html`, page('de', ''));
-	await writeFile(`${dir}/index.de.html`, page('de', '?lang=de'));
 	await writeFile(`${dir}/index.en.html`, page('en', '?lang=en'));
 	const opts = { paywall: { middleware: null, info: { mode: 'none' } }, deps, log: () => {}, web: dir };
 	const { base, close } = await serve(createApp({ ...opts, publicUrl: 'https://eigenbeleg.example.org' }));
@@ -368,8 +367,9 @@ test('for crawlers: each language under its own address, robots.txt, a sitemap a
 		assert.match(en.text, /<html lang="en"><link rel="canonical" href="https:\/\/eigenbeleg\.example\.org\/ui\/\?lang=en">/);
 		assert.equal(en.res.headers.get('content-language'), 'en');
 		assert.match(en.res.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/);
-		assert.match((await get('/ui/?lang=de')).text, /\/ui\/\?lang=de">/);
-		// Anything else in `lang` is the adapting page, never a file by that name.
+		// ?lang=de is the German page itself, its canonical /ui/: one German address, not two.
+		assert.equal((await get('/ui/?lang=de')).text, plain.text);
+		// Anything else in `lang` is the German page, never a file by that name.
 		assert.equal((await get('/ui/?lang=../csp')).text, plain.text);
 		assert.equal((await get('/ui/?lang=en&lang=de')).text, plain.text);
 
@@ -380,8 +380,10 @@ test('for crawlers: each language under its own address, robots.txt, a sitemap a
 
 		const map = await get('/sitemap.xml');
 		assert.match(map.res.headers.get('content-type') ?? '', /^application\/xml/);
-		for (const q of ['', '?lang=de', '?lang=en']) assert.ok(map.text.includes(`<loc>https://eigenbeleg.example.org/ui/${q}</loc>`), q);
-		assert.equal((map.text.match(/hreflang="x-default" href="https:\/\/eigenbeleg\.example\.org\/ui\/"/g) ?? []).length, 3);
+		assert.deepEqual([...map.text.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]), ['https://eigenbeleg.example.org/ui/', 'https://eigenbeleg.example.org/ui/?lang=en']);
+		assert.equal((map.text.match(/hreflang="de" href="https:\/\/eigenbeleg\.example\.org\/ui\/"/g) ?? []).length, 2);
+		assert.equal((map.text.match(/hreflang="x-default" href="https:\/\/eigenbeleg\.example\.org\/ui\/"/g) ?? []).length, 2);
+		assert.ok(!map.text.includes('lang=de'));
 
 		const icon = await get('/favicon.ico');
 		assert.equal(icon.res.status, 301);

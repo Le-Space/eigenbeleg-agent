@@ -485,8 +485,11 @@ export function urlLang(search = globalThis.location?.search ?? '') {
 
 /**
  * The address's language (each has its own address, for search engines and
- * for a link someone shares), else the saved choice, else the browser's
- * language: German for de-*, English otherwise.
+ * for a link someone shares), else the reader's saved choice, else German.
+ *
+ * Not the browser's language: a crawler renders with an English browser, and
+ * /ui/ turning English for it made the German address a copy of ?lang=en
+ * (apps/web/seo.js). English readers arrive by ?lang=en, or switch once.
  *
  * @returns {Lang}
  */
@@ -499,8 +502,7 @@ export function detectLang() {
 	} catch {
 		// no storage
 	}
-	const nav = globalThis.navigator?.language ?? 'de';
-	return /^de\b/i.test(nav) ? 'de' : 'en';
+	return 'de';
 }
 
 /**

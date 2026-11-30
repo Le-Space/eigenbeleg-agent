@@ -5,11 +5,16 @@
 // each, and each address needs the text in its markup, not only after the
 // script ran:
 //
-//   /ui/           the page as it adapts to the reader (the saved choice, else
-//                  the browser's language): German in the markup. hreflang x-default.
-//   /ui/?lang=de   German, whatever the browser says
+//   /ui/           German, and hreflang x-default. The script shows English
+//                  here only to a reader who chose it before (saved in the
+//                  browser), never because of the browser's language: a
+//                  crawler renders with an English browser, and an /ui/ that
+//                  turns English for it is the English page twice. Google then
+//                  folded /ui/?lang=en into /ui/ (Search Console, November 2026).
 //   /ui/?lang=en   English: dist/index.en.html, made here from index.html with
 //                  every [data-i18n] text and the [data-lang] blocks switched
+//   /ui/?lang=de   still German for links that name it, but its canonical is
+//                  /ui/: one German address, not two that each claim to be it
 //
 // A static host without the API serves index.html for all three; the script
 // then follows `lang` in the address, so the reader sees the same.
@@ -24,8 +29,8 @@ import { TEXTS } from './src/i18n.js';
 /** @param {unknown} s for text and for a double-quoted attribute */
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** The address of a variant, from the public origin. @param {Lang | null} lang null: the adapting page */
-export const pageUrl = (lang) => `__PUBLIC_URL__/ui/${lang ? `?lang=${lang}` : ''}`;
+/** The address of a language, from the public origin: German is /ui/ itself. @param {Lang} lang */
+export const pageUrl = (lang) => `__PUBLIC_URL__/ui/${lang === 'en' ? '?lang=en' : ''}`;
 
 /**
  * schema.org: a free web application by Le Space. A data block, never run
@@ -58,12 +63,11 @@ export function jsonLd(lang, url) {
  * The head's lines for one variant: title, description, canonical, the
  * alternates, the share cards, the structured data.
  *
- * @param {Lang} lang the language of the markup
- * @param {Lang | null} [variant] which address this is; null: the adapting page
+ * @param {Lang} lang the language of the markup, and so which address this is
  */
-export function seoHead(lang, variant = null) {
+export function seoHead(lang) {
 	const t = TEXTS[lang];
-	const url = pageUrl(variant);
+	const url = pageUrl(lang);
 	const image = `__PUBLIC_URL__/ui/social/eigenbeleg-${lang}.png`;
 	return [
 		`<title>${esc(t.metaTitle)}</title>`,
@@ -71,7 +75,7 @@ export function seoHead(lang, variant = null) {
 		`<link rel="canonical" href="${url}" />`,
 		`<link rel="alternate" hreflang="de" href="${pageUrl('de')}" />`,
 		`<link rel="alternate" hreflang="en" href="${pageUrl('en')}" />`,
-		`<link rel="alternate" hreflang="x-default" href="${pageUrl(null)}" />`,
+		`<link rel="alternate" hreflang="x-default" href="${pageUrl('de')}" />`,
 		// Share cards (Open Graph: Telegram, LinkedIn, WhatsApp, Mastodon; X reads twitter:*). Cards: scripts/video/social.mjs.
 		'<meta property="og:type" content="website" />',
 		'<meta property="og:site_name" content="Le Space Belege" />',
@@ -105,20 +109,9 @@ export const SEO_SLOT = '<!-- __SEO_HEAD__ -->';
 export function englishPage(html, fill = (s) => s) {
 	const head = fill(seoHead('de'));
 	if (!html.includes(head)) throw new Error('index.html: the German head is not where it was put');
-	let out = html.replace(head, () => fill(seoHead('en', 'en'))).replace('<html lang="de">', '<html lang="en">');
+	let out = html.replace(head, () => fill(seoHead('en'))).replace('<html lang="de">', '<html lang="en">');
 	out = out.replace(/(data-i18n="(\w+)"[^>]*>)[^<]*</g, (all, open, key) => (key in TEXTS.en ? `${open}${esc(/** @type {any} */ (TEXTS.en)[key])}<` : all));
 	out = out.replace(/(<[a-z]+\b[^>]*\bdata-lang="de")(?![^>]*\bhidden)/g, '$1 hidden').replace(/(<[a-z]+\b[^>]*\bdata-lang="en"[^>]*?) hidden/g, '$1');
 	if (!out.includes('<html lang="en">')) throw new Error('index.html: no <html lang="de"> to switch');
 	return out;
-}
-
-/**
- * The German page under its own address: the same markup, its own canonical.
- *
- * @param {string} html @param {(s: string) => string} [fill]
- */
-export function germanPage(html, fill = (s) => s) {
-	const head = fill(seoHead('de'));
-	if (!html.includes(head)) throw new Error('index.html: the German head is not where it was put');
-	return html.replace(head, () => fill(seoHead('de', 'de')));
 }

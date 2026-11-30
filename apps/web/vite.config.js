@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
 import { dataSources, keyedSources } from '@eigenbeleg/pipeline';
 import { buildInfo } from './build-info.js';
-import { SEO_SLOT, englishPage, germanPage, seoHead } from './seo.js';
+import { SEO_SLOT, englishPage, seoHead } from './seo.js';
 
 export default defineConfig(({ mode }) => {
 	const env = loadEnv(mode, process.cwd(), 'VITE_');
@@ -61,17 +61,16 @@ export default defineConfig(({ mode }) => {
 				},
 				async writeBundle() {
 					await writeFile(join(outDir, 'csp.txt'), csp + '\n');
-					// Each language under its own address (seo.js): the API serves these for ?lang=en and ?lang=de.
+					// Each language under its own address (seo.js): German is index.html, the API serves this for ?lang=en.
 					const page = await readFile(join(outDir, 'index.html'), 'utf8');
 					await writeFile(join(outDir, 'index.en.html'), englishPage(page, fill));
-					await writeFile(join(outDir, 'index.de.html'), germanPage(page, fill));
 					// The service worker's precache list: every file the app needs offline (the share cards are for
 					// crawlers, csp.txt for the API), as ./paths relative to the worker; the cache's name is a hash
 					// of the files' contents, so every new build installs afresh.
 					const files = (await readdir(outDir, { recursive: true, withFileTypes: true }))
 						.filter((d) => d.isFile())
 						.map((d) => join(d.parentPath, d.name).slice(outDir.length + 1).split('\\').join('/'))
-						.filter((f) => f !== 'sw.js' && f !== 'csp.txt' && f !== 'index.en.html' && f !== 'index.de.html' && !f.startsWith('social/') && !f.endsWith('.woff'))
+						.filter((f) => f !== 'sw.js' && f !== 'csp.txt' && f !== 'index.en.html' && !f.startsWith('social/') && !f.endsWith('.woff'))
 						.sort();
 					const hash = createHash('sha256');
 					for (const f of files) hash.update(f).update(await readFile(join(outDir, f)));

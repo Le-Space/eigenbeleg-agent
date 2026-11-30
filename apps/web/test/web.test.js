@@ -202,7 +202,9 @@ test('German and English have the same texts and placeholders; German is the def
 	} finally {
 		setLang('de');
 	}
-	assert.match(detectLang(), /^(de|en)$/);
+	// Without a language in the address or a saved choice: German, whatever the browser's language
+	// (a crawler renders /ui/ with an English browser; seo.js).
+	assert.equal(detectLang(), 'de');
 	// Every data-i18n key in the page has a text.
 	const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 	for (const m of html.matchAll(/data-i18n="(\w+)"/g)) assert.ok(m[1] in TEXTS.de, m[1]);
@@ -380,15 +382,16 @@ test('Le Space addresses: contact@ (legal), eigenbeleg@ (help), support@ (paymen
 });
 
 test('each language has its own address: head, alternates and markup in that language (seo.js)', async () => {
-	const { SEO_SLOT, englishPage, germanPage, jsonLd, seoHead } = await import('../seo.js');
+	const { SEO_SLOT, englishPage, jsonLd, seoHead } = await import('../seo.js');
 	const { TEXTS, urlLang } = await import('../src/i18n.js');
 	const source = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 	assert.ok(source.includes(SEO_SLOT), 'index.html keeps the place for the head');
 	const built = source.replace(SEO_SLOT, seoHead('de'));
 
-	// The adapting page: German, canonical to itself, and all three alternates.
+	// The German page: /ui/ itself, canonical to itself, German and x-default both there.
 	assert.match(built, /<link rel="canonical" href="__PUBLIC_URL__\/ui\/" \/>/);
-	for (const [lang, url] of [['de', '/ui/?lang=de'], ['en', '/ui/?lang=en'], ['x-default', '/ui/']]) {
+	assert.ok(!built.includes('__PUBLIC_URL__/ui/?lang=de'), 'no second German address');
+	for (const [lang, url] of [['de', '/ui/'], ['en', '/ui/?lang=en'], ['x-default', '/ui/']]) {
 		assert.ok(built.includes(`<link rel="alternate" hreflang="${lang}" href="__PUBLIC_URL__${url}" />`), lang);
 	}
 	assert.ok(built.includes(`<title>${TEXTS.de.metaTitle}</title>`));
@@ -408,10 +411,6 @@ test('each language has its own address: head, alternates and markup in that lan
 	assert.equal((en.match(/data-lang="en" hidden/g) ?? []).length, 0);
 	assert.equal((en.match(/data-lang="de" hidden/g) ?? []).length, (built.match(/data-lang="en" hidden/g) ?? []).length);
 	assert.ok((en.match(/data-lang="de" hidden/g) ?? []).length >= 3);
-
-	const de = germanPage(built);
-	assert.match(de, /<link rel="canonical" href="__PUBLIC_URL__\/ui\/\?lang=de" \/>/);
-	assert.match(de, /<html lang="de">/);
 
 	// A build that knows its origin has put it in before the variants are made.
 	const fill = (/** @type {string} */ s) => s.replaceAll('__PUBLIC_URL__', 'https://eigenbeleg.example.org');

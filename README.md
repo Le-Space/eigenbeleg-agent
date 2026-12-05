@@ -11,7 +11,7 @@ This repository writes two documents from public blockchain data, both laid out 
 
 A self-issued receipt is **never an invoice**, and it is never written for someone else: the payer issues it for their own payments. Whether and up to what amount your tax adviser accepts self-issued receipts is their call.
 
-Built at **NEAR HACKATHON** (Nov 2026) by [Le Space UG](https://le-space.de). Tracks: Real-World Money (main), Agent Economy. Extended at **ETHGlobal Agentic Markets** (Dec 2026) with payments and a public ledger on Hedera: [bookkeeping for agents](#bookkeeping-for-agents-on-hedera-ethglobal-agentic-markets).
+Built at **NEAR HACKATHON** (Nov 2026) by [Le Space UG](https://le-space.de). Tracks: Real-World Money (main), Agent Economy. Extended at **ETHGlobal Agentic Markets** (Dec 2026) with payments and a public ledger on Hedera, and an ENS name other agents find it by: [bookkeeping for agents](#bookkeeping-for-agents-on-hedera-ethglobal-agentic-markets).
 
 ---
 
@@ -44,6 +44,8 @@ An agent that earns and spends on its own account needs books somebody else can 
 - **Economic model**: it sells an account statement for 0.10 USDC and self-issued receipts for 0.005 USDC a request (in testnet HBAR at a fixed test rate); each sale costs it one HCS message, about 0.006 HBAR. [The figures, and how the ledger decides what counts](docs/hedera.md#the-economic-model).
 - **Setup**: `npm install`, a Hedera testnet account in `.env`, `node scripts/hedera-setup.js --create-topic`, `npm run api`. [Step by step](docs/hedera.md#setup-your-own-instance).
 - **Pay it from your own agent**: one call against the test route. [How](docs/hedera.md#paying-it-from-another-agent).
+- **Its name**: the agent's ENS name states what it sells, its x402 endpoint and the account it is paid on; a buyer starts from the name alone (`npm run agent -- --ens <name> …`) and pays only that account. [docs/ens.md](docs/ens.md).
+- **One page**: `GET /hackathon` shows the name resolved live, the books, how to pay, the video and the source.
 
 ### Before the event / built during the event
 
@@ -55,11 +57,12 @@ This is a Continuity entry: it extends an open-source project that existed.
 | The API with an x402 v2 paywall on `@x402/*`: USDC on NEAR, and in code on Base and Ethereum; a test route on NEAR testnet | A Hedera wallet for the buyer agent, with its own HBAR budget and HashScan links in its receipt |
 | Discovery: `/llms.txt`, `/openapi.json`, the Bazaar extension in every 402, a free preview | The agent's revenue and cost ledger on the Hedera Consensus Service, checked against the Mirror Node ([`hedera-ledger.js`](apps/api/src/hedera-ledger.js)) |
 | The buyer agent in `apps/agent`: a budget per payment, checks of what it bought, a `receipt.json` | `GET /ledger` and `GET /ledger.json`; [`scripts/hedera-setup.js`](scripts/hedera-setup.js) |
-| The web UI, mail, subscriptions, the skills | [docs/hedera.md](docs/hedera.md), the [video shot list](docs/hedera-video.md), the [brief](docs/hedera-spec.md) |
+| The web UI, mail, subscriptions, the skills | The agent's ENS name as its business card ([`packages/ens`](packages/ens/src/index.js)): `GET /ens.json`, `--ens` in the buyer agent, payers named in the ledger by verified ENS name; `GET /hackathon` |
+| | [docs/hedera.md](docs/hedera.md), [docs/ens.md](docs/ens.md), the [video shot list](docs/hedera-video.md), the [brief](docs/hedera-spec.md) |
 
-No Hedera code existed before: `git log -S hedera -i e57c8c5` finds nothing.
+No Hedera or ENS code existed before: `git log -S hedera -i e57c8c5` finds nothing.
 
-**AI use.** The Hedera work (code, tests, documents) was written with Claude Code from the builder's written brief, commit by commit; each such commit says so in a `Co-Authored-By` line. The brief, who did what, and where the work departed from it: [docs/hedera-spec.md](docs/hedera-spec.md).
+**AI use.** The Hedera and ENS work (code, tests, documents) was written with Claude Code from the builder's written brief, commit by commit; each such commit says so in a `Co-Authored-By` line. The brief, who did what, and where the work departed from it: [docs/hedera-spec.md](docs/hedera-spec.md).
 
 **Limits.** Hedera payments and the ledger run on testnet; no on-chain identity (ERC-8004, HCS-14) and no UCP listing yet. [All of them](docs/hedera.md#limits-said-plainly).
 
@@ -88,7 +91,7 @@ It consists of open **building blocks** (AGPL-3.0-or-later: chain readers, a neu
 - [docs/launch.md](docs/launch.md): the launch checklist for mainnet payments.
 - [docs/privacy.md](docs/privacy.md): what is kept, and which hosts your browser asks.
 - [docs/near.md](docs/near.md): where NEAR comes in.
-- [docs/hedera.md](docs/hedera.md): payments on Hedera and the agent's public ledger; [the video shot list](docs/hedera-video.md); [the brief and the AI-use note](docs/hedera-spec.md).
+- [docs/hedera.md](docs/hedera.md): payments on Hedera and the agent's public ledger; [docs/ens.md](docs/ens.md): the agent's ENS name; [the video shot list](docs/hedera-video.md); [the brief and the AI-use note](docs/hedera-spec.md).
 - [docs/hackathon.md](docs/hackathon.md): what was built during the hackathon.
 - [docs/limits.md](docs/limits.md): known limits.
 - [docs/demo-video.md](docs/demo-video.md): the demo video's script and how it is recorded.

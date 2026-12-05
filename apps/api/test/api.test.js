@@ -907,3 +907,40 @@ test('format zip: every file in one ZIP, HINWEIS.txt first, in the documents’ 
 		close();
 	}
 });
+
+test('the agent\'s ledger on Hedera: a page and JSON where the instance keeps one, 404 where not, 502 when the Mirror Node fails', async () => {
+	const entry = { at: '2026-12-05T10:00:03.000Z', kind: 'revenue', what: 'sold: documents', asset: 'HBAR', assetId: '0.0.0', amount: '0.05', balance: '0.05', transaction: '0.0.7162784-1796472000-000000001', hashscan: 'https://hashscan.io/testnet/transaction/0.0.7162784%401796472000.000000001', counterparty: '0.0.5678' };
+	const info = { network: 'hedera:testnet', account: '0.0.1234', topic: '0.0.4321', written: true, hashscan: { account: 'https://hashscan.io/testnet/account/0.0.1234', topic: 'https://hashscan.io/testnet/topic/0.0.4321' } };
+	let fail = false;
+	const ledger = { info, read: async () => (fail ? Promise.reject(new Error('the Mirror Node answered 503 at /api/v1/transactions')) : { agent: info.account, network: info.network, topic: info.topic, hashscan: info.hashscan, source: 'test', entries: [entry], unconfirmed: [], summary: { HBAR: { assetId: '0.0.0', revenue: '0.05', cost: '0', profit: '0.05', balance: '0.05' } }, counts: { revenue: 1, cost: 0 } }) };
+	const paywall = { middleware: null, info: { mode: 'none' } };
+	const off = await serve(createApp({ paywall, deps, log: () => {} }));
+	try {
+		assert.equal((await globalThis.fetch(off.base + '/ledger.json')).status, 404);
+		assert.equal((await globalThis.fetch(off.base + '/ledger')).status, 404);
+		assert.equal((await (await globalThis.fetch(off.base + '/', { headers: { accept: 'application/json' } })).json()).ledger, 'not kept by this instance');
+	} finally {
+		off.close();
+	}
+	const { base, close } = await serve(createApp({ paywall, ledger, deps, log: () => {} }));
+	try {
+		const json = await (await globalThis.fetch(base + '/ledger.json')).json();
+		assert.match(json.what, /revenue and cost ledger/);
+		assert.deepEqual([json.agent, json.topic, json.entries[0].kind, json.summary.HBAR.profit], ['0.0.1234', '0.0.4321', 'revenue', '0.05']);
+		const page = await globalThis.fetch(base + '/ledger');
+		assert.match(page.headers.get('content-type') ?? '', /text\/html/);
+		assert.match(page.headers.get('content-security-policy') ?? '', /default-src 'none'/);
+		const html = await page.text();
+		assert.match(html, /href="https:\/\/hashscan\.io\/testnet\/transaction\/0\.0\.7162784%401796472000\.000000001"/);
+		assert.match(html, /0\.05 HBAR/);
+		const home = await (await globalThis.fetch(base + '/', { headers: { accept: 'application/json' } })).json();
+		assert.deepEqual([home.ledger.account, home.ledger.page], ['0.0.1234', 'GET /ledger']);
+		assert.match(await (await globalThis.fetch(base + '/llms.txt')).text(), /## The agent's ledger \(Hedera\)\n\n- GET http:\/\/127\.0\.0\.1:\d+\/ledger \(a page\)/);
+		fail = true;
+		const down = await globalThis.fetch(base + '/ledger.json');
+		assert.equal(down.status, 502);
+		assert.match((await down.json()).error, /could not be read: the Mirror Node answered 503/);
+	} finally {
+		close();
+	}
+});

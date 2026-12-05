@@ -32,6 +32,7 @@ import { composeMail } from './mail.js';
 import { apiBuild, buildFields } from './build.js';
 import { openapi } from './describe.js';
 import { SECURITY_HTML, SECURITY_MAIL, SECURITY_PATH } from './security-page.js';
+import { ledgerHtml } from './hedera-ledger.js';
 import { MONTHS, cancelUrl, dueDate, newSubscription, subscriptionJob, tokenMatches } from './subscriptions.js';
 
 /**
@@ -52,6 +53,8 @@ import { MONTHS, cancelUrl, dueDate, newSubscription, subscriptionJob, tokenMatc
  *   route's paywall (paywall.js, createTestnetPaywall); null: the test route is off
  * @param {{ max: number, windowMs: number }} [o.testnetLimit] requests to the test route per IP, the 402s included
  * @param {number} [o.testnetMailsPerDay] the test route's mails per day, all callers together
+ * @param {{ info: Record<string, unknown>, read: () => Promise<any> } | null} [o.ledger] the agent's revenue and cost ledger on
+ *   Hedera (hedera-ledger.js): GET /ledger and /ledger.json; null: 404
  * @param {string} [o.publicUrl] this instance's public origin, e.g. https://eigenbeleg.le-space.de, for the share
  *   cards' absolute URLs; unset: taken from the request's Host (and X-Forwarded-Proto)
  */
@@ -88,6 +91,7 @@ export function createApp({
 	testnet = null,
 	testnetLimit = { max: 30, windowMs: 3_600_000 },
 	testnetMailsPerDay = TESTNET_MAILS_PER_DAY,
+	ledger = null,
 	publicUrl
 }) {
 	// The blocks this instance serves: the keyless ones, and Ethereum and Base where an Alchemy key is set.
@@ -184,6 +188,7 @@ export function createApp({
 			testnet: testnet
 				? { ...testnet.info, what: TESTNET_WHAT, limits: testnetLimits(testnetLimit, testnetMailsPerDay) }
 				: 'not offered by this instance',
+			ledger: ledger ? { ...ledger.info, page: 'GET /ledger', json: 'GET /ledger.json', what: LEDGER_WHAT } : 'not kept by this instance',
 			blocks: describeBlocks(blocks),
 			privacy: `Nothing is stored beyond the request; logs hold method, path, status and duration only. An e-mail address goes into that one mail and nowhere else.${logos ? ' A logo sent with the free preview is kept encrypted for 24 hours, then deleted.' : ''}${subs ? ' A subscription is the one exception: see subscription.privacy.' : ''}${coins.length ? ` Of a payment in ${coins.map((c) => c.asset).join(', ')} the transaction id, amount and time and a SHA-256 hash of the request are kept, so that it is redeemed once; the paying address is public on the chain.` : ''}`,
 			data: 'Powered by NearBlocks.io APIs; EUR rates: the price at 00:00 UTC from CoinGecko, else Kraken (@le-space/rates).',
@@ -250,7 +255,7 @@ POST ${base}/eigenbeleg also takes ${perDoc(c)}${c.perOrder ? '' : ` to ${c.payT
   3. The answer is 202 with the txid, an explorer link, the confirmations so far and \`Retry-After\`. Repeat the same request (the same header, or payload { "txid": "…" }) until it is 200 with the files and \`PAYMENT-RESPONSE\`; the documents are built after ${c.confirmations} confirmation(s).
   The payment belongs to this one request (the same body, byte for byte in its values) and stays redeemable for it for ${c.redeemableDays} days, also when reading the chain failed in between (502) or the same files are wanted again. A 402 on a repeat names the reason in the header's \`error\` (replaced, dropped, too small, another request). Not for subscriptions yet.${c.perOrder ? `
   From a wallet (a QR code) instead: send the request with the header \`${c.orderHeader}\`. The 402's offer then has a \`payTo\` that is this request's alone, the payment URI in \`extra.uri\` and \`extra.payBefore\` (${c.orderHours} hours). Let the person pay it, then send the same request, with that header, with \`PAYMENT-SIGNATURE\` and payload {} until it is 200: the payment is found at the address, no txid needed. Use the offer of that 402, unchanged, as \`accepted\`.` : ' Not from a wallet by itself: the transaction has to come through this server.'} Kept of the payment: txid, amount, time and a SHA-256 hash of the request${c.perOrder ? ' (and of an order its address, that hash and its time)' : ''}; the paying address is public on ${c.name}. Asked about it: ${c.servers.join(', ')} (ElectrumX; they see the transaction and this server's IP address, never the request).
-`).join('')}${testnet ? `\n## Test (testnet)\n\n- POST ${base}/testnet/eigenbeleg: ${TESTNET_WHAT}. GET ${base}/testnet/blocks as well, so a client takes ${base}/testnet as its API base (this repository's agent: --api ${base}/testnet --network testnet). Paid like POST /eigenbeleg (x402 exact), with testnet money: ${testnetPrice(testnet)}.${testnetHedera(testnet)} ${testnetLimits(testnetLimit, testnetMailsPerDay)}. For developing and testing clients; no contract, no invoice, no value.\n` : ''}
+`).join('')}${testnet ? `\n## Test (testnet)\n\n- POST ${base}/testnet/eigenbeleg: ${TESTNET_WHAT}. GET ${base}/testnet/blocks as well, so a client takes ${base}/testnet as its API base (this repository's agent: --api ${base}/testnet --network testnet). Paid like POST /eigenbeleg (x402 exact), with testnet money: ${testnetPrice(testnet)}.${testnetHedera(testnet)} ${testnetLimits(testnetLimit, testnetMailsPerDay)}. For developing and testing clients; no contract, no invoice, no value.\n` : ''}${ledger ? `\n## The agent's ledger (Hedera)\n\n- GET ${base}/ledger (a page) and GET ${base}/ledger.json: ${LEDGER_WHAT}. Account ${ledger.info.account}, topic ${ledger.info.topic} on ${ledger.info.network}.\n` : ''}
 The same for tools: GET ${base}/openapi.json (OpenAPI 3.1); every 402 of POST /eigenbeleg also carries the body's JSON Schema and an example (the x402 bazaar extension).
 
 ## Body
@@ -305,6 +310,23 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 - Nothing is stored beyond the request${coins.length ? ' (and what is kept of a payment in a coin, above)' : ''}. Source (AGPL-3.0-or-later): ${source}
 `);
 	});
+	// The agent's books on Hedera (hedera-ledger.js): its account's transactions and its topic's entries,
+	// read from the public Mirror Node. Public on purpose: everything on it is public on Hedera.
+	const ledgerRead = async (/** @type {import('express').Response} */ res, /** @type {(l: any) => void} */ answer) => {
+		if (!ledger) return void res.status(404).json({ error: 'this instance keeps no ledger on Hedera' });
+		try {
+			answer(await ledger.read());
+		} catch (e) {
+			res.status(502).json({ error: `the ledger could not be read: ${/** @type {Error} */ (e).message}` });
+		}
+	};
+	app.get('/ledger.json', (_req, res) => ledgerRead(res, (l) => res.json({ what: LEDGER_WHAT, ...l })));
+	app.get('/ledger', (_req, res) =>
+		ledgerRead(res, (l) => {
+			res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+			res.type('html').send(ledgerHtml(l));
+		})
+	);
 	// Also under /testnet/ when the test route is on, so a client takes https://…/testnet as its API base.
 	const under = (/** @type {string} */ path) => (testnet ? [path, `/testnet${path}`] : path);
 	app.get(under('/blocks'), (_req, res) => res.json({ blocks: describeBlocks(blocks), currencies: CURRENCIES }));
@@ -594,6 +616,8 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 const BODY_WITH_LOGO = '720kb';
 
 /** What the test route sells. */
+/** What GET / and /ledger.json say the ledger is. */
+export const LEDGER_WHAT = 'the revenue and cost ledger of this agent\'s Hedera account: every sale is an entry on its Hedera Consensus Service topic, the network fee of each entry is a cost paid from the account; revenue is only a payment an entry names and the account received (Mirror Node), each with its HashScan link and the running balance';
 export const TESTNET_WHAT = 'the same documents for testnet addresses only (network: testnet), every PDF marked TESTNET and every file name TEST-; test only, no value, no booking document';
 /** The longest period on the test route. */
 export const TESTNET_MAX_DAYS = 31;

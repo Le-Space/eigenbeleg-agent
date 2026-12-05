@@ -149,18 +149,22 @@ All settings: [`.env.example`](../.env.example). `PAYWALL=none` only switches of
 - the agent's revenue and cost ledger on the Hedera Consensus Service, and the reading of it against the Mirror Node (`hedera-ledger.js`);
 - `GET /ledger` and `GET /ledger.json`;
 - `scripts/hedera-setup.js`;
+- the agent's ENS name as its business card, a buyer that starts from the name alone and pays only the account it states, and payers named in the ledger by their verified ENS name ([ens.md](ens.md), `packages/ens`);
+- `GET /hackathon`: one page with the name resolved live, the books, how another team pays, the video and the source;
 - this document, the README section and the [video shot list](hedera-video.md).
+
+**The first settled run** was on 5 December 2026 on Hedera testnet: the buyer agent paid 1 HBAR for an account statement, the sale appeared in the ledger of account `0.0.11728050` as revenue, and under it the fee of its entry on topic `0.0.11743394` as a cost (0.00506485 HBAR). It worked as written; no code changed after it. That payment came from the builder's own trial account: it shows the flow and is not the revenue the prize asks for.
 
 Nothing Hedera-related existed in the repository before the event: `git log -S hedera e57c8c5` finds no commit.
 
 ## How AI was used
 
-The code, tests and documents of this entry were written with **Claude Code** (Anthropic; model Claude Fable 5.2) from a written brief by the builder, in one session, commit by commit; every such commit carries a `Co-Authored-By: Claude` line. The brief and how the work was directed are in [hedera-spec.md](hedera-spec.md). The builder set the scope and the rules, reviewed the pull request, created the accounts, held the keys, ran everything that moves money, deployed, and recorded the video himself.
+The code, tests and documents of this entry were written with **Claude Code** (Anthropic; model Claude Fable 5.2) from a written brief by the builder, in one session, commit by commit; every such commit carries a `Co-Authored-By: Claude` line. The brief and how the work was directed are in [hedera-spec.md](hedera-spec.md). The builder set the scope and the rules, reviewed the pull request, created the accounts, put the keys into a local `.env` that is not in the repository, registered the ENS name and set its records from his own wallet, deployed, and recorded the video himself. On his word Claude Code ran the first testnet payment on his machine with those settings; it started the programs and never read, printed or stored a key.
 
 ## Limits, said plainly
 
 - **Testnet.** Payments and the ledger are on Hedera testnet; the money has no value. Mainnet needs a facilitator key (Blocky402's mainnet API asks for one) and a decision about the terms of business; neither was made for the event.
-- **No UCP listing, no ERC-8004 or HCS-14 identity.** Discovery is `/llms.txt`, `/openapi.json` and the Bazaar extension, as before the event.
+- **No UCP listing, no ERC-8004 or HCS-14 identity.** Discovery is `/llms.txt`, `/openapi.json` and the Bazaar extension, as before the event, and now the agent's ENS name ([ens.md](ens.md), with its own limits).
 - **What is sold on the test route** are documents of NEAR testnet addresses, marked TESTNET. A reader for Hedera accounts themselves (so the agent can issue the statement of its own account) is not built yet.
 - **The ledger entry is written after settlement and not awaited.** If writing fails, the sale shows on the page as `funding` (a credit no entry names) and the log names the transaction; there is no retry yet.
 - **The page reads at most 2,000 transactions and 2,000 entries** and says so when the ledger is longer.

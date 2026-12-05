@@ -202,9 +202,11 @@ function decodeHeader(h) {
 }
 
 /** @param {string} network @param {string} tx */
-function explorerUrl(network, tx) {
+export function explorerUrl(network, tx) {
 	if (network === 'near:testnet') return `https://testnet.nearblocks.io/txns/${tx}`;
 	if (network === 'near:mainnet') return `https://nearblocks.io/txns/${tx}`;
+	// Hedera names a transaction by its id, <fee payer>@<seconds>.<nanos>; HashScan takes it as it is.
+	if (network === 'hedera:testnet' || network === 'hedera:mainnet') return `https://hashscan.io/${network.split(':')[1]}/transaction/${encodeURIComponent(tx)}`;
 	if (network === DOICHAIN.caip2) return DOICHAIN.explorer.tx.replace('{tx}', encodeURIComponent(tx));
 	return null;
 }

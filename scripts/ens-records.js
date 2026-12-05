@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The text records the agent's ENS name should carry, from this instance's settings, and what the
+// name carries now. Reads only: the records are set by the name's owner, from a wallet, in the ENS
+// app. Run by a person:
+//
+//   node scripts/ens-records.js              the records to set, and which are already right
+//   node scripts/ens-records.js --json       the same as JSON
+//
+// Reads ENS_NAME, ENS_NETWORK (sepolia, the default, or mainnet), ENS_RPC_URL (else a public RPC),
+// PUBLIC_URL and the test route's settings (TESTNET_HEDERA_PAY_TO, TESTNET_HEDERA_HBAR_PER_USD,
+// TESTNET_PAY_TO) from the environment or .env.
+
+import { readFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+
+import { compareRecords, ensAppUrl, ensName, readAgent } from '@eigenbeleg/ens';
+
+import { expectedRecords } from '../apps/api/src/ens-card.js';
+
+try {
+	for (const line of readFileSync(new URL('../.env', import.meta.url), 'utf8').split('\n')) {
+		const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line);
+		if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^"(.*)"$/, '$1');
+	}
+} catch {
+	// no .env
+}
+
+const { values: v } = parseArgs({ options: { json: { type: 'boolean', default: false }, help: { type: 'boolean', short: 'h', default: false } } });
+const env = process.env;
+const fail = (/** @type {string} */ m) => {
+	console.error(m);
+	process.exit(1);
+};
+if (v.help) {
+	console.log('node scripts/ens-records.js [--json]   (ENS_NAME, PUBLIC_URL, TESTNET_HEDERA_PAY_TO in .env; ENS_NETWORK, ENS_RPC_URL optional)');
+	process.exit(0);
+}
+if (!env.ENS_NAME) fail('ENS_NAME: the agent\'s ENS name, in .env or the environment');
+if (!env.PUBLIC_URL) fail('PUBLIC_URL: this instance\'s public address (the records name it), e.g. https://eigenbeleg.le-space.de');
+const network = /** @type {'mainnet' | 'sepolia'} */ (env.ENS_NETWORK || 'sepolia');
+if (network !== 'mainnet' && network !== 'sepolia') fail(`ENS_NETWORK ${network}: mainnet or sepolia`);
+
+// The test route's offers, as createTestnetPaywall makes them from the same settings.
+const offers = [
+	...(env.TESTNET_PAY_TO ? [{ network: 'near:testnet', asset: 'USDC', payTo: env.TESTNET_PAY_TO }] : []),
+	...(env.TESTNET_HEDERA_PAY_TO ? [{ network: 'hedera:testnet', asset: 'USDC', payTo: env.TESTNET_HEDERA_PAY_TO }] : []),
+	...(env.TESTNET_HEDERA_PAY_TO && env.TESTNET_HEDERA_HBAR_PER_USD ? [{ network: 'hedera:testnet', asset: 'HBAR', payTo: env.TESTNET_HEDERA_PAY_TO }] : [])
+];
+if (!offers.length) fail('the test route is off (TESTNET_HEDERA_PAY_TO or TESTNET_PAY_TO): the name would state nothing to pay');
+
+let name = '';
+try {
+	name = ensName(/** @type {string} */ (env.ENS_NAME));
+} catch (e) {
+	fail(`ENS_NAME: ${/** @type {Error} */ (e).message}`);
+}
+const expected = expectedRecords({ publicUrl: /** @type {string} */ (env.PUBLIC_URL), offers, ledger: Boolean(env.HEDERA_AGENT_ACCOUNT_ID && env.HEDERA_LEDGER_TOPIC_ID) });
+const published = await readAgent(name, { network, rpcUrl: env.ENS_RPC_URL || undefined }).catch((/** @type {Error} */ e) => fail(e.message));
+const check = compareRecords(expected, published.records);
+
+if (v.json) {
+	console.log(JSON.stringify({ name, network, app: ensAppUrl(name, network), ok: check.ok, records: check.rows }, null, 2));
+} else {
+	console.log(`${name} on ${network === 'mainnet' ? 'Ethereum mainnet' : 'Sepolia'} – set these text records in the ENS app (${ensAppUrl(name, network)}, Records, Edit, "Add record" with the key typed in):\n`);
+	for (const r of check.rows) console.log(`${r.ok ? '[set]    ' : r.published === null ? '[missing]' : '[differs]'} ${r.key}\n          ${r.expected}${!r.ok && r.published !== null ? `\n          now: ${r.published}` : ''}\n`);
+	console.log(check.ok ? 'Every record is set: a buyer can start from the name alone.' : 'Not every record is set yet. Run this again after the transaction is confirmed.');
+}
+process.exitCode = check.ok ? 0 : 2;

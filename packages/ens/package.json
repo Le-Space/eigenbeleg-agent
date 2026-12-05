@@ -1,0 +1,15 @@
+{
+  "name": "@eigenbeleg/ens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "description": "An agent's ENS name as its business card: what it sells, where its x402 endpoint is, which account it is paid on per network and what it takes (text records, ENSIP-5 and ENSIP-26). Read by a buyer that starts from the name alone; checked by the seller against its own settings.",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "viem": "^2.57.17"
+  }
+}

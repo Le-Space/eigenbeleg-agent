@@ -59,8 +59,10 @@ export async function getJson(fetch, url) {
  * @param {string} o.outDir where the files and the receipt go
  * @param {(line: string) => void} [o.say]
  * @param {() => { payment?: any, settlement?: any }} [o.lastPayment] what the payer saw last
+ * @param {{ name: string, network: string, payTo: Record<string, string> } | null} [o.seller] the seller's ENS name, when the
+ *   agent started from it (@eigenbeleg/ens): it goes on the receipt
  */
-export async function runJob({ job, api, fetch, paidFetch, outDir, say = console.log, lastPayment = () => ({}) }) {
+export async function runJob({ job, api, fetch, paidFetch, outDir, say = console.log, lastPayment = () => ({}), seller = null }) {
 	await mkdir(outDir, { recursive: true });
 	say(`Job: Eigenbeleg for ${job.addresses.join(', ')} on ${job.chain} (${job.network}), ${job.period.month ?? `${job.period.from} – ${job.period.to}`}`);
 
@@ -124,6 +126,7 @@ export async function runJob({ job, api, fetch, paidFetch, outDir, say = console
 	const receipt = {
 		task: [pdf && `Eigenbelege ${body.number}`, statements.length && `Kontoauszug ${statements.map((/** @type {any} */ s) => s.number).join(', ')}`].filter(Boolean).join(' and '),
 		boughtFrom: api,
+		...(seller ? { seller: { ens: seller.name, resolvedOn: seller.network, paidOnlyTo: seller.payTo } } : {}),
 		what: [pdf && 'Eigenbelege (one per transaction, PDF/A-2b)', statements.length && 'Kontoauszug per account (PDF/A-2b)', 'CSV'].filter(Boolean).join(', '),
 		price: payment ? { amount: payment.amount, asset: payment.asset, network: payment.network, payTo: payment.payTo } : paywall ? { note: paywall } : null,
 		transaction: settlement?.transaction ?? null,

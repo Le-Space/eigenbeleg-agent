@@ -122,8 +122,35 @@ test('written to the topic, read from the Mirror Node; a failed write stops noth
 	// Without a key the ledger is read only.
 	assert.equal(createHederaLedger({ accountId: AGENT, topicId: TOPIC, fetch: mirror }).info.written, false);
 
+	// With a name service, a payer is named by its verified ENS name; one that fails names nobody.
+	const asks = [];
+	const named = createHederaLedger({ accountId: AGENT, topicId: TOPIC, fetch: mirror, nameOf: async (a) => (asks.push(a), 'buyer.example.eth') });
+	const sales = (await named.read()).entries.filter((e) => e.kind === 'revenue');
+	assert.ok(sales.length > 0 && sales.every((e) => e.counterpartyEns === 'buyer.example.eth'));
+	assert.deepEqual(asks, [PAYER]);
+	assert.match(ledgerHtml(await named.read()), /\(buyer\.example\.eth, ENS name verified; /);
+	const unnamed = await createHederaLedger({ accountId: AGENT, topicId: TOPIC, fetch: mirror, nameOf: async () => Promise.reject(new Error('down')) }).read();
+	assert.ok(unnamed.entries.every((e) => e.counterpartyEns === undefined));
+
 	const html = ledgerHtml({ ...l, entries: [{ ...l.entries[2], what: 'sold: <script>alert(1)</script>' }] });
 	assert.ok(!html.includes('<script>'));
 	assert.match(html, /sold: &lt;script&gt;/);
 	assert.match(html, /href="https:\/\/hashscan\.io\/testnet\/topic\/0\.0\.4321"/);
+});
+
+test('a Hedera payer\'s ENS name: only for an account with a real EVM address whose name resolves back', async () => {
+	const { hederaEnsNames } = await import('../src/ens-card.js');
+	const evm = '0x00000000000000000000000000000000000000Aa'.replace(/^0x00/, '0x11');
+	const accounts = { '0.0.5678': evm, '0.0.5679': '0x000000000000000000000000000000000000162f' };
+	const mirror = /** @type {typeof fetch} */ (async (url) => {
+		const id = new URL(String(url)).pathname.split('/').pop() ?? '';
+		return id in accounts ? Response.json({ account: id, evm_address: /** @type {any} */ (accounts)[id] }) : new Response('no', { status: 404 });
+	});
+	const asked = [];
+	const nameOf = hederaEnsNames({ mirrorUrl: 'https://mirror.example/', fetch: mirror, verify: async (a) => (asked.push(a), 'buyer.example.eth') });
+	assert.equal(await nameOf('0.0.5678'), 'buyer.example.eth');
+	assert.equal(await nameOf('0.0.5679'), null, 'a long-zero address is no key\'s address');
+	assert.equal(await nameOf('0.0.1'), null);
+	assert.equal(await nameOf('buyer.eth'), null);
+	assert.deepEqual(asked, [evm]);
 });

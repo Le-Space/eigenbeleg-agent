@@ -6,6 +6,7 @@
   "license": "AGPL-3.0-or-later",
   "main": "./src/agent.js",
   "dependencies": {
+    "@eigenbeleg/ens": "0.1.0",
     "@eigenbeleg/onchain-pay": "0.1.0",
     "@eigenbeleg/pipeline": "0.1.0",
     "@le-space/chains": "0.13.0",

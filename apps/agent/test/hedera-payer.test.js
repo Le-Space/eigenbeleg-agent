@@ -87,3 +87,20 @@ test('Hedera settings are checked before anything is signed', async () => {
 	await assert.rejects(createPayer({ hedera: { accountId: AGENT, key, network: /** @type {any} */ ('hedera:previewnet') }, budget: '$0.25' }), /AGENT_HEDERA_NETWORK/);
 	assert.equal(explorerUrl('hedera:testnet', '0.0.7162784@1796472000.000000001'), 'https://hashscan.io/testnet/transaction/0.0.7162784%401796472000.000000001');
 });
+
+test('started from the seller\'s ENS name, the agent pays only the account the name states', async () => {
+	const key = PrivateKey.generateECDSA().toStringRaw();
+	await withTestRoute(async (base, settled) => {
+		const hedera = { accountId: AGENT, key, asset: /** @type {const} */ ('hbar'), budgetHbar: '1' };
+		// The 402 asks for PAY_TO; the name states another account: nothing is signed.
+		const wrong = await createPayer({ hedera, budget: '$0.25', payOnly: { 'hedera:testnet': '0.0.999' }, say: () => {} });
+		await assert.rejects(post(wrong.paidFetch, base), /not paying: the 402 asks for 0\.0\.1234 on hedera:testnet; the seller's name states 0\.0\.999 on hedera:testnet/);
+		// The name states no account on this network: the same.
+		const none = await createPayer({ hedera, budget: '$0.25', payOnly: {}, say: () => {} });
+		await assert.rejects(post(none.paidFetch, base), /the seller's name states no account/);
+		assert.equal(settled.length, 0);
+		const right = await createPayer({ hedera, budget: '$0.25', payOnly: { 'hedera:testnet': PAY_TO }, say: () => {} });
+		assert.equal((await post(right.paidFetch, base)).status, 200);
+		assert.equal(settled.length, 1);
+	});
+});

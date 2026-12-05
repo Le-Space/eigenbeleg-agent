@@ -6,7 +6,7 @@ The payer's name and address live only for the request. Nothing is stored, and l
 
 **In the web UI** nothing reaches this API: the page reads, values and draws in the browser, and asks only the data sources it lists (its Content-Security-Policy allows no other host). Name and postal address never leave the page. The free preview takes no name or address at all. Fixtures are public chain data of protocol accounts; every name and address in examples is made up (*Wolkenfabrik Hosting GmbH*, *Musterstraße 1*).
 
-**A payment on Hedera (test route)** is written to the agent's public ledger ([hedera.md](hedera.md)): the payment's transaction id, asset, amount and the paying account, as a message on a Hedera Consensus Service topic that cannot be changed or deleted, and shown at `GET /ledger`. All of that is public on Hedera with the payment itself. The request is not in it: no addresses the documents are about, no name, no postal address.
+**A payment on Hedera (test route)** is written to the agent's public ledger ([hedera.md](hedera.md)): the payment's transaction id, asset, amount and the paying account, as a message on a Hedera Consensus Service topic that cannot be changed or deleted, and shown at `GET /ledger`. All of that is public on Hedera with the payment itself. The request is not in it: no addresses the documents are about, no name, no postal address. Where the instance has an ENS name ([ens.md](ens.md)), the paying account's EVM address is looked up in ENS through an Ethereum RPC, to show the payer's own public name beside the account.
 
 ## What your browser asks
 

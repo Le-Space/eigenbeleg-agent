@@ -157,6 +157,11 @@ details.more { margin: 1rem 0; }
 details.more summary { cursor: pointer; font-weight: 500; color: var(--muted); }
 details.more summary:hover { color: var(--fg); }
 details.more[open] summary { margin-bottom: 0.25rem; }
+/* A short question under a field that opens to the answer (a missing currency or language). */
+details.hint { margin: -0.25rem 0 0.75rem; }
+details.hint summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
+details.hint summary:hover { color: var(--fg); }
+details.hint .note { margin: 0.25rem 0 0; }
 /* The hackathon wristband: flies in from the right, swings out, hangs slightly askew. NEAR's colours (black, #00ec97). */
 .band {
 	/* Below the sticky header (76 px on a wide screen), and above it, so the header never covers it. */

@@ -106,7 +106,7 @@ passed as a file with `--job job.json`.
 
 ## Options
 
-- `--chain`: `near`, `akash`, `filecoin`, `doichain`, `bitcoin`, `filecoin-pay` (a payer's balance in
+- `--chain`: `near`, `akash`, `filecoin`, `doichain`, `bitcoin`, `hedera`, `filecoin-pay` (a payer's balance in
   the Filecoin Pay contract: one finished month), `aleph`; `ethereum` and `base` only
   with `--alchemy-key` (or `ALCHEMY_KEY` in the environment), the person's own.
 - `--network`: `mainnet` (default) or `testnet` (NEAR only).

@@ -993,7 +993,7 @@ test('the agent\'s ENS name: /ens.json reads it live against this instance\'s se
 		assert.match(html, /does not \(yet\) describe this instance/);
 		assert.ok(!html.includes('<img src=x'), 'a record\'s text is escaped');
 		assert.match(html, /npm run agent -- --ens books\.example\.eth --chain near/);
-		assert.match(html, /1 HBAR in HBAR/);
+		assert.match(html, /1 HBAR or \$0\.10 in USDC|\$0\.10 in USDC or 1 HBAR/);
 		assert.match(html, /href="https:\/\/video\.example\.org\/demo"/);
 		assert.match(html, /href="\/ledger"/);
 		published = expected;

@@ -25,7 +25,11 @@ export function hackathonHtml({ base, source, videoUrl, ens = null, ensError, le
 	const hedera = offers.filter((o) => String(o.network).startsWith('hedera:'));
 	const curl = `curl -si -X POST ${base}/testnet/eigenbeleg -H 'content-type: application/json' -d '${JSON.stringify(EXAMPLE)}'`;
 	const job = `--chain near --network testnet --address ${EXAMPLE.addresses[0]} --month ${EXAMPLE.period.month} --document kontoauszug --name "${EXAMPLE.payer.name}" --postal "${EXAMPLE.payer.address.replace('\n', ', ')}"`;
-	const ensRows = ens ? ens.records.map((/** @type {any} */ r) => `<tr><td><code>${esc(r.key)}</code></td><td>${r.published === null ? '<span class="muted">not set</span>' : esc(r.published)}</td><td class="${r.ok ? 'ok' : 'bad'}">${r.ok ? 'matches' : `differs: this instance expects “${esc(r.expected)}”`}</td></tr>`).join('') : '';
+	const ensRows = ens ? ens.records.map((/** @type {any} */ r) => `<div class="rec"><dt><code>${esc(r.key)}</code> <span class="${r.ok ? 'ok' : 'bad'}">${r.ok ? 'matches this instance' : r.published === null ? 'not set' : 'differs'}</span></dt><dd>${r.published === null ? '' : esc(r.published)}${r.ok ? '' : `<div class="muted">This instance expects: ${esc(r.expected)}</div>`}</dd></div>`).join('') : '';
+	const priced = (/** @type {any} */ o) => {
+		const p = String(o.prices?.kontoauszug ?? o.price);
+		return p.startsWith('$') ? `${p} in USDC` : p;
+	};
 	const summary = ledger ? Object.entries(ledger.summary).map(([asset, s]) => `<tr><td>${esc(asset)}</td><td class="n">${esc(/** @type {any} */ (s).revenue)}</td><td class="n">${esc(/** @type {any} */ (s).cost)}</td><td class="n"><strong>${esc(/** @type {any} */ (s).profit)}</strong></td></tr>`).join('') : '';
 	return `<!doctype html>
 <html lang="en">
@@ -52,6 +56,11 @@ th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(
 pre { background: var(--code); padding: 0.75rem; border-radius: 6px; overflow-x: auto; font-size: 0.85rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; }
 .wrap { overflow-x: auto; }
+dl { margin: 0.5rem 0; }
+.rec { padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
+dt { font-size: 0.92rem; }
+dt span { font-size: 0.85rem; margin-left: 0.4rem; }
+dd { margin: 0.15rem 0 0; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -64,7 +73,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 <h2>Its name${ens ? `: ${esc(ens.name)}` : ''}</h2>
 ${ens
 	? `<p>Resolved live from ENS on ${esc(ens.resolvedOn)} at ${esc(ens.readAt)} (<a href="${esc(ens.app)}" rel="noopener">the name in the ENS app</a>, <a href="/ens.json">as JSON</a>). A buying agent needs nothing but this name: the records give the endpoint and the account it is paid on, and the buyer refuses to pay any other account.</p>
-<div class="wrap"><table><thead><tr><th>Text record</th><th>Value, as published</th><th>Against this instance</th></tr></thead><tbody>${ensRows}</tbody></table></div>
+<dl>${ensRows}</dl>
 <p class="${ens.matchesThisInstance ? 'ok' : 'bad'}">${ens.matchesThisInstance ? 'The name describes this instance: every record matches its settings.' : 'The name does not (yet) describe this instance: see the records that differ.'}</p>`
 	: `<p class="muted">${ensError ? `The name could not be read just now: ${esc(ensError)}.` : 'This instance has no ENS name set.'}</p>`}
 
@@ -77,7 +86,7 @@ ${ledger
 
 <h2>Pay it: for other teams and their agents</h2>
 ${hedera.length
-	? `<p>One request, one payment, testnet money only. You need a Hedera testnet account with a little HBAR (<a href="https://portal.hedera.com" rel="noopener">portal.hedera.com</a> gives one); the facilitator pays the network fee. Prices: ${hedera.map((o) => `${esc(o.prices?.kontoauszug ?? o.price)} in ${esc(String(o.asset).split(' ')[0])}`).join(' or ')} for an account statement. Your payment shows up in the ledger above as revenue, with your account as counterparty.</p>
+	? `<p>One request, one payment, testnet money only. You need a Hedera testnet account with a little HBAR (<a href="https://portal.hedera.com" rel="noopener">portal.hedera.com</a> gives one); the facilitator pays the network fee. Prices: ${hedera.map((o) => esc(priced(o))).join(' or ')} for an account statement. Your payment shows up in the ledger above as revenue, with your account as counterparty.</p>
 <p>See the price first (the answer is <code>402</code> with the offer in the <code>payment-required</code> header):</p>
 <pre>${esc(curl)}</pre>
 <p>Pay with any x402 client that has <code>@x402/hedera</code>, or with this repository's buyer agent${ens ? ', from the name alone' : ''}:</p>

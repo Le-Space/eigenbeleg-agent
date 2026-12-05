@@ -164,8 +164,10 @@ export function ledgerFrom({ account, network, transactions, messages }) {
  * @param {(line: string) => void} [c.log]
  * @param {number} [c.cacheMs] how long a read is kept; default 10 s
  * @param {number} [c.maxPages] of 100 transactions or messages each; default 20
+ * @param {(account: string) => Promise<string | null>} [c.nameOf] a payer's verified ENS name, or null (ens-card.js,
+ *   hederaEnsNames); none: counterparties are named by their account only
  */
-export function createHederaLedger({ accountId, topicId, key, keyType, network = 'hedera:testnet', mirrorUrl, fetch: f = fetch, submit, log = console.log, cacheMs = 10_000, maxPages = 20 }) {
+export function createHederaLedger({ accountId, topicId, key, keyType, network = 'hedera:testnet', mirrorUrl, fetch: f = fetch, submit, log = console.log, cacheMs = 10_000, maxPages = 20, nameOf }) {
 	if (!ACCOUNT.test(accountId)) throw new Error('HEDERA_AGENT_ACCOUNT_ID must be a Hedera account id (0.0.x)');
 	if (!ACCOUNT.test(topicId)) throw new Error('HEDERA_LEDGER_TOPIC_ID must be a Hedera topic id (0.0.x); scripts/hedera-setup.js creates the topic');
 	if (!Object.hasOwn(MIRROR, network)) throw new Error(`the ledger's network: hedera:testnet or hedera:mainnet, not ${network}`);
@@ -213,6 +215,8 @@ export function createHederaLedger({ accountId, topicId, key, keyType, network =
 	};
 	/** @type {{ at: number, value: any } | null} */
 	let cache = null;
+	/** Payers' names: one that was found is kept while the process runs. @type {Map<string, string>} */
+	const names = new Map();
 
 	return {
 		info: { network, account: accountId, topic: topicId, written: Boolean(send), hashscan: { account: `https://hashscan.io/${net}/account/${accountId}`, topic: `https://hashscan.io/${net}/topic/${topicId}` } },
@@ -243,6 +247,13 @@ export function createHederaLedger({ accountId, topicId, key, keyType, network =
 			const [t, m] = await Promise.all([all(`/api/v1/transactions?account.id=${accountId}&order=asc&limit=100&timestamp=gte:${created}`, 'transactions'), all(`/api/v1/topics/${topicId}/messages?order=asc&limit=100`, 'messages')]);
 			const complete = t.complete && m.complete;
 			const value = { agent: accountId, network, topic: topicId, hashscan: this.info.hashscan, source: `${mirror} (the public Mirror Node), read ${new Date().toISOString()}`, complete, ...(complete ? {} : { note: `only the first ${maxPages * 100} transactions or entries were read; the figures stop there` }), ...ledgerFrom({ account: accountId, network, transactions: t.rows, messages: m.rows }) };
+			// Who paid, by name: where a payer's account has a verified ENS name, the sale carries it.
+			if (nameOf) {
+				const payers = [...new Set(value.entries.filter((/** @type {any} */ e) => e.kind === 'revenue' && e.counterparty).map((/** @type {any} */ e) => e.counterparty))].slice(-25);
+				const found = await Promise.all(payers.map((p) => (names.has(p) ? names.get(p) : nameOf(p).then((n) => (n && names.set(p, n), n), () => null))));
+				const byAccount = new Map(payers.map((p, i) => [p, found[i]]));
+				for (const e of value.entries) if (e.kind === 'revenue' && byAccount.get(e.counterparty)) e.counterpartyEns = byAccount.get(e.counterparty);
+			}
 			cache = { at: Date.now(), value };
 			return value;
 		}
@@ -256,7 +267,7 @@ const esc = (/** @type {unknown} */ s) => String(s).replace(/[&<>"']/g, (c) => (
  * @param {any} l what read() gives
  */
 export function ledgerHtml(l) {
-	const rows = [...l.entries].reverse().map((/** @type {any} */ e) => `<tr class="${esc(e.kind)}"><td>${esc(e.at.replace('T', ' ').slice(0, 19))}</td><td>${esc(e.kind)}</td><td>${esc(e.what)}${e.counterparty ? ` <span class="muted">(${esc(e.counterparty)})</span>` : ''}</td><td class="n">${esc(e.amount)} ${esc(e.asset)}</td><td class="n">${esc(e.balance)} ${esc(e.asset)}</td><td><a href="${esc(e.hashscan)}" rel="noopener">HashScan</a></td></tr>`);
+	const rows = [...l.entries].reverse().map((/** @type {any} */ e) => `<tr class="${esc(e.kind)}"><td>${esc(e.at.replace('T', ' ').slice(0, 19))}</td><td>${esc(e.kind)}</td><td>${esc(e.what)}${e.counterparty ? ` <span class="muted">(${e.counterpartyEns ? `${esc(e.counterpartyEns)}, ENS name verified; ` : ''}${esc(e.counterparty)})</span>` : ''}</td><td class="n">${esc(e.amount)} ${esc(e.asset)}</td><td class="n">${esc(e.balance)} ${esc(e.asset)}</td><td><a href="${esc(e.hashscan)}" rel="noopener">HashScan</a></td></tr>`);
 	const summary = Object.entries(l.summary).map(([asset, s]) => `<tr><td>${esc(asset)}</td><td class="n">${esc(/** @type {any} */ (s).revenue)}</td><td class="n">${esc(/** @type {any} */ (s).cost)}</td><td class="n"><strong>${esc(/** @type {any} */ (s).profit)}</strong></td><td class="n">${esc(/** @type {any} */ (s).balance)}</td></tr>`);
 	return `<!doctype html>
 <html lang="en">

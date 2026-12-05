@@ -4,7 +4,7 @@
 // shows both, so a buyer (or the operator) sees at once whether the name still describes this
 // instance. Nothing here writes to ENS: the records are set by the name's owner, from a wallet.
 
-import { agentRecords, compareRecords, ensAppUrl, ensName, readAgent } from '@eigenbeleg/ens';
+import { agentRecords, compareRecords, ensAppUrl, ensName, readAgent, verifiedName } from '@eigenbeleg/ens';
 
 export const ENS_DESCRIPTION = 'Bookkeeping for agents: account statements and self-issued receipts for blockchain accounts, from public chain data, as PDF/A and CSV. Paid per request with x402.';
 
@@ -64,5 +64,30 @@ export function createEnsCard({ name, network = 'sepolia', rpcUrl, expected, rea
 			}
 			return cached.value;
 		}
+	};
+}
+
+/**
+ * The verified ENS name of a Hedera account, for the ledger's counterparties: an account made from
+ * an ECDSA key has that key's EVM address (the Mirror Node names it), and where that address has a
+ * primary ENS name that resolves back to it, that is the payer's name. An account without such an
+ * address (the Mirror Node then gives the account number as "long-zero" address) has none.
+ *
+ * @param {object} o
+ * @param {string} o.mirrorUrl e.g. https://testnet.mirrornode.hedera.com
+ * @param {'mainnet' | 'sepolia'} [o.network] where ENS is read
+ * @param {string} [o.rpcUrl]
+ * @param {typeof fetch} [o.fetch]
+ * @param {typeof verifiedName} [o.verify]
+ * @returns {(account: string) => Promise<string | null>}
+ */
+export function hederaEnsNames({ mirrorUrl, network = 'sepolia', rpcUrl, fetch: f = fetch, verify = verifiedName }) {
+	return async (account) => {
+		if (!/^0\.0\.[1-9]\d{0,17}$/.test(account)) return null;
+		const res = await f(`${mirrorUrl.replace(/\/$/, '')}/api/v1/accounts/${account}?transactions=false`);
+		if (!res.ok) return null;
+		const address = String((await res.json()).evm_address ?? '');
+		if (!/^0x[0-9a-fA-F]{40}$/.test(address) || /^0x0{24}/.test(address)) return null;
+		return verify(address, { network, rpcUrl });
 	};
 }

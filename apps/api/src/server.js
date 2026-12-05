@@ -8,7 +8,7 @@ import { DOICHAIN } from '@eigenbeleg/onchain-pay/networks';
 import { createOrderStore, createPaymentStore, pendingPayments } from './onchain.js';
 import { createPaywall, createTestnetPaywall } from './paywall.js';
 import { createHederaLedger } from './hedera-ledger.js';
-import { createEnsCard, expectedRecords } from './ens-card.js';
+import { createEnsCard, expectedRecords, hederaEnsNames } from './ens-card.js';
 import { DEV_TESTNET_FLAG, isProduction } from './release.js';
 import { join } from 'node:path';
 import { createLogoStore, startLogoSweep } from './logos.js';
@@ -98,7 +98,9 @@ let ledger = null;
 try {
 	if (env.HEDERA_AGENT_ACCOUNT_ID || env.HEDERA_LEDGER_TOPIC_ID) {
 		if (env.TESTNET_HEDERA_PAY_TO && env.TESTNET_HEDERA_PAY_TO !== env.HEDERA_AGENT_ACCOUNT_ID) throw new Error('the ledger is the books of the account that is paid: TESTNET_HEDERA_PAY_TO and HEDERA_AGENT_ACCOUNT_ID must be the same account');
-		ledger = createHederaLedger({ accountId: env.HEDERA_AGENT_ACCOUNT_ID ?? '', topicId: env.HEDERA_LEDGER_TOPIC_ID ?? '', key: env.HEDERA_AGENT_KEY || undefined, keyType: env.HEDERA_AGENT_KEY_TYPE });
+		// With an ENS name set, the ledger also names a payer by its verified ENS name where it has one.
+		const nameOf = env.ENS_NAME ? hederaEnsNames({ mirrorUrl: 'https://testnet.mirrornode.hedera.com', network: /** @type {any} */ (env.ENS_NETWORK || 'sepolia'), rpcUrl: env.ENS_RPC_URL || undefined }) : undefined;
+		ledger = createHederaLedger({ accountId: env.HEDERA_AGENT_ACCOUNT_ID ?? '', topicId: env.HEDERA_LEDGER_TOPIC_ID ?? '', key: env.HEDERA_AGENT_KEY || undefined, keyType: env.HEDERA_AGENT_KEY_TYPE, nameOf });
 	}
 } catch (e) {
 	console.error(`eigenbeleg API not started: ${/** @type {Error} */ (e).message}`);

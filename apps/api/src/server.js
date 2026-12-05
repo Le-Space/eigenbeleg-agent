@@ -7,6 +7,7 @@ import { createMailer } from './mail.js';
 import { DOICHAIN } from '@eigenbeleg/onchain-pay/networks';
 import { createOrderStore, createPaymentStore, pendingPayments } from './onchain.js';
 import { createPaywall, createTestnetPaywall } from './paywall.js';
+import { createHederaLedger } from './hedera-ledger.js';
 import { DEV_TESTNET_FLAG, isProduction } from './release.js';
 import { join } from 'node:path';
 import { createLogoStore, startLogoSweep } from './logos.js';
@@ -89,6 +90,19 @@ const paywall = await createPaywall({
 	console.error(`eigenbeleg API not started: ${e.message}`);
 	process.exit(1);
 });
+// The agent's books on Hedera (hedera-ledger.js): with HEDERA_AGENT_ACCOUNT_ID and HEDERA_LEDGER_TOPIC_ID
+// the ledger is public at GET /ledger; with HEDERA_AGENT_KEY too, every payment settled on Hedera is
+// written to the topic, at the account's cost. The account is the one the test route is paid to.
+let ledger = null;
+try {
+	if (env.HEDERA_AGENT_ACCOUNT_ID || env.HEDERA_LEDGER_TOPIC_ID) {
+		if (env.TESTNET_HEDERA_PAY_TO && env.TESTNET_HEDERA_PAY_TO !== env.HEDERA_AGENT_ACCOUNT_ID) throw new Error('the ledger is the books of the account that is paid: TESTNET_HEDERA_PAY_TO and HEDERA_AGENT_ACCOUNT_ID must be the same account');
+		ledger = createHederaLedger({ accountId: env.HEDERA_AGENT_ACCOUNT_ID ?? '', topicId: env.HEDERA_LEDGER_TOPIC_ID ?? '', key: env.HEDERA_AGENT_KEY || undefined, keyType: env.HEDERA_AGENT_KEY_TYPE });
+	}
+} catch (e) {
+	console.error(`eigenbeleg API not started: ${/** @type {Error} */ (e).message}`);
+	process.exit(1);
+}
 // The test route (POST /testnet/eigenbeleg): testnet data for testnet money, beside the main
 // paywall, in production too; only with TESTNET_PAY_TO (NEAR testnet) or TESTNET_HEDERA_PAY_TO
 // (Hedera testnet, through the Blocky402 facilitator) (paywall.js, createTestnetPaywall).
@@ -97,7 +111,7 @@ const testnet = await createTestnetPaywall({
 	relayerId: env.TESTNET_RELAYER_ACCOUNT_ID,
 	relayerKey: env.TESTNET_RELAYER_SECRET_KEY,
 	rpcUrl: env.TESTNET_NEAR_RPC_URL,
-	hedera: { payTo: env.TESTNET_HEDERA_PAY_TO || undefined, facilitatorUrl: env.TESTNET_HEDERA_FACILITATOR_URL || undefined, hbarPerUsd: env.TESTNET_HEDERA_HBAR_PER_USD || undefined },
+	hedera: { payTo: env.TESTNET_HEDERA_PAY_TO || undefined, facilitatorUrl: env.TESTNET_HEDERA_FACILITATOR_URL || undefined, hbarPerUsd: env.TESTNET_HEDERA_HBAR_PER_USD || undefined, onSettled: ledger ? (sale) => ledger.record({ kind: 'revenue', ...sale }) : undefined },
 	timeoutSeconds: env.PAY_TIMEOUT_SECONDS ? Number(env.PAY_TIMEOUT_SECONDS) : undefined
 }).catch((/** @type {Error} */ e) => {
 	console.error(`eigenbeleg API not started: ${e.message}`);
@@ -112,14 +126,14 @@ const subscriptions = mailer && env.SUBSCRIPTION_KEY ? createStore({ dir: env.SU
 // their directory is set; with neither the preview checks a picture and keeps none.
 const logoDir = env.LOGO_DIR || (env.SUBSCRIPTION_DIR ? join(env.SUBSCRIPTION_DIR, 'logos') : '');
 const logos = logoDir ? createLogoStore({ dir: logoDir }) : null;
-const app = createApp({ paywall, testnet, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos });
+const app = createApp({ paywall, testnet, ledger, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos });
 // Behind a reverse proxy (Caddy): trust its X-Forwarded-Proto, so the x402
 // resource URL says https. Express's syntax: e.g. "uniquelocal" or a subnet.
 if (env.TRUST_PROXY) app.set('trust proxy', env.TRUST_PROXY);
 const host = env.HOST ?? '127.0.0.1';
 const port = Number(env.PORT ?? 4402);
 app.listen(port, host, () => {
-	console.log(`eigenbeleg API on http://${host}:${port} – ${production ? 'production (mainnet payments only)' : 'development'}, paywall: ${JSON.stringify(paywall.info)}, DOI payments: ${doi.on ? 'on' : redeemDoi && pending ? `off; still redeemed: ${pending.payments} payment(s) (${pending.unredeemed} not yet delivered) and ${pending.orders} open order(s), until ${pending.until}; restart after that, or unset DOI_XPUB/DOI_PAY_TO` : 'off'}, mail: ${mailer ? 'on' : 'off'}, subscriptions: ${subscriptions ? 'on' : 'off'}, preview logos: ${logos ? 'kept 24 hours' : 'not kept'}, test route: ${testnet ? JSON.stringify(testnet.info.accepts) : 'off'}`);
+	console.log(`eigenbeleg API on http://${host}:${port} – ${production ? 'production (mainnet payments only)' : 'development'}, paywall: ${JSON.stringify(paywall.info)}, DOI payments: ${doi.on ? 'on' : redeemDoi && pending ? `off; still redeemed: ${pending.payments} payment(s) (${pending.unredeemed} not yet delivered) and ${pending.orders} open order(s), until ${pending.until}; restart after that, or unset DOI_XPUB/DOI_PAY_TO` : 'off'}, mail: ${mailer ? 'on' : 'off'}, subscriptions: ${subscriptions ? 'on' : 'off'}, preview logos: ${logos ? 'kept 24 hours' : 'not kept'}, test route: ${testnet ? JSON.stringify(testnet.info.accepts) : 'off'}, Hedera ledger: ${ledger ? JSON.stringify(ledger.info) : 'off'}`);
 	if (logos) startLogoSweep({ store: logos, log: (l) => console.log(l) });
 	if (subscriptions && mailer) startScheduler({ store: subscriptions, deps: { ...deps, blocks: blocksFor(deps) }, mailer, log: (l) => console.log(l), source: env.SOURCE_URL });
 });

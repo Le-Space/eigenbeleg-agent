@@ -45,7 +45,9 @@ const ACCEPT = /^([a-z0-9-]{3,8}:[A-Za-z0-9_-]{1,32})\/([A-Za-z0-9.]{1,12})$/;
 export function ensClient({ network = 'sepolia', rpcUrl } = {}) {
 	const chain = CHAINS[network];
 	if (!chain) throw new Error(`ENS network ${network}: mainnet or sepolia`);
-	return createPublicClient({ chain, transport: http(rpcUrl || undefined, { timeout: 15_000 }), batch: { multicall: true } });
+	// One retry and a short timeout: a public RPC that rate-limits (HTTP 429) is otherwise asked again
+	// and again with growing pauses, and the caller waits for minutes.
+	return createPublicClient({ chain, transport: http(rpcUrl || undefined, { timeout: 8_000, retryCount: 1 }), batch: { multicall: true } });
 }
 
 /**
@@ -101,10 +103,29 @@ export function agentRecords({ description, url, endpoint, context, accepts }) {
  * @param {'mainnet' | 'sepolia'} [o.network]
  * @param {string} [o.rpcUrl]
  * @param {{ getEnsText: (a: { name: string, key: string }) => Promise<string | null>, getEnsAddress: (a: { name: string }) => Promise<string | null> }} [o.client] for tests
+ * @param {number} [o.timeoutMs] the whole read fails after this long, whatever the RPC does
  * @returns {Promise<{ name: string, network: string, address: string | null, records: Record<string, string>, endpoint: string | null, accepts: { network: string, asset: string }[], payTo: Record<string, string>, readAt: string }>}
  */
-export async function readAgent(name, { network = 'sepolia', rpcUrl, client } = {}) {
+export async function readAgent(name, { network = 'sepolia', rpcUrl, client, timeoutMs = 12_000 } = {}) {
 	const n = ensName(name);
+	/** @type {ReturnType<typeof setTimeout> | undefined} */
+	let timer;
+	const late = new Promise((_, reject) => {
+		timer = setTimeout(() => reject(new Error(`ENS: ${n} could not be read on ${network} (no answer from the RPC within ${Math.round(timeoutMs / 1000)} s)`)), timeoutMs);
+	});
+	try {
+		return await Promise.race([readRecords(n, { network, rpcUrl, client }), late]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/**
+ * @param {string} n a normalised name
+ * @param {{ network: 'mainnet' | 'sepolia', rpcUrl?: string, client?: any }} o
+ * @returns {Promise<any>}
+ */
+async function readRecords(n, { network, rpcUrl, client }) {
 	const c = client ?? ensClient({ network, rpcUrl });
 	const text = (/** @type {string} */ key) => c.getEnsText({ name: n, key });
 	try {

@@ -970,6 +970,12 @@ test('the agent\'s ENS name: /ens.json reads it live against this instance\'s se
 	const ens = createEnsCard({ name: 'Books.Example.eth', expected, read: /** @type {any} */ (read), cacheMs: 0 });
 	assert.deepEqual(ens.info, { name: 'books.example.eth', resolvedOn: 'Sepolia', app: 'https://sepolia.app.ens.domains/books.example.eth' });
 	assert.throws(() => createEnsCard({ name: 'books.eth', network: /** @type {any} */ ('goerli'), expected }), /ENS_NETWORK/);
+	// A failed reading is served for a while: an RPC that does not answer is not asked by every request.
+	let asked = 0;
+	const down = createEnsCard({ name: 'books.example.eth', expected, read: /** @type {any} */ (async () => { asked++; throw new Error('ENS: down'); }), failMs: 60_000 });
+	await assert.rejects(down.read(), /down/);
+	await assert.rejects(down.read(), /down/);
+	assert.equal(asked, 1);
 	const paywall = { middleware: null, info: { mode: 'none' } };
 	const testnet = /** @type {any} */ ({ middleware: (/** @type {any} */ _q, /** @type {any} */ _s, /** @type {any} */ next) => next(), info: { mode: 'x402', testnet: true, accepts: offers } });
 	const off = await serve(createApp({ paywall, deps, log: () => {} }));

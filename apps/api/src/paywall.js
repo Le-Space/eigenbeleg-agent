@@ -344,6 +344,8 @@ export function tinybarsFor(price, hbarPerUsd) {
  * @param {string} [c.hedera.facilitatorUrl] TESTNET_HEDERA_FACILITATOR_URL; default Blocky402's testnet
  * @param {string} [c.hedera.hbarPerUsd] TESTNET_HEDERA_HBAR_PER_USD: also take testnet HBAR, at this fixed test rate
  * @param {any} [c.hedera.facilitator] a test's facilitator client instead of the HTTP one
+ * @param {(sale: { tx: string, asset: string, amount: string, counterparty?: string, what: string }) => unknown} [c.hedera.onSettled]
+ *   called once for each payment settled on Hedera (the agent's ledger, hedera-ledger.js); not awaited
  * @returns {Promise<{ middleware: import('express').RequestHandler, info: Record<string, unknown> } | null>}
  */
 export async function createTestnetPaywall(c) {
@@ -401,6 +403,17 @@ export async function createTestnetPaywall(c) {
 	}
 
 	const server = new x402ResourceServer(facilitators);
+	if (hedera?.onSettled) {
+		const onSettled = hedera.onSettled;
+		// After the money moved: tell the ledger, and do not make the payer wait for it.
+		server.onAfterSettle(async ({ requirements, result, paymentPayload }) => {
+			if (requirements.network !== HEDERA_TESTNET || !result.success || !result.transaction) return;
+			const description = /** @type {any} */ (paymentPayload).resource?.description;
+			void Promise.resolve()
+				.then(() => onSettled({ tx: result.transaction, asset: requirements.asset, amount: requirements.amount, counterparty: result.payer, what: typeof description === 'string' && description.startsWith('TESTNET') ? 'documents of testnet addresses (test route)' : 'documents' }))
+				.catch(() => {});
+		});
+	}
 	for (const [network, scheme] of register) server.register(/** @type {any} */ (network), /** @type {any} */ (scheme));
 	return {
 		middleware: /** @type {any} */ (paymentMiddleware(/** @type {any} */ ({ [TESTNET_ROUTE]: { accepts, description: TESTNET_DESCRIPTION, mimeType: 'application/pdf' } }), server)),

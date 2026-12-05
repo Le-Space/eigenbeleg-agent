@@ -101,7 +101,8 @@ test('the test route on Hedera testnet: USDC and, at a fixed test rate, HBAR; th
 		settle: async (/** @type {any} */ p, /** @type {any} */ r) => (settled.push(r), { success: true, transaction: '0.0.7162784@1796472000.000000001', network: 'hedera:testnet', payer: '0.0.5678' }),
 		getSupported: async () => ({ kinds: [{ x402Version: 2, scheme: 'exact', network: 'hedera:testnet', extra: { feePayer: '0.0.7162784' } }], extensions: [], signers: { 'hedera:*': ['0.0.7162784'] } })
 	};
-	const pw = await createTestnetPaywall({ hedera: { payTo: '0.0.1234', hbarPerUsd: '10', facilitator } });
+	const sales = [];
+	const pw = await createTestnetPaywall({ hedera: { payTo: '0.0.1234', hbarPerUsd: '10', facilitator, onSettled: (s) => sales.push(s) } });
 	assert.deepEqual(/** @type {any} */ (pw?.info.accepts).map((/** @type {any} */ a) => [a.network, a.asset, a.price, a.prices.beide, a.payTo, a.facilitator]), [
 		['hedera:testnet', 'USDC (HTS token 0.0.429274, testnet)', '$0.005', '$0.105', '0.0.1234', HEDERA_TESTNET_FACILITATOR],
 		['hedera:testnet', 'HBAR (testnet, asset 0.0.0; amounts in tinybars)', '0.05 HBAR', '1.05 HBAR', '0.0.1234', HEDERA_TESTNET_FACILITATOR]
@@ -128,6 +129,9 @@ test('the test route on Hedera testnet: USDC and, at a fixed test rate, HBAR; th
 		assert.equal(paid.status, 200);
 		assert.deepEqual(settled.map((r) => [r.asset, r.amount, r.payTo]), [['0.0.0', '100000000', '0.0.1234']]);
 		assert.match(JSON.parse(Buffer.from(paid.headers.get('payment-response') ?? '', 'base64').toString()).transaction, /^0\.0\.7162784@/);
+		// The ledger hears of the sale once, with the payment's transaction; an unpaid request tells it nothing.
+		await new Promise((r) => setTimeout(r, 10));
+		assert.deepEqual(sales, [{ tx: '0.0.7162784@1796472000.000000001', asset: '0.0.0', amount: '100000000', counterparty: '0.0.5678', what: 'documents of testnet addresses (test route)' }]);
 	} finally {
 		server.close();
 	}

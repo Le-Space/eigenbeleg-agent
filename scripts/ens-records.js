@@ -62,7 +62,7 @@ const check = compareRecords(expected, published.records);
 if (v.json) {
 	console.log(JSON.stringify({ name, network, app: ensAppUrl(name, network), ok: check.ok, records: check.rows }, null, 2));
 } else {
-	console.log(`${name} on ${network === 'mainnet' ? 'Ethereum mainnet' : 'Sepolia'} – set these text records in the ENS app (${ensAppUrl(name, network)}, Records, Edit, "Add record" with the key typed in):\n`);
+	console.log(`${name} on ${network === 'mainnet' ? 'Ethereum mainnet' : 'Sepolia'} – set these text records in the ENS app (${ensAppUrl(name, network)}, "Edit profile": description and url under General, the other keys as custom text records under Advanced; one transaction for all):\n`);
 	for (const r of check.rows) console.log(`${r.ok ? '[set]    ' : r.published === null ? '[missing]' : '[differs]'} ${r.key}\n          ${r.expected}${!r.ok && r.published !== null ? `\n          now: ${r.published}` : ''}\n`);
 	console.log(check.ok ? 'Every record is set: a buyer can start from the name alone.' : 'Not every record is set yet. Run this again after the transaction is confirmed.');
 }

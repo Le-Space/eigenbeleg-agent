@@ -72,15 +72,20 @@ export const EVM_NETWORKS = ['eip155:8453', 'eip155:1'];
  * @param {string} [o.hedera.budgetHbar] max HBAR per payment, e.g. "5"; needed to pay in HBAR
  * @param {string} [o.prefer] the network to pay on when the 402 offers several, e.g. "eip155:8453"
  * @param {string} o.budget max per payment, e.g. "$0.25"
+ * @param {Record<string, string>} [o.payOnly] per network, the one account that may be paid (the seller's
+ *   ENS name states it): an offer to another account, or on a network the name does not state, is never paid
  * @param {(line: string) => void} [o.say]
  */
-export async function createPayer({ accountId, secretKey, network = 'near:testnet', evmKey, hedera, prefer, budget, say = console.log }) {
+export async function createPayer({ accountId, secretKey, network = 'near:testnet', evmKey, hedera, prefer, budget, payOnly, say = console.log }) {
 	/** @type {{ payment?: any, settlement?: any }} */
 	const last = {};
 	// Of the accepts the agent has a scheme for, the preferred network first, else the API's order.
 	const client = new x402Client((/** @type {number} */ version, /** @type {any[]} */ accepts) => {
 		// On Hedera a 402 may offer USDC and HBAR: only the one this agent was told to pay in.
-		const payable = accepts.filter((a) => a.scheme === 'exact' && networks.includes(a.network) && (!HEDERA.test(a.network) || (a.asset === HBAR) === payHbar));
+		const mine = accepts.filter((a) => a.scheme === 'exact' && networks.includes(a.network) && (!HEDERA.test(a.network) || (a.asset === HBAR) === payHbar));
+		// The seller's name says where it is paid: a 402 that asks for another account is not this seller's.
+		const payable = payOnly ? mine.filter((a) => payOnly[a.network] !== undefined && payOnly[a.network] === a.payTo) : mine;
+		if (payOnly && mine.length && !payable.length) throw new Error(`not paying: the 402 asks for ${mine.map((a) => `${a.payTo} on ${a.network}`).join(', ')}; the seller's name states ${Object.entries(payOnly).map(([n, to]) => `${to} on ${n}`).join(', ') || 'no account'}`);
 		const pick = payable.find((a) => a.network === prefer) ?? payable[0];
 		if (!pick) throw new Error(`the API takes ${accepts.map((a) => a.network).join(', ')}; this agent pays on ${networks.join(', ')} (x402 v${version})`);
 		return pick;

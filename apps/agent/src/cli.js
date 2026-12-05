@@ -17,6 +17,7 @@ import { createPayer } from './payer.js';
 import { createDoiPayer } from './doi-payer.js';
 import { doiKey } from './keys.js';
 import { marketPass } from './market.js';
+import { KEYS, readAgent } from '@eigenbeleg/ens';
 
 try {
 	for (const line of readFileSync(new URL('../../../.env', import.meta.url), 'utf8').split('\n')) {
@@ -44,6 +45,9 @@ Options: --chain, --network, --address (repeatable), --month YYYY-MM or --from/-
   --email belege@example.org (the API also mails the files, e.g. to a document management system),
   --language de (the mail's language, default en), --document-language en (the documents' language, default de),
   --api URL (else API_URL), --out DIR (else OUT_DIR, default ./out),
+  --ens NAME  start from the seller's ENS name alone instead of --api: its text records give the x402 endpoint,
+              what it sells and the account it is paid on per network; the agent pays only that account.
+              ENS_NETWORK (sepolia, the default, or mainnet) and ENS_RPC_URL (else a public RPC) say where it is read;
   --pay doi   pay in DOI (Doichain) where the API offers it: the agent signs from its DOI key, the API
               broadcasts, and the agent waits for the block (about 10 minutes) before the files come;
   --pay qr    pay in DOI from a wallet: the agent shows a QR code (DoiWallet: scan from the send screen)
@@ -83,6 +87,7 @@ const { values: v } = parseArgs({
 		language: { type: 'string' },
 		'document-language': { type: 'string' },
 		api: { type: 'string' },
+		ens: { type: 'string' },
 		pay: { type: 'string' },
 		resume: { type: 'string' },
 		out: { type: 'string' }
@@ -112,7 +117,23 @@ const job = v.market ? null : v.job
 		};
 
 const env = process.env;
-const api = (v.api ?? env.API_URL ?? 'http://127.0.0.1:4402').replace(/\/$/, '');
+/** @param {string} why @returns {never} */
+const stop = (why) => {
+	console.error(`Agent stopped: ${why}`);
+	process.exit(1);
+};
+// From the seller's ENS name alone: the endpoint and the accounts that may be paid come from its records.
+let seller = null;
+if (v.ens) {
+	if (v.api) throw new Error('--ens takes the endpoint from the name: leave --api out');
+	const network = /** @type {any} */ (env.ENS_NETWORK ?? 'sepolia');
+	// A name that cannot be read or sells nothing is one line, not a stack trace.
+	seller = await readAgent(v.ens, { network, rpcUrl: env.ENS_RPC_URL }).catch((/** @type {Error} */ e) => stop(e.message));
+	if (!seller.endpoint) stop(`${seller.name} (ENS, ${network}) has no text record ${KEYS.endpoint}: nothing to buy from`);
+	console.log(`Seller: ${seller.name} (ENS, ${network})${seller.records[KEYS.description] ? `: ${seller.records[KEYS.description].slice(0, 200)}` : ''}`);
+	console.log(`  endpoint ${seller.endpoint}; takes ${seller.accepts.map((a) => `${a.asset} on ${a.network} to ${seller.payTo[a.network]}`).join(', ') || 'nothing this name states'}. Only these accounts are paid.`);
+}
+const api = (seller?.endpoint ?? v.api ?? env.API_URL ?? 'http://127.0.0.1:4402').replace(/\/$/, '');
 let paidFetch = fetch;
 let lastPayment = () => ({});
 if (v.pay !== undefined && v.pay !== 'doi' && v.pay !== 'qr') throw new Error(`--pay ${v.pay}: doi or qr (USDC needs no --pay)`);
@@ -136,6 +157,7 @@ if (v.pay) {
 			? { accountId: env.AGENT_HEDERA_ACCOUNT_ID, key: /** @type {string} */ (env.AGENT_HEDERA_KEY), keyType: env.AGENT_HEDERA_KEY_TYPE, network: /** @type {any} */ (env.AGENT_HEDERA_NETWORK ?? 'hedera:testnet'), asset: hederaAsset, budgetHbar: env.AGENT_BUDGET_HBAR ?? (hederaAsset === 'hbar' ? '5' : undefined) }
 			: undefined,
 		prefer: env.PAY_PREFER,
+		payOnly: seller ? seller.payTo : undefined,
 		budget: env.AGENT_BUDGET ?? '$0.25'
 	});
 	paidFetch = payer.paidFetch;
@@ -156,7 +178,7 @@ if (v.market) {
 	process.exitCode = result.status === 'subscribed' ? 0 : 1;
 } else {
 	// An API that is not there (a wrong --api, a route that is off) is one line, not a stack trace.
-	const result = await runJob({ job: /** @type {any} */ (job), api, fetch, paidFetch, lastPayment, outDir }).catch((/** @type {Error} */ e) => {
+	const result = await runJob({ job: /** @type {any} */ (job), api, fetch, paidFetch, lastPayment, outDir, seller }).catch((/** @type {Error} */ e) => {
 		console.error(`Agent stopped: ${e.message}`);
 		return { status: 'failed' };
 	});

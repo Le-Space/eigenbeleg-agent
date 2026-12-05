@@ -11,7 +11,7 @@ This repository writes two documents from public blockchain data, both laid out 
 
 A self-issued receipt is **never an invoice**, and it is never written for someone else: the payer issues it for their own payments. Whether and up to what amount your tax adviser accepts self-issued receipts is their call.
 
-Built at **NEAR HACKATHON** (Nov 2026) by [Le Space UG](https://le-space.de). Tracks: Real-World Money (main), Agent Economy.
+Built at **NEAR HACKATHON** (Nov 2026) by [Le Space UG](https://le-space.de). Tracks: Real-World Money (main), Agent Economy. Extended at **ETHGlobal Agentic Markets** (Dec 2026) with payments and a public ledger on Hedera: [bookkeeping for agents](#bookkeeping-for-agents-on-hedera-ethglobal-agentic-markets).
 
 ---
 
@@ -36,12 +36,39 @@ npm run local -- --chain near --network mainnet --address own-account.near --mon
 
 → [docs/local-run.md](docs/local-run.md). To see it all offline first, with no keys and no wallet: `npm test` and `npm run demo` ([what you should see](docs/agent.md#the-demo-offline-no-keys-no-wallet)).
 
+## Bookkeeping for agents, on Hedera (ETHGlobal Agentic Markets)
+
+An agent that earns and spends on its own account needs books somebody else can check. On Hedera this agent sells its documents through x402, pays for its own input from the same account, and keeps its **revenue and cost ledger on the Hedera Consensus Service**: `GET /ledger` lists every sale and every cost with its HashScan link and the running balance. Revenue there is only a payment the account really received; what the operator puts in counts for nothing. Everything about it, in one place: **[docs/hedera.md](docs/hedera.md)**.
+
+- **Architecture**: buyer agent → x402 `402` on `hedera:testnet` → the Blocky402 facilitator settles the payer's transfer to the agent's account → the agent writes the sale to its HCS topic and pays that fee → the ledger page reads account and topic from the Mirror Node. [Diagram and parts](docs/hedera.md#architecture).
+- **Economic model**: it sells an account statement for 0.10 USDC and self-issued receipts for 0.005 USDC a request (in testnet HBAR at a fixed test rate); each sale costs it one HCS message, about 0.006 HBAR. [The figures, and how the ledger decides what counts](docs/hedera.md#the-economic-model).
+- **Setup**: `npm install`, a Hedera testnet account in `.env`, `node scripts/hedera-setup.js --create-topic`, `npm run api`. [Step by step](docs/hedera.md#setup-your-own-instance).
+- **Pay it from your own agent**: one call against the test route. [How](docs/hedera.md#paying-it-from-another-agent).
+
+### Before the event / built during the event
+
+This is a Continuity entry: it extends an open-source project that existed.
+
+| Before the event (up to commit [`e57c8c5`](https://github.com/Le-Space/eigenbeleg-agent/commit/e57c8c5)) | Built during the event (pull request [#127](https://github.com/Le-Space/eigenbeleg-agent/pull/127)) |
+| --- | --- |
+| The documents and the pipeline: chain readers, account statements and self-issued receipts as PDF/A and CSV | Hedera as an x402 payment network on the test route (`@x402/hedera`, Blocky402 facilitator): USDC and testnet HBAR |
+| The API with an x402 v2 paywall on `@x402/*`: USDC on NEAR, and in code on Base and Ethereum; a test route on NEAR testnet | A Hedera wallet for the buyer agent, with its own HBAR budget and HashScan links in its receipt |
+| Discovery: `/llms.txt`, `/openapi.json`, the Bazaar extension in every 402, a free preview | The agent's revenue and cost ledger on the Hedera Consensus Service, checked against the Mirror Node ([`hedera-ledger.js`](apps/api/src/hedera-ledger.js)) |
+| The buyer agent in `apps/agent`: a budget per payment, checks of what it bought, a `receipt.json` | `GET /ledger` and `GET /ledger.json`; [`scripts/hedera-setup.js`](scripts/hedera-setup.js) |
+| The web UI, mail, subscriptions, the skills | [docs/hedera.md](docs/hedera.md), the [video shot list](docs/hedera-video.md), the [brief](docs/hedera-spec.md) |
+
+No Hedera code existed before: `git log -S hedera -i e57c8c5` finds nothing.
+
+**AI use.** The Hedera work (code, tests, documents) was written with Claude Code from the builder's written brief, commit by commit; each such commit says so in a `Co-Authored-By` line. The brief, who did what, and where the work departed from it: [docs/hedera-spec.md](docs/hedera-spec.md).
+
+**Limits.** Hedera payments and the ledger run on testnet; no on-chain identity (ERC-8004, HCS-14) and no UCP listing yet. [All of them](docs/hedera.md#limits-said-plainly).
+
 ## Chains and payments
 
 | | |
 | --- | --- |
 | **Chains read** | NEAR, Akash, Filecoin, Filecoin Pay, Aleph Cloud credits, Doichain, Bitcoin; Ethereum and Base with an Alchemy key ([building blocks](docs/building-blocks.md)) |
-| **Paying the API** | x402: USDC on NEAR (gasless for the payer), and on Base and Ethereum where the instance offers them ([docs/x402.md](docs/x402.md)) |
+| **Paying the API** | x402: USDC on NEAR (gasless for the payer), and on Base and Ethereum where the instance offers them ([docs/x402.md](docs/x402.md)); on the test route also Hedera testnet, USDC or HBAR ([docs/hedera.md](docs/hedera.md)) |
 | **Prices** | by the document asked for: the Eigenbelege 0.005 USDC per request on NEAR (and Base), 0.10 USDC on Ethereum; the Kontoauszug 0.10 USDC, 1.00 USDC on Ethereum; both (`beide`) the sum. A year's subscription is 12 × that, in USDC (a Kontoauszug, the default: 1.20 USDC, on Ethereum 12.00 USDC) ([`packages/pipeline/src/prices.js`](packages/pipeline/src/prices.js)) |
 
 It consists of open **building blocks** (AGPL-3.0-or-later: chain readers, a neutral booking format, EUR day rates, the documents), an **HTTP API** that sells them per request, and a minimal **agent** that takes a job, checks the building block is current, pays the API within its budget, checks the result and keeps a receipt of what it bought. For a chain it cannot serve, it drafts the missing building block as a pull request with tests instead of buying anything.
@@ -61,6 +88,7 @@ It consists of open **building blocks** (AGPL-3.0-or-later: chain readers, a neu
 - [docs/launch.md](docs/launch.md): the launch checklist for mainnet payments.
 - [docs/privacy.md](docs/privacy.md): what is kept, and which hosts your browser asks.
 - [docs/near.md](docs/near.md): where NEAR comes in.
+- [docs/hedera.md](docs/hedera.md): payments on Hedera and the agent's public ledger; [the video shot list](docs/hedera-video.md); [the brief and the AI-use note](docs/hedera-spec.md).
 - [docs/hackathon.md](docs/hackathon.md): what was built during the hackathon.
 - [docs/limits.md](docs/limits.md): known limits.
 - [docs/demo-video.md](docs/demo-video.md): the demo video's script and how it is recorded.

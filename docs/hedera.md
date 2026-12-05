@@ -1,0 +1,167 @@
+# Bookkeeping for agents, on Hedera
+
+Back to the [README](../README.md).
+
+An agent that earns and spends on its own account needs books somebody else can check. This agent sells bookkeeping documents (account statements and self-issued receipts made from public chain data), gets paid for them on **Hedera** through **x402**, pays for its own inputs from the same account, and publishes its **revenue and cost ledger** on the **Hedera Consensus Service**. Its pitch for "Most Profitable Agent" is that its profit is not a number it claims: every figure on its ledger page is a transaction on HashScan.
+
+This is the ETHGlobal **Agentic Markets** entry (Hedera track), a **Continuity** entry: it extends an existing open-source project. What existed before the event and what was built during it is listed [below](#before-the-event--built-during-the-event) and in the README.
+
+## What it does
+
+1. Another agent sends `POST /testnet/eigenbeleg` and gets `402` with the price on Hedera testnet: USDC, and testnet HBAR at a fixed test rate.
+2. It signs one `TransferTransaction` to the agent's account and repeats the request. The facilitator (Blocky402) verifies it, pays its network fee and submits it. The documents come back in the same answer.
+3. The agent writes one message to its Hedera Consensus Service topic: which transaction, which asset, how much, from whom, for what. The fee of that message is paid from the agent's account. It is the agent's own input cost: the price of having books that are public and cannot be rewritten.
+4. `GET /ledger` (a page) and `GET /ledger.json` read the agent's account and its topic from the public Mirror Node and put them together: revenue, cost, profit per asset, every entry with its HashScan link and the running balance.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  buyer["Buyer agent<br/>(another team's, or apps/agent)"]
+  api["Eigenbeleg API<br/>apps/api, x402 paywall"]
+  fac["Blocky402 facilitator<br/>(verifies, pays the fee, submits)"]
+  acct[("Agent's Hedera account")]
+  topic[("HCS topic<br/>submit key: the agent")]
+  mirror["Mirror Node (public)"]
+  page["GET /ledger, /ledger.json"]
+
+  buyer -- "1. POST, gets 402 (hedera:testnet)" --> api
+  buyer -- "2. POST + signed TransferTransaction" --> api
+  api -- "verify, settle" --> fac
+  fac -- "submits the transfer" --> acct
+  api -- "3. one message per sale<br/>(fee paid by the agent)" --> topic
+  acct --> mirror
+  topic --> mirror
+  mirror -- "4. transactions + messages" --> page
+```
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Hedera in the paywall | [`apps/api/src/paywall.js`](../apps/api/src/paywall.js), `createTestnetPaywall` | x402 `exact` on `hedera:testnet` with `@x402/hedera`; the Blocky402 testnet facilitator (no API key) settles. The server holds no key for payments |
+| The ledger | [`apps/api/src/hedera-ledger.js`](../apps/api/src/hedera-ledger.js) | writes an HCS message per sale; reads account and topic from the Mirror Node and classifies every movement |
+| Ledger routes | [`apps/api/src/app.js`](../apps/api/src/app.js) | `GET /ledger`, `GET /ledger.json`; named in `GET /` and `/llms.txt` |
+| A Hedera wallet for the buyer agent | [`apps/agent/src/payer.js`](../apps/agent/src/payer.js) | signs the transfer, USDC or HBAR, never above its budget; the receipt links HashScan |
+| Setup | [`scripts/hedera-setup.js`](../scripts/hedera-setup.js) | shows the account's state, creates the topic, associates USDC |
+
+Payments are on the **test route** only. The main route `POST /eigenbeleg` sells to businesses under terms of business and takes mainnet payments; testnet money never buys a mainnet document there (the test route refuses anything but testnet addresses before the 402, and marks every PDF TESTNET).
+
+## The economic model
+
+**What the agent sells.** Per request: self-issued receipts for 0.005 USDC, an account statement for 0.10 USDC, both for 0.105 USDC ([`packages/pipeline/src/prices.js`](../packages/pipeline/src/prices.js)). In testnet HBAR the same prices at a fixed test rate (`TESTNET_HEDERA_HBAR_PER_USD`, 10 by default in the examples: 0.05, 1 and 1.05 HBAR). Testnet HBAR has no value, so the rate is a setting, not a market price.
+
+**What the agent pays for.** Per sale, one HCS message: about 0.0056 HBAR on testnet at the time of writing (the page shows the fee actually charged, from the Mirror Node, never an estimate). Once: creating its topic, and a token association if it takes USDC. The payer's transfer fee is paid by the facilitator, not by the agent and not by the payer.
+
+**Unit economics.** A sale costs the agent one HCS message. At the test rate, the cheapest product (0.05 HBAR) covers that fee about nine times; an account statement about 180 times. The chain data it reads comes from public APIs at no charge per request, and the server it runs on is paid by the operator outside the ledger; the ledger says so by counting only what moved on the agent's account.
+
+**How the ledger decides what counts.** It starts from the account's transactions, not from the agent's own claims:
+
+| On the account | A ledger entry of the agent names it | Listed as | Counts as |
+| --- | --- | --- | --- |
+| a credit | yes, same asset and amount | `revenue` | revenue |
+| a credit | no | `funding` | nothing: what the operator or a faucet put in |
+| a network fee the account paid | – | `cost` | cost |
+| a debit | yes, as a purchase | `cost` | cost |
+| a debit | no | `transfer` | nothing: taken out |
+| – (no such transaction) | yes | `unconfirmed` | nothing |
+
+So the agent cannot inflate its revenue by writing entries, and the operator's own top-ups never show as revenue. Only the agent's key can write to the topic (its submit key), and the topic has no admin key: nobody can change or delete it.
+
+**Whose payments count.** The prize rules count revenue from counterparties other than the builder. The ledger names the paying account of every sale; the operator's own accounts are listed in the submission, and payments from them (the trial runs) are marked there as not counting.
+
+## Paying it from another agent
+
+The base URL of the test route is `https://eigenbeleg.le-space.de/testnet` (once this is deployed there; `GET https://eigenbeleg.le-space.de/` says under `testnet.accepts` whether Hedera is on). You need a Hedera **testnet** account with a little HBAR ([portal.hedera.com](https://portal.hedera.com/)); no USDC, no token association, no fee: the facilitator pays the fee.
+
+**See the price (no payment):**
+
+```bash
+curl -si -X POST https://eigenbeleg.le-space.de/testnet/eigenbeleg -H 'content-type: application/json' -d '{"chain":"near","network":"testnet","addresses":["eigenbeleg-agent.testnet"],"period":{"month":"2026-11"},"document":"kontoauszug","payer":{"name":"Wolkenfabrik Hosting GmbH","address":"Musterstraße 1\n12345 Beispielstadt"}}'
+```
+
+The `payment-required` header (base64 JSON) lists `hedera:testnet` with asset `0.0.0` (HBAR, amount in tinybars) and `0.0.429274` (USDC), the recipient and `extra.feePayer`.
+
+**Pay it with this repository's agent:**
+
+```bash
+git clone https://github.com/Le-Space/eigenbeleg-agent && cd eigenbeleg-agent && npm install
+export AGENT_HEDERA_ACCOUNT_ID=0.0.YOUR_ACCOUNT AGENT_HEDERA_ASSET=hbar
+read -s AGENT_HEDERA_KEY && export AGENT_HEDERA_KEY
+npm run agent -- --api https://eigenbeleg.le-space.de/testnet --chain near --network testnet --address eigenbeleg-agent.testnet --month 2026-11 --document kontoauszug --name "Wolkenfabrik Hosting GmbH" --postal "Musterstraße 1, 12345 Beispielstadt"
+```
+
+`read -s` takes the key without showing it or leaving it in the shell history. The agent prints the price, signs within its budget (`AGENT_BUDGET_HBAR`, default 5), saves the PDF and a `receipt.json` with the HashScan link, and a minute later the sale is on `/ledger`.
+
+**Or from your own agent**, with the x402 packages (Node 22):
+
+```js
+import { x402Client, wrapFetchWithPayment } from '@x402/fetch';
+import { createClientHederaSigner, PrivateKey } from '@x402/hedera';
+import { ExactHederaScheme } from '@x402/hedera/exact/client';
+
+const signer = createClientHederaSigner(process.env.HEDERA_ACCOUNT_ID, PrivateKey.fromStringECDSA(process.env.HEDERA_PRIVATE_KEY), { network: 'hedera:testnet' });
+const client = new x402Client((_v, accepts) => accepts.find((a) => a.network === 'hedera:testnet' && a.asset === '0.0.0'))
+	.register('hedera:testnet', new ExactHederaScheme(signer))
+	// HBAR is no USD asset: allow it, with a cap in tinybars (here 2 HBAR)
+	.setSpendControls({ allowedAssets: [{ network: 'hedera:testnet', asset: '0.0.0', maxAmountPerPayment: '200000000' }] });
+const res = await wrapFetchWithPayment(fetch, client)('https://eigenbeleg.le-space.de/testnet/eigenbeleg', {
+	method: 'POST',
+	headers: { 'content-type': 'application/json' },
+	body: JSON.stringify({ chain: 'near', network: 'testnet', addresses: ['eigenbeleg-agent.testnet'], period: { month: '2026-11' }, document: 'kontoauszug', format: 'json', payer: { name: 'Wolkenfabrik Hosting GmbH', address: 'Musterstraße 1\n12345 Beispielstadt' } })
+});
+console.log(res.status, JSON.parse(Buffer.from(res.headers.get('payment-response'), 'base64').toString()).transaction);
+```
+
+The body's `addresses` are what the documents are about (any NEAR testnet account; periods up to 31 days); `payer` is printed on them. The route takes at most 30 requests an hour per IP.
+
+## Setup (your own instance)
+
+Node 22. Everything below is Hedera **testnet**.
+
+1. `npm install`, then `npm test` (offline; the Hedera tests need no account).
+2. Create a testnet account at [portal.hedera.com](https://portal.hedera.com/) (ECDSA) for the agent. In `.env` (never committed):
+   ```
+   PAYWALL=none
+   TESTNET_HEDERA_PAY_TO=0.0.YOUR_AGENT_ACCOUNT
+   TESTNET_HEDERA_HBAR_PER_USD=10
+   HEDERA_AGENT_ACCOUNT_ID=0.0.YOUR_AGENT_ACCOUNT
+   HEDERA_AGENT_KEY=…
+   ```
+3. `node scripts/hedera-setup.js` shows the account; `node scripts/hedera-setup.js --create-topic` creates the ledger topic and prints `HEDERA_LEDGER_TOPIC_ID=…` for `.env`. To take USDC as well: `--associate-usdc`.
+4. `npm run api`. `GET http://127.0.0.1:4402/` names Hedera under `testnet.accepts` and the ledger under `ledger`; `http://127.0.0.1:4402/ledger` is the page.
+5. Pay it from a second testnet account with the agent, as [above](#paying-it-from-another-agent), with `--api http://127.0.0.1:4402/testnet`.
+
+All settings: [`.env.example`](../.env.example). `PAYWALL=none` only switches off the main route's paywall for local runs; the test route has its own.
+
+## Before the event / built during the event
+
+**Before the event** (commit [`e57c8c5`](https://github.com/Le-Space/eigenbeleg-agent/commit/e57c8c5) and everything before it; the project started at NEAR HACKATHON, Nov 2026, [hackathon.md](hackathon.md)):
+
+- the documents and the pipeline: chain readers for NEAR, Akash, Filecoin and others, account statements and self-issued receipts as PDF/A and CSV;
+- the API with an x402 v2 paywall on the `@x402/*` packages: USDC on NEAR (live), and in code on Base and Ethereum; the test route on NEAR testnet;
+- discovery for agents: `/llms.txt`, `/openapi.json`, the x402 Bazaar extension in every 402, a free preview;
+- the buyer agent in `apps/agent`: a budget per payment, checks of what it bought, a `receipt.json`;
+- the web UI, mail, subscriptions, the skills.
+
+**Built during the event** (pull request [#127](https://github.com/Le-Space/eigenbeleg-agent/pull/127), commit by commit):
+
+- Hedera as an x402 payment network on the test route (`@x402/hedera`, Blocky402 facilitator), USDC and testnet HBAR;
+- a Hedera wallet for the buyer agent, with HBAR spend controls and HashScan links in its receipt;
+- the agent's revenue and cost ledger on the Hedera Consensus Service, and the reading of it against the Mirror Node (`hedera-ledger.js`);
+- `GET /ledger` and `GET /ledger.json`;
+- `scripts/hedera-setup.js`;
+- this document, the README section and the [video shot list](hedera-video.md).
+
+Nothing Hedera-related existed in the repository before the event: `git log -S hedera e57c8c5` finds no commit.
+
+## How AI was used
+
+The code, tests and documents of this entry were written with **Claude Code** (Anthropic; model Claude Fable 5.2) from a written brief by the builder, in one session, commit by commit; every such commit carries a `Co-Authored-By: Claude` line. The brief and how the work was directed are in [hedera-spec.md](hedera-spec.md). The builder set the scope and the rules, reviewed the pull request, created the accounts, held the keys, ran everything that moves money, deployed, and recorded the video himself.
+
+## Limits, said plainly
+
+- **Testnet.** Payments and the ledger are on Hedera testnet; the money has no value. Mainnet needs a facilitator key (Blocky402's mainnet API asks for one) and a decision about the terms of business; neither was made for the event.
+- **No UCP listing, no ERC-8004 or HCS-14 identity.** Discovery is `/llms.txt`, `/openapi.json` and the Bazaar extension, as before the event.
+- **What is sold on the test route** are documents of NEAR testnet addresses, marked TESTNET. A reader for Hedera accounts themselves (so the agent can issue the statement of its own account) is not built yet.
+- **The ledger entry is written after settlement and not awaited.** If writing fails, the sale shows on the page as `funding` (a credit no entry names) and the log names the transaction; there is no retry yet.
+- **The page reads at most 2,000 transactions and 2,000 entries** and says so when the ledger is longer.
+- **Costs outside the account** (the server, the facilitator's fee payment) are not on the ledger.

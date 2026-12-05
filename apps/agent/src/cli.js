@@ -53,6 +53,9 @@ A subscription costs twelve times the price of its document (a Kontoauszug by de
 Environment (.env): API_URL, AGENT_ACCOUNT_ID and AGENT_SECRET_KEY (or the near-cli keychain),
   PAY_NETWORK (near:testnet), AGENT_EVM_KEY (USDC on Base and Ethereum), PAY_PREFER (the network to
   pay on when the API offers several), AGENT_BUDGET per payment (default $0.25).
+  Hedera: AGENT_HEDERA_ACCOUNT_ID (0.0.x) and AGENT_HEDERA_KEY (DER or hex, ECDSA; AGENT_HEDERA_KEY_TYPE=ed25519
+  for a raw ed25519 key), AGENT_HEDERA_NETWORK (hedera:testnet), AGENT_HEDERA_ASSET=hbar to pay in HBAR instead
+  of USDC (AGENT_BUDGET_HBAR per payment, default 5). The API's facilitator pays the fee.
   For --pay doi: AGENT_BUDGET_DOI per payment (default 5), and the DOI key (WIF) from AGENT_DOI_KEY (set it
   with a hidden prompt: read -s AGENT_DOI_KEY && export AGENT_DOI_KEY), AGENT_DOI_KEY_FILE (chmod 600) or
   AGENT_DOI_KEYCHAIN (a macOS keychain item's name). Never as an argument.`;
@@ -121,21 +124,26 @@ if (v.pay) {
 	paidFetch = payer.paidFetch;
 	lastPayment = payer.last;
 	console.log(`Wallet: ${v.pay === 'qr' ? 'none here: a person pays from a wallet by QR code' : 'a DOI key'}, budget ${budget} DOI per payment. A DOI payment needs a block: the files come about 10 minutes after it.`);
-} else if (env.AGENT_ACCOUNT_ID || env.AGENT_EVM_KEY) {
+} else if (env.AGENT_ACCOUNT_ID || env.AGENT_EVM_KEY || env.AGENT_HEDERA_ACCOUNT_ID) {
+	if (env.AGENT_HEDERA_ACCOUNT_ID && !env.AGENT_HEDERA_KEY) throw new Error('AGENT_HEDERA_ACCOUNT_ID needs AGENT_HEDERA_KEY (in .env or the environment, never as an argument)');
+	const hederaAsset = env.AGENT_HEDERA_ASSET === 'hbar' ? 'hbar' : 'usdc';
 	const payer = await createPayer({
 		accountId: env.AGENT_ACCOUNT_ID,
 		secretKey: env.AGENT_SECRET_KEY,
 		network: /** @type {any} */ (env.PAY_NETWORK ?? 'near:testnet'),
 		evmKey: env.AGENT_EVM_KEY,
+		hedera: env.AGENT_HEDERA_ACCOUNT_ID
+			? { accountId: env.AGENT_HEDERA_ACCOUNT_ID, key: /** @type {string} */ (env.AGENT_HEDERA_KEY), keyType: env.AGENT_HEDERA_KEY_TYPE, network: /** @type {any} */ (env.AGENT_HEDERA_NETWORK ?? 'hedera:testnet'), asset: hederaAsset, budgetHbar: env.AGENT_BUDGET_HBAR ?? (hederaAsset === 'hbar' ? '5' : undefined) }
+			: undefined,
 		prefer: env.PAY_PREFER,
 		budget: env.AGENT_BUDGET ?? '$0.25'
 	});
 	paidFetch = payer.paidFetch;
 	lastPayment = payer.last;
-	const wallets = [...(env.AGENT_ACCOUNT_ID ? [`${env.AGENT_ACCOUNT_ID} (${env.PAY_NETWORK ?? 'near:testnet'})`] : []), ...(env.AGENT_EVM_KEY ? ['an EVM key (Base, Ethereum)'] : [])];
+	const wallets = [...(env.AGENT_ACCOUNT_ID ? [`${env.AGENT_ACCOUNT_ID} (${env.PAY_NETWORK ?? 'near:testnet'})`] : []), ...(env.AGENT_EVM_KEY ? ['an EVM key (Base, Ethereum)'] : []), ...(env.AGENT_HEDERA_ACCOUNT_ID ? [`${env.AGENT_HEDERA_ACCOUNT_ID} (${env.AGENT_HEDERA_NETWORK ?? 'hedera:testnet'}, pays in ${hederaAsset === 'hbar' ? `HBAR, at most ${env.AGENT_BUDGET_HBAR ?? '5'} per payment` : 'USDC'})`] : [])];
 	console.log(`Wallet: ${wallets.join(' and ')}, budget ${env.AGENT_BUDGET ?? '$0.25'} per payment${env.PAY_PREFER ? `, pays on ${env.PAY_PREFER} when offered` : ''}`);
 } else {
-	console.log('Wallet: none (neither AGENT_ACCOUNT_ID nor AGENT_EVM_KEY set) – works only against an API without paywall.');
+	console.log('Wallet: none (none of AGENT_ACCOUNT_ID, AGENT_EVM_KEY, AGENT_HEDERA_ACCOUNT_ID set) – works only against an API without paywall.');
 }
 
 const outDir = v.out ?? env.OUT_DIR ?? 'out';

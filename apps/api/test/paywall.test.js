@@ -82,3 +82,53 @@ test('the test route\'s paywall: near:testnet only, testnet accounts only, off w
 	assert.deepEqual(pw?.info.accepts.map((/** @type {any} */ a) => [a.network, a.price, a.payTo, a.relayer]), [['near:testnet', '$0.005', 'wolkenfabrik.testnet', 'relayer.testnet']]);
 	assert.ok(!JSON.stringify(pw?.info).includes(relayerKey.slice(8, 30)), 'the key is in no answer');
 });
+
+test('the test route on Hedera testnet: USDC and, at a fixed test rate, HBAR; the facilitator pays the fee', async () => {
+	const { createTestnetPaywall, tinybarsFor, HEDERA_TESTNET_FACILITATOR } = await import('../src/paywall.js');
+	assert.equal(tinybarsFor('$0.005', '10'), '5000000');
+	assert.equal(tinybarsFor('$0.105', '12.5'), '131250000');
+	assert.throws(() => tinybarsFor('$1', '0'), /TESTNET_HEDERA_HBAR_PER_USD/);
+	assert.throws(() => tinybarsFor('$1', '1e3'), /TESTNET_HEDERA_HBAR_PER_USD/);
+	assert.equal(await createTestnetPaywall({ hedera: {} }), null, 'off without a recipient');
+	await assert.rejects(createTestnetPaywall({ hedera: { payTo: '0x1111111111111111111111111111111111111111' } }), /TESTNET_HEDERA_PAY_TO must be a Hedera account id/);
+	await assert.rejects(createTestnetPaywall({ hedera: { payTo: '0.0.1234', facilitatorUrl: 'https://api.blocky402.com' } }), /testnet facilitator/);
+	await assert.rejects(createTestnetPaywall({ hedera: { payTo: '0.0.1234', hbarPerUsd: 'ten' } }), /TESTNET_HEDERA_HBAR_PER_USD/);
+
+	/** What Blocky402's testnet answers at GET /supported, cut to Hedera; it settles nothing here. */
+	const settled = [];
+	const facilitator = {
+		verify: async () => ({ isValid: true, payer: '0.0.5678' }),
+		settle: async (/** @type {any} */ p, /** @type {any} */ r) => (settled.push(r), { success: true, transaction: '0.0.7162784@1796472000.000000001', network: 'hedera:testnet', payer: '0.0.5678' }),
+		getSupported: async () => ({ kinds: [{ x402Version: 2, scheme: 'exact', network: 'hedera:testnet', extra: { feePayer: '0.0.7162784' } }], extensions: [], signers: { 'hedera:*': ['0.0.7162784'] } })
+	};
+	const pw = await createTestnetPaywall({ hedera: { payTo: '0.0.1234', hbarPerUsd: '10', facilitator } });
+	assert.deepEqual(/** @type {any} */ (pw?.info.accepts).map((/** @type {any} */ a) => [a.network, a.asset, a.price, a.prices.beide, a.payTo, a.facilitator]), [
+		['hedera:testnet', 'USDC (HTS token 0.0.429274, testnet)', '$0.005', '$0.105', '0.0.1234', HEDERA_TESTNET_FACILITATOR],
+		['hedera:testnet', 'HBAR (testnet, asset 0.0.0; amounts in tinybars)', '0.05 HBAR', '1.05 HBAR', '0.0.1234', HEDERA_TESTNET_FACILITATOR]
+	]);
+
+	const app = express();
+	app.post('/testnet/eigenbeleg', express.json(), /** @type {any} */ (pw?.middleware), (_req, res) => res.json({ ok: true }));
+	const server = app.listen(0, '127.0.0.1');
+	await new Promise((r) => server.once('listening', r));
+	try {
+		const { port } = /** @type {any} */ (server.address());
+		const post = (/** @type {object} */ body, headers = {}) => fetch(`http://127.0.0.1:${port}/testnet/eigenbeleg`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+		const required = (/** @type {Response} */ r) => JSON.parse(Buffer.from(r.headers.get('payment-required') ?? '', 'base64').toString());
+		const unpaid = await post({ document: 'kontoauszug' });
+		assert.equal(unpaid.status, 402);
+		// The price follows the document; every offer names the facilitator's fee payer.
+		assert.deepEqual(required(unpaid).accepts.map((/** @type {any} */ a) => [a.scheme, a.network, a.asset, a.amount, a.payTo, a.extra.feePayer]), [
+			['exact', 'hedera:testnet', '0.0.429274', '100000', '0.0.1234', '0.0.7162784'],
+			['exact', 'hedera:testnet', '0.0.0', '100000000', '0.0.1234', '0.0.7162784']
+		]);
+		// Paid in HBAR: the facilitator settles exactly that offer.
+		const hbar = required(unpaid).accepts[1];
+		const paid = await post({ document: 'kontoauszug' }, { 'PAYMENT-SIGNATURE': Buffer.from(JSON.stringify({ x402Version: 2, resource: required(unpaid).resource, accepted: hbar, payload: { transaction: 'AAAA' } })).toString('base64') });
+		assert.equal(paid.status, 200);
+		assert.deepEqual(settled.map((r) => [r.asset, r.amount, r.payTo]), [['0.0.0', '100000000', '0.0.1234']]);
+		assert.match(JSON.parse(Buffer.from(paid.headers.get('payment-response') ?? '', 'base64').toString()).transaction, /^0\.0\.7162784@/);
+	} finally {
+		server.close();
+	}
+});

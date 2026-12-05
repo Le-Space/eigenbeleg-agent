@@ -289,17 +289,49 @@ export async function createPaywall(c) {
 	};
 }
 
-/** The test route: the same Eigenbeleg, paid with testnet USDC, for testnet data only (app.js). */
+/** The test route: the same Eigenbeleg, paid with testnet money, for testnet data only (app.js). */
 export const TESTNET_ROUTE = 'POST /testnet/eigenbeleg';
-export const TESTNET_DESCRIPTION = 'TESTNET, test only, no value: an Eigenbeleg of testnet addresses, marked TESTNET, paid with testnet USDC';
+export const TESTNET_DESCRIPTION = 'TESTNET, test only, no value: an Eigenbeleg of testnet addresses, marked TESTNET, paid with testnet USDC (on Hedera also testnet HBAR)';
 /** A NEAR testnet account: named (….testnet) or implicit (64 hex). */
 const TESTNET_ACCOUNT = /^([a-z0-9_-]+\.)*[a-z0-9_-]+\.testnet$|^[0-9a-f]{64}$/;
 
+/** Hedera on the test route: the network, its facilitator, and what the 402 and GET / call its assets. */
+export const HEDERA_TESTNET = 'hedera:testnet';
+/** Blocky402's hosted testnet facilitator: no API key, it pays the transaction fee (https://blocky402.com/docs/). */
+export const HEDERA_TESTNET_FACILITATOR = 'https://api.testnet.blocky402.com';
+/** A Hedera account as shard.realm.num; an alias is refused (the facilitator's default policy). */
+const HEDERA_ACCOUNT = /^0\.0\.[1-9]\d{0,17}$/;
+const TEST_HOST = /testnet|localhost|127\.0\.0\.1/i;
+
 /**
- * The paywall of the test route, beside the main one: near:testnet only, its own recipient and
- * relayer, never a mainnet network. It can run in production too, because what it sells is only
- * ever testnet data (app.js refuses anything else before the 402), marked TESTNET in every PDF.
- * Without TESTNET_PAY_TO there is none, and the test route is off.
+ * A USD price in tinybars at a fixed test rate: "$0.005" at 10 HBAR per USD → "5000000".
+ * Testnet HBAR has no value, so the rate is a setting, not a market price.
+ *
+ * @param {string} price e.g. "$0.105"
+ * @param {string} hbarPerUsd a positive decimal, e.g. "10"
+ */
+export function tinybarsFor(price, hbarPerUsd) {
+	const usd = /^\$(\d+)(?:\.(\d{1,6}))?$/.exec(price);
+	const rate = /^(\d{1,6})(?:\.(\d{1,2}))?$/.exec(hbarPerUsd);
+	if (!usd) throw new Error(`not a USD price: ${price}`);
+	if (!rate || Number(hbarPerUsd) <= 0) throw new Error('TESTNET_HEDERA_HBAR_PER_USD: a positive decimal with at most two places, e.g. 10');
+	// micro-USD × hundredths of HBAR per USD = 1e-8 HBAR = tinybars
+	return (BigInt(usd[1] + (usd[2] ?? '').padEnd(6, '0')) * BigInt(rate[1] + (rate[2] ?? '').padEnd(2, '0'))).toString();
+}
+
+/**
+ * The paywall of the test route, beside the main one: testnet networks only, their own
+ * recipients, never a mainnet network. It can run in production too, because what it sells is
+ * only ever testnet data (app.js refuses anything else before the 402), marked TESTNET in every PDF.
+ *
+ *   - near:testnet (TESTNET_PAY_TO): this server is the facilitator, its relayer pays the gas.
+ *   - hedera:testnet (TESTNET_HEDERA_PAY_TO): x402 `exact` with @x402/hedera. The payer signs a
+ *     TransferTransaction whose fee payer is the facilitator's account; the facilitator
+ *     (Blocky402) verifies it, signs as fee payer and submits it. USDC (HTS token 0.0.429274;
+ *     payer and recipient must be associated with it), and with TESTNET_HEDERA_HBAR_PER_USD
+ *     also testnet HBAR, which needs no association.
+ *
+ * With neither recipient there is no paywall, and the test route is off.
  *
  * @param {object} c
  * @param {string} [c.payTo] TESTNET_PAY_TO: the NEAR testnet account that receives the testnet USDC
@@ -307,42 +339,71 @@ const TESTNET_ACCOUNT = /^([a-z0-9_-]+\.)*[a-z0-9_-]+\.testnet$|^[0-9a-f]{64}$/;
  * @param {string} [c.relayerKey] TESTNET_RELAYER_SECRET_KEY; else read from the near-cli keychain
  * @param {string} [c.rpcUrl] TESTNET_NEAR_RPC_URL: a NEAR testnet RPC instead of the default
  * @param {number} [c.timeoutSeconds]
+ * @param {object} [c.hedera] Hedera testnet beside (or instead of) NEAR testnet
+ * @param {string} [c.hedera.payTo] TESTNET_HEDERA_PAY_TO: the Hedera testnet account (0.0.x) that is paid
+ * @param {string} [c.hedera.facilitatorUrl] TESTNET_HEDERA_FACILITATOR_URL; default Blocky402's testnet
+ * @param {string} [c.hedera.hbarPerUsd] TESTNET_HEDERA_HBAR_PER_USD: also take testnet HBAR, at this fixed test rate
+ * @param {any} [c.hedera.facilitator] a test's facilitator client instead of the HTTP one
  * @returns {Promise<{ middleware: import('express').RequestHandler, info: Record<string, unknown> } | null>}
  */
 export async function createTestnetPaywall(c) {
-	if (!c.payTo) return null;
-	const network = 'near:testnet';
-	if (!TESTNET_ACCOUNT.test(c.payTo)) throw new Error('TESTNET_PAY_TO must be a NEAR testnet account (….testnet)');
-	if (!c.relayerId || !TESTNET_ACCOUNT.test(c.relayerId)) throw new Error('the test route needs TESTNET_RELAYER_ACCOUNT_ID, a NEAR testnet account (….testnet) that pays the gas');
-	if (c.rpcUrl && !/testnet/i.test(c.rpcUrl)) throw new Error('TESTNET_NEAR_RPC_URL must be a NEAR testnet RPC');
-	const secretKey = await nearSecretKey(c.relayerId, 'testnet', c.relayerKey);
-	const facilitator = new x402Facilitator();
-	const signer = createFacilitatorNearSigner({ relayers: [{ accountId: c.relayerId, secretKey }], rpcUrls: c.rpcUrl ? { [network]: c.rpcUrl } : undefined });
-	facilitator.register(/** @type {any} */ (network), new NearFacilitatorScheme(signer));
-	const server = new x402ResourceServer({
-		verify: (p, r) => facilitator.verify(p, r),
-		settle: (p, r) => facilitator.settle(p, r),
-		getSupported: async () => facilitator.getSupported()
-	});
-	server.register(/** @type {any} */ (network), new NearServerScheme());
-	// The published prices, by the body's document, as on POST /eigenbeleg.
-	const accepts = [{ scheme: 'exact', price: (/** @type {any} */ context) => priceFor(network, documentIn(context)), network, payTo: c.payTo, maxTimeoutSeconds: c.timeoutSeconds ?? 300 }];
+	const hedera = c.hedera?.payTo ? c.hedera : null;
+	if (!c.payTo && !hedera) return null;
+	const timeout = c.timeoutSeconds ?? 300;
+	/** @type {any[]} */
+	const facilitators = [];
+	const register = [];
+	/** @type {any[]} */
+	const accepts = [];
+	/** @type {Record<string, unknown>[]} */
+	const offers = [];
+
+	if (c.payTo) {
+		const network = 'near:testnet';
+		if (!TESTNET_ACCOUNT.test(c.payTo)) throw new Error('TESTNET_PAY_TO must be a NEAR testnet account (….testnet)');
+		if (!c.relayerId || !TESTNET_ACCOUNT.test(c.relayerId)) throw new Error('the test route needs TESTNET_RELAYER_ACCOUNT_ID, a NEAR testnet account (….testnet) that pays the gas');
+		if (c.rpcUrl && !/testnet/i.test(c.rpcUrl)) throw new Error('TESTNET_NEAR_RPC_URL must be a NEAR testnet RPC');
+		const secretKey = await nearSecretKey(c.relayerId, 'testnet', c.relayerKey);
+		const facilitator = new x402Facilitator();
+		const signer = createFacilitatorNearSigner({ relayers: [{ accountId: c.relayerId, secretKey }], rpcUrls: c.rpcUrl ? { [network]: c.rpcUrl } : undefined });
+		facilitator.register(/** @type {any} */ (network), new NearFacilitatorScheme(signer));
+		facilitators.push({ verify: (/** @type {any} */ p, /** @type {any} */ r) => facilitator.verify(p, r), settle: (/** @type {any} */ p, /** @type {any} */ r) => facilitator.settle(p, r), getSupported: async () => facilitator.getSupported() });
+		register.push(/** @type {const} */ ([network, new NearServerScheme()]));
+		// The published prices, by the body's document, as on POST /eigenbeleg.
+		accepts.push({ scheme: 'exact', price: (/** @type {any} */ context) => priceFor(network, documentIn(context)), network, payTo: c.payTo, maxTimeoutSeconds: timeout });
+		const meta = NETWORKS[network];
+		offers.push({ network, name: meta.name, asset: meta.asset, price: priceFor(network), prices: perDocument((d) => priceFor(network, d)), payTo: c.payTo, relayer: c.relayerId, gasless: true });
+	}
+
+	if (hedera) {
+		const network = HEDERA_TESTNET;
+		const payTo = /** @type {string} */ (hedera.payTo);
+		if (!HEDERA_ACCOUNT.test(payTo)) throw new Error('TESTNET_HEDERA_PAY_TO must be a Hedera account id (0.0.x)');
+		const url = hedera.facilitatorUrl ?? HEDERA_TESTNET_FACILITATOR;
+		if (!/^https?:\/\//.test(url) || !TEST_HOST.test(url)) throw new Error('TESTNET_HEDERA_FACILITATOR_URL must be a testnet facilitator (its host names testnet)');
+		const rate = hedera.hbarPerUsd;
+		if (rate !== undefined) tinybarsFor('$1', rate);
+		const [{ HTTPFacilitatorClient }, { ExactHederaScheme }, { HBAR_ASSET_ID, HEDERA_TESTNET_USDC }] = await Promise.all([import('@x402/core/server'), import('@x402/hedera/exact/server'), import('@x402/hedera')]);
+		facilitators.push(hedera.facilitator ?? new HTTPFacilitatorClient({ url }));
+		// "$0.005" becomes the network's default USD asset, testnet USDC; the scheme adds the
+		// facilitator's fee payer (GET /supported) to every offer.
+		register.push(/** @type {const} */ ([network, new ExactHederaScheme()]));
+		const usd = (/** @type {import('@eigenbeleg/pipeline/prices').Document} */ d) => priceFor(network, d);
+		accepts.push({ scheme: 'exact', price: (/** @type {any} */ context) => usd(documentIn(context)), network, payTo, maxTimeoutSeconds: timeout });
+		const shared = { network, name: 'Hedera testnet', payTo, facilitator: url, gasless: true };
+		offers.push({ ...shared, asset: `USDC (HTS token ${HEDERA_TESTNET_USDC}, testnet)`, price: usd('eigenbelege'), prices: perDocument(usd) });
+		if (rate !== undefined) {
+			const hbar = (/** @type {import('@eigenbeleg/pipeline/prices').Document} */ d) => tinybarsFor(usd(d), rate);
+			accepts.push({ scheme: 'exact', price: (/** @type {any} */ context) => ({ amount: hbar(documentIn(context)), asset: HBAR_ASSET_ID }), network, payTo, maxTimeoutSeconds: timeout });
+			const inHbar = (/** @type {string} */ tinybars) => `${Number(tinybars) / 1e8} HBAR`;
+			offers.push({ ...shared, asset: `HBAR (testnet, asset ${HBAR_ASSET_ID}; amounts in tinybars)`, price: inHbar(hbar('eigenbelege')), prices: perDocument((d) => inHbar(hbar(d))), rate: `${rate} testnet HBAR per USD, a fixed test rate` });
+		}
+	}
+
+	const server = new x402ResourceServer(facilitators);
+	for (const [network, scheme] of register) server.register(/** @type {any} */ (network), /** @type {any} */ (scheme));
 	return {
 		middleware: /** @type {any} */ (paymentMiddleware(/** @type {any} */ ({ [TESTNET_ROUTE]: { accepts, description: TESTNET_DESCRIPTION, mimeType: 'application/pdf' } }), server)),
-		info: testnetInfo({ price: priceFor(network), payTo: c.payTo, relayer: c.relayerId })
-	};
-}
-
-/**
- * What GET / and /llms.txt say about the test route.
- * @param {{ price: string, payTo: string, relayer: string }} o
- */
-export function testnetInfo({ price, payTo, relayer }) {
-	const meta = NETWORKS['near:testnet'];
-	return {
-		mode: 'x402',
-		testnet: true,
-		endpoint: TESTNET_ROUTE,
-		accepts: [{ network: 'near:testnet', name: meta.name, asset: meta.asset, price, prices: perDocument((d) => priceFor('near:testnet', d)), payTo, relayer, gasless: true }]
+		info: { mode: 'x402', testnet: true, endpoint: TESTNET_ROUTE, accepts: offers }
 	};
 }

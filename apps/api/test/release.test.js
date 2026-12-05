@@ -51,6 +51,13 @@ function start(extra) {
 		TESTNET_RELAYER_ACCOUNT_ID: '',
 		TESTNET_RELAYER_SECRET_KEY: '',
 		TESTNET_NEAR_RPC_URL: '',
+		TESTNET_HEDERA_PAY_TO: '',
+		TESTNET_HEDERA_HBAR_PER_USD: '',
+		TESTNET_HEDERA_FACILITATOR_URL: '',
+		HEDERA_AGENT_ACCOUNT_ID: '',
+		HEDERA_AGENT_KEY: '',
+		HEDERA_LEDGER_TOPIC_ID: '',
+		ENS_NAME: '',
 		...extra
 	};
 	return new Promise((resolve, reject) => {

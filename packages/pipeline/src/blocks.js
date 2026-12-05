@@ -11,12 +11,13 @@ import * as akash from '@le-space/chains/akash';
 import * as filecoin from '@le-space/chains/filecoin';
 import * as doichain from '@le-space/chains/doichain';
 import * as bitcoin from '@le-space/chains/bitcoin-address';
+import * as hedera from '@le-space/chains/hedera';
 import * as aleph from './readers/aleph.js';
 import * as filecoinPay from './readers/filecoin-pay.js';
 import { akashUsage } from './readers/akash-usage.js';
 
 /** The version of @le-space/chains the blocks are built on (a test holds it against the installed package). */
-export const CHAINS_VERSION = '0.13.0';
+export const CHAINS_VERSION = '0.14.0';
 
 /**
  * @typedef {object} Block
@@ -139,6 +140,22 @@ export const BLOCKS = {
 		isKey: bitcoin.isExtendedKey,
 		accountOf: bitcoin.accountOf,
 		dataSource: (endpoints) => (endpoints?.api ? `Esplora-API von ${new URL(endpoints.api).host}` : undefined)
+	},
+	hedera: {
+		name: '@le-space/chains/hedera',
+		chain: 'hedera',
+		networks: ['mainnet', 'testnet'],
+		assets: ['HBAR', 'HTS tokens (USDC)'],
+		// The fee of every transaction the account paid for – a payment's, a topic message's, a topic's creation –
+		// and what was sent or received. Network fees are documented by the statement, as one line a month.
+		kinds: ['fee', 'transfer'],
+		source: 'Hedera Mirror Node REST API (the public one of the network), no key, by the account id (0.0.…) or its EVM address; EUR at the day\'s HBAR rate',
+		version: CHAINS_VERSION,
+		read: hedera.readHedera,
+		statement: hedera.statementHedera,
+		probe: hedera.probe,
+		isAddress: hedera.isAddress,
+		canonical: hedera.canonical
 	},
 	'filecoin-pay': {
 		name: '@le-space/chains/filecoin-pay',

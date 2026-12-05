@@ -22,7 +22,7 @@ const blocks = Object.fromEntries(Object.entries(blocksFor({ alchemyKey: FAKE_AL
 const request = (chain, over = {}) => parseRequest({ chain, addresses: ['wolkenfabrik-example'], period: { month: '2026-10' }, payer, ...over }, { today, blocks });
 
 test('every chain: no kind on an Eigenbeleg by default; the statement unchanged', () => {
-	assert.deepEqual(Object.keys(blocks), ['near', 'akash', 'filecoin', 'doichain', 'bitcoin', 'filecoin-pay', 'aleph', 'ethereum', 'base']);
+	assert.deepEqual(Object.keys(blocks), ['near', 'akash', 'filecoin', 'doichain', 'bitcoin', 'hedera', 'filecoin-pay', 'aleph', 'ethereum', 'base']);
 	for (const chain of Object.keys(blocks)) {
 		const req = request(chain, { document: 'kontoauszug' });
 		assert.deepEqual(req.includeKinds, [], chain);
@@ -32,7 +32,7 @@ test('every chain: no kind on an Eigenbeleg by default; the statement unchanged'
 });
 
 /** The chains without consumption of their own. */
-const PAYMENTS_ONLY = ['near', 'filecoin', 'doichain', 'bitcoin', 'ethereum', 'base'];
+const PAYMENTS_ONLY = ['near', 'filecoin', 'doichain', 'bitcoin', 'hedera', 'ethereum', 'base'];
 
 test('every chain without consumption: a request for Eigenbelege alone is refused before payment, with the sentence', () => {
 	assert.deepEqual(Object.keys(blocks).filter((c) => !blocks[c].consumption), PAYMENTS_ONLY);
@@ -69,7 +69,7 @@ test('both documents with no kind: the statement alone, and why, in the request\
 test('includeKinds still puts fees, storage deposits, swaps and transfers on an Eigenbeleg', () => {
 	assert.deepEqual(request('near', { includeKinds: ['fee', 'storage', 'swap', 'transfer'] }).includeKinds, ['fee', 'storage', 'swap', 'transfer']);
 	assert.equal(request('near', { includeKinds: ['fee'] }).document, 'eigenbelege');
-	for (const chain of ['akash', 'filecoin', 'doichain', 'bitcoin', 'ethereum', 'base']) assert.deepEqual(request(chain, { includeKinds: ['fee', 'transfer'] }).includeKinds, ['fee', 'transfer'], chain);
+	for (const chain of ['akash', 'filecoin', 'doichain', 'bitcoin', 'hedera', 'ethereum', 'base']) assert.deepEqual(request(chain, { includeKinds: ['fee', 'transfer'] }).includeKinds, ['fee', 'transfer'], chain);
 	assert.deepEqual(request('aleph', { includeKinds: ['swap'] }).includeKinds, ['swap']);
 	const both = request('near', { document: 'beide', format: 'json', includeKinds: ['storage'] });
 	assert.equal(both.document, 'beide');

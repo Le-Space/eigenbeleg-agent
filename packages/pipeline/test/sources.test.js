@@ -16,6 +16,7 @@ import { KEYED_BLOCKS, keyedSources } from '../src/keyed.js';
 import { NETWORKS } from '../../onchain-pay/src/networks.js';
 import { DOICHAIN as DOICHAIN_CHAIN } from '@le-space/chains/doichain-chain';
 import { BITCOIN } from '@le-space/chains/bitcoin-chain';
+import { NETWORKS as HEDERA } from '@le-space/chains/hedera';
 
 /** Explorer links are printed on the documents, never fetched. */
 /**
@@ -52,7 +53,10 @@ test('dataSources names every host the readers and the rates ask, and only those
 		'https://www.cbr.ru'
 	].filter((o) => !PRINTED_ONLY.has(o)),
 		// Bitcoin's Esplora API: mempool.space is asked, and printed as the explorer too
-		new URL(BITCOIN.endpoints.api).origin
+		new URL(BITCOIN.endpoints.api).origin,
+		// Hedera's public Mirror Nodes; HashScan is only printed
+		new URL(HEDERA.mainnet.api).origin,
+		new URL(HEDERA.testnet.api).origin
 	]);
 	// And nothing in this repository's own packages asks anywhere else.
 	const root = new URL('../../', import.meta.url).pathname;

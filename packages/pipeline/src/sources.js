@@ -6,6 +6,7 @@
 // explorer.aleph.cloud) are only printed on the documents, never fetched.
 
 import { DOICHAIN } from '@le-space/chains/doichain-chain';
+import { NETWORKS as HEDERA } from '@le-space/chains/hedera';
 
 /**
  * @typedef {object} Source
@@ -37,6 +38,8 @@ export function dataSources({ akashIndexer = 'https://console-api.akash.network'
 		// Doichain is read over WebSocket; the first server that answers on the valid chain is asked.
 		...DOICHAIN.endpoints.electrum.map((url) => ({ origin: new URL(url).origin, chain: 'doichain', learns: /** @type {const} */ ('addresses'), what: 'Doichain transactions and balance (a public ElectrumX server)' })),
 		{ origin: 'https://mempool.space', chain: 'bitcoin', learns: 'addresses', what: 'Bitcoin transactions and balance (the Esplora API at mempool.space); for a wallet given by its xpub, ypub or zpub, the addresses derived from it on your machine – the key itself stays there, but the API can tell the addresses belong together' },
+		{ origin: new URL(HEDERA.mainnet.api).origin, chain: 'hedera', learns: 'addresses', what: 'Hedera mainnet transactions and balances (the public Mirror Node)' },
+		{ origin: new URL(HEDERA.testnet.api).origin, chain: 'hedera', learns: 'addresses', what: 'Hedera testnet transactions and balances (the public Mirror Node)' },
 		{ origin: 'https://api.kraken.com', chain: 'rates', learns: 'assets', what: 'EUR rates where CoinGecko has none (Kraken, the day\'s open)' },
 		{ origin: 'https://api.coingecko.com', chain: 'rates', learns: 'assets', what: 'EUR rates (CoinGecko, the price at 00:00 UTC)' },
 		{ origin: 'https://data-api.ecb.europa.eu', chain: 'rates', learns: 'assets', what: 'EUR per USD, for Aleph credits, and the euro in the documents\' currency when it is not EUR (ECB reference rate)' },

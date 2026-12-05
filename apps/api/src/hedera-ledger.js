@@ -232,7 +232,13 @@ export function createHederaLedger({ accountId, topicId, key, keyType, network =
 		},
 		async read() {
 			if (cache && Date.now() - cache.at < cacheMs) return cache.value;
-			const [transactions, messages] = await Promise.all([all(`/api/v1/transactions?account.id=${accountId}&order=asc&limit=100`, 'transactions'), all(`/api/v1/topics/${topicId}/messages?order=asc&limit=100`, 'messages')]);
+			// Oldest first, from the account's creation: without a lower bound the Mirror Node walks its
+			// whole history in windows of time and answers empty pages for a young account.
+			const about = await f(`${mirror}/api/v1/accounts/${accountId}?transactions=false`);
+			if (!about.ok) throw new Error(`the Mirror Node answered ${about.status} at /api/v1/accounts/${accountId}`);
+			const created = (await about.json()).created_timestamp;
+			if (!/^\d+\.\d+$/.test(String(created))) throw new Error('the Mirror Node names no creation time for the account');
+			const [transactions, messages] = await Promise.all([all(`/api/v1/transactions?account.id=${accountId}&order=asc&limit=100&timestamp=gte:${created}`, 'transactions'), all(`/api/v1/topics/${topicId}/messages?order=asc&limit=100`, 'messages')]);
 			const value = { agent: accountId, network, topic: topicId, hashscan: this.info.hashscan, source: `${mirror} (the public Mirror Node), read ${new Date().toISOString()}`, ...ledgerFrom({ account: accountId, network, transactions, messages }) };
 			cache = { at: Date.now(), value };
 			return value;

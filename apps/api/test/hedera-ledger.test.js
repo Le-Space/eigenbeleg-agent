@@ -89,8 +89,9 @@ test('written to the topic, read from the Mirror Node; a failed write stops noth
 	const mirror = /** @type {typeof fetch} */ (async (url) => {
 		asked.push(String(url));
 		const u = new URL(String(url));
-		// Two pages of transactions, to see that the next link is followed.
-		if (u.pathname === '/api/v1/transactions' && !u.searchParams.has('timestamp')) return Response.json({ transactions: transactions.slice(0, 4), links: { next: `/api/v1/transactions?account.id=${AGENT}&order=asc&limit=100&timestamp=gt:1796472012.000000001` } });
+		if (u.pathname === `/api/v1/accounts/${AGENT}`) return Response.json({ account: AGENT, created_timestamp: '1796470000.000000001' });
+		// Two pages of transactions, from the account's creation, to see that the next link is followed.
+		if (u.pathname === '/api/v1/transactions' && u.searchParams.get('timestamp') === 'gte:1796470000.000000001') return Response.json({ transactions: transactions.slice(0, 4), links: { next: `/api/v1/transactions?account.id=${AGENT}&order=asc&limit=100&timestamp=gt:1796472012.000000001` } });
 		if (u.pathname === '/api/v1/transactions') return Response.json({ transactions: transactions.slice(4), links: { next: null } });
 		if (u.pathname === `/api/v1/topics/${TOPIC}/messages`) return Response.json({ messages, links: { next: null } });
 		return new Response('no', { status: 404 });
@@ -102,9 +103,9 @@ test('written to the topic, read from the Mirror Node; a failed write stops noth
 	const l = await ledger.read();
 	assert.equal(l.entries.length, 7);
 	assert.equal(l.summary.HBAR.profit, '0.01886554');
-	assert.equal(asked.length, 3);
+	assert.equal(asked.length, 4);
 	await ledger.read();
-	assert.equal(asked.length, 3, 'a read is kept for a moment');
+	assert.equal(asked.length, 4, 'a read is kept for a moment');
 
 	const lines = [];
 	const down = createHederaLedger({ accountId: AGENT, topicId: TOPIC, fetch: mirror, submit: async () => Promise.reject(new Error('BUSY')), log: (x) => lines.push(x) });

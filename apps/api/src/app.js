@@ -250,7 +250,7 @@ POST ${base}/eigenbeleg also takes ${perDoc(c)}${c.perOrder ? '' : ` to ${c.payT
   3. The answer is 202 with the txid, an explorer link, the confirmations so far and \`Retry-After\`. Repeat the same request (the same header, or payload { "txid": "…" }) until it is 200 with the files and \`PAYMENT-RESPONSE\`; the documents are built after ${c.confirmations} confirmation(s).
   The payment belongs to this one request (the same body, byte for byte in its values) and stays redeemable for it for ${c.redeemableDays} days, also when reading the chain failed in between (502) or the same files are wanted again. A 402 on a repeat names the reason in the header's \`error\` (replaced, dropped, too small, another request). Not for subscriptions yet.${c.perOrder ? `
   From a wallet (a QR code) instead: send the request with the header \`${c.orderHeader}\`. The 402's offer then has a \`payTo\` that is this request's alone, the payment URI in \`extra.uri\` and \`extra.payBefore\` (${c.orderHours} hours). Let the person pay it, then send the same request, with that header, with \`PAYMENT-SIGNATURE\` and payload {} until it is 200: the payment is found at the address, no txid needed. Use the offer of that 402, unchanged, as \`accepted\`.` : ' Not from a wallet by itself: the transaction has to come through this server.'} Kept of the payment: txid, amount, time and a SHA-256 hash of the request${c.perOrder ? ' (and of an order its address, that hash and its time)' : ''}; the paying address is public on ${c.name}. Asked about it: ${c.servers.join(', ')} (ElectrumX; they see the transaction and this server's IP address, never the request).
-`).join('')}${testnet ? `\n## Test (testnet)\n\n- POST ${base}/testnet/eigenbeleg: ${TESTNET_WHAT}. GET ${base}/testnet/blocks as well, so a client takes ${base}/testnet as its API base (this repository's agent: --api ${base}/testnet --network testnet). Paid like POST /eigenbeleg, with USDC on NEAR testnet (near:testnet): ${testnetPrice(testnet)}. ${testnetLimits(testnetLimit, testnetMailsPerDay)}. For developing and testing clients; no contract, no invoice, no value.\n` : ''}
+`).join('')}${testnet ? `\n## Test (testnet)\n\n- POST ${base}/testnet/eigenbeleg: ${TESTNET_WHAT}. GET ${base}/testnet/blocks as well, so a client takes ${base}/testnet as its API base (this repository's agent: --api ${base}/testnet --network testnet). Paid like POST /eigenbeleg (x402 `exact`), with testnet money: ${testnetPrice(testnet)}.${testnetHedera(testnet)} ${testnetLimits(testnetLimit, testnetMailsPerDay)}. For developing and testing clients; no contract, no invoice, no value.\n` : ''}
 The same for tools: GET ${base}/openapi.json (OpenAPI 3.1); every 402 of POST /eigenbeleg also carries the body's JSON Schema and an example (the x402 bazaar extension).
 
 ## Body
@@ -604,7 +604,12 @@ export const TESTNET_MAILS_PER_DAY = 20;
 const testnetLimits = (l, mails) => `at most ${l.max} requests per ${Math.round(l.windowMs / 60_000)} minutes per IP (402s included), periods up to ${TESTNET_MAX_DAYS} days, at most ${mails} mails a day in all (subject [TESTNET]), no subscription`;
 
 /** @param {{ info: Record<string, unknown> }} t */
-const testnetPrice = (t) => /** @type {{ price: string, payTo: string }[]} */ (t.info.accepts ?? []).map((a) => `${a.price} in testnet USDC to ${a.payTo}`).join('; ') || 'see GET /';
+const testnetPrice = (t) => /** @type {{ price: string, payTo: string, network?: string, asset?: string }[]} */ (t.info.accepts ?? []).map((a) => `${a.price} in ${a.asset ?? 'testnet USDC'}${a.network ? ` on ${a.network}` : ''} to ${a.payTo}`).join('; ') || 'see GET /';
+/** What a payer on Hedera has to know beyond the 402 (llms.txt). @param {{ info: Record<string, any> }} t */
+const testnetHedera = (t) =>
+	(t.info.accepts ?? []).some((/** @type {any} */ a) => a.network === 'hedera:testnet')
+		? ' On Hedera (hedera:testnet, @x402/hedera): sign a TransferTransaction to payTo whose fee payer is the 402\'s `extra.feePayer`; the facilitator pays the fee, so the payer needs only the amount. For USDC the paying account must be associated with the token; HBAR, where offered, is asset 0.0.0 with the amount in tinybars, and an x402 client has to allow it in its spend controls.'
+		: '';
 
 /**
  * A few requests per window per IP; then 429 with Retry-After.

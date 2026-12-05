@@ -89,13 +89,15 @@ const paywall = await createPaywall({
 	console.error(`eigenbeleg API not started: ${e.message}`);
 	process.exit(1);
 });
-// The test route (POST /testnet/eigenbeleg): testnet data for testnet USDC, beside the main
-// paywall, in production too; only with TESTNET_PAY_TO (paywall.js, createTestnetPaywall).
+// The test route (POST /testnet/eigenbeleg): testnet data for testnet money, beside the main
+// paywall, in production too; only with TESTNET_PAY_TO (NEAR testnet) or TESTNET_HEDERA_PAY_TO
+// (Hedera testnet, through the Blocky402 facilitator) (paywall.js, createTestnetPaywall).
 const testnet = await createTestnetPaywall({
 	payTo: env.TESTNET_PAY_TO,
 	relayerId: env.TESTNET_RELAYER_ACCOUNT_ID,
 	relayerKey: env.TESTNET_RELAYER_SECRET_KEY,
 	rpcUrl: env.TESTNET_NEAR_RPC_URL,
+	hedera: { payTo: env.TESTNET_HEDERA_PAY_TO || undefined, facilitatorUrl: env.TESTNET_HEDERA_FACILITATOR_URL || undefined, hbarPerUsd: env.TESTNET_HEDERA_HBAR_PER_USD || undefined },
 	timeoutSeconds: env.PAY_TIMEOUT_SECONDS ? Number(env.PAY_TIMEOUT_SECONDS) : undefined
 }).catch((/** @type {Error} */ e) => {
 	console.error(`eigenbeleg API not started: ${e.message}`);

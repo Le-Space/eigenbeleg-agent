@@ -103,7 +103,7 @@ export function ledgerFrom({ account, network, transactions, messages }) {
 		} catch {
 			continue;
 		}
-		if (body?.v !== LEDGER_VERSION || (body.kind !== 'revenue' && body.kind !== 'cost') || typeof body.tx !== 'string') continue;
+		if (body?.v !== LEDGER_VERSION || (body.kind !== 'revenue' && body.kind !== 'cost') || typeof body.tx !== 'string' || typeof body.asset !== 'string' || !/^\d{1,30}$/.test(String(body.amount))) continue;
 		if (!said.has(body.tx)) said.set(body.tx, { ...body, sequence: m.sequence_number, at: m.consensus_timestamp });
 	}
 	/** @type {any[]} */

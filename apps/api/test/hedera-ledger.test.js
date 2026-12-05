@@ -37,7 +37,9 @@ const messages = [
 	message(3, '0.0.9999', ledgerMessage({ kind: 'revenue', tx: '0.0.9999-1796472200-000000001', asset: '0.0.0', amount: '7000000' })),
 	// The agent names a payment that never reached the account, and one with the wrong amount.
 	message(4, AGENT, ledgerMessage({ kind: 'revenue', tx: '0.0.7162784-1796479999-000000001', asset: '0.0.0', amount: '5000000' })),
-	message(5, AGENT, 'not json')
+	message(5, AGENT, 'not json'),
+	// An entry of the right shape with an amount that is no number: skipped, and the page still reads.
+	message(6, AGENT, JSON.stringify({ v: 1, kind: 'revenue', tx: sale, asset: '0.0.0', amount: 'a lot' }))
 ];
 
 test('ids, amounts and links', () => {

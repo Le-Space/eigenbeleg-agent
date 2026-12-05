@@ -8,6 +8,7 @@ import { DOICHAIN } from '@eigenbeleg/onchain-pay/networks';
 import { createOrderStore, createPaymentStore, pendingPayments } from './onchain.js';
 import { createPaywall, createTestnetPaywall } from './paywall.js';
 import { createHederaLedger } from './hedera-ledger.js';
+import { createEnsCard, expectedRecords } from './ens-card.js';
 import { DEV_TESTNET_FLAG, isProduction } from './release.js';
 import { join } from 'node:path';
 import { createLogoStore, startLogoSweep } from './logos.js';
@@ -126,14 +127,27 @@ const subscriptions = mailer && env.SUBSCRIPTION_KEY ? createStore({ dir: env.SU
 // their directory is set; with neither the preview checks a picture and keeps none.
 const logoDir = env.LOGO_DIR || (env.SUBSCRIPTION_DIR ? join(env.SUBSCRIPTION_DIR, 'logos') : '');
 const logos = logoDir ? createLogoStore({ dir: logoDir }) : null;
-const app = createApp({ paywall, testnet, ledger, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos });
+// The agent's ENS name (ens-card.js): with ENS_NAME, GET /ens.json reads it live (ENS_NETWORK: sepolia,
+// the default, or mainnet; ENS_RPC_URL, else a public RPC) and compares it with what this instance
+// offers on the test route. It needs PUBLIC_URL: the records name this instance's own address.
+let ens = null;
+try {
+	if (env.ENS_NAME) {
+		if (!env.PUBLIC_URL) throw new Error('ENS_NAME needs PUBLIC_URL: the name\'s records state this instance\'s public address');
+		ens = createEnsCard({ name: env.ENS_NAME, network: /** @type {any} */ (env.ENS_NETWORK || 'sepolia'), rpcUrl: env.ENS_RPC_URL || undefined, expected: expectedRecords({ publicUrl: env.PUBLIC_URL, offers: /** @type {any[]} */ (testnet?.info.accepts ?? []), ledger: Boolean(ledger) }) });
+	}
+} catch (e) {
+	console.error(`eigenbeleg API not started: ${/** @type {Error} */ (e).message}`);
+	process.exit(1);
+}
+const app = createApp({ paywall, testnet, ledger, ens, videoUrl: env.HACKATHON_VIDEO_URL || undefined, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos });
 // Behind a reverse proxy (Caddy): trust its X-Forwarded-Proto, so the x402
 // resource URL says https. Express's syntax: e.g. "uniquelocal" or a subnet.
 if (env.TRUST_PROXY) app.set('trust proxy', env.TRUST_PROXY);
 const host = env.HOST ?? '127.0.0.1';
 const port = Number(env.PORT ?? 4402);
 app.listen(port, host, () => {
-	console.log(`eigenbeleg API on http://${host}:${port} – ${production ? 'production (mainnet payments only)' : 'development'}, paywall: ${JSON.stringify(paywall.info)}, DOI payments: ${doi.on ? 'on' : redeemDoi && pending ? `off; still redeemed: ${pending.payments} payment(s) (${pending.unredeemed} not yet delivered) and ${pending.orders} open order(s), until ${pending.until}; restart after that, or unset DOI_XPUB/DOI_PAY_TO` : 'off'}, mail: ${mailer ? 'on' : 'off'}, subscriptions: ${subscriptions ? 'on' : 'off'}, preview logos: ${logos ? 'kept 24 hours' : 'not kept'}, test route: ${testnet ? JSON.stringify(testnet.info.accepts) : 'off'}, Hedera ledger: ${ledger ? JSON.stringify(ledger.info) : 'off'}`);
+	console.log(`eigenbeleg API on http://${host}:${port} – ${production ? 'production (mainnet payments only)' : 'development'}, paywall: ${JSON.stringify(paywall.info)}, DOI payments: ${doi.on ? 'on' : redeemDoi && pending ? `off; still redeemed: ${pending.payments} payment(s) (${pending.unredeemed} not yet delivered) and ${pending.orders} open order(s), until ${pending.until}; restart after that, or unset DOI_XPUB/DOI_PAY_TO` : 'off'}, mail: ${mailer ? 'on' : 'off'}, subscriptions: ${subscriptions ? 'on' : 'off'}, preview logos: ${logos ? 'kept 24 hours' : 'not kept'}, test route: ${testnet ? JSON.stringify(testnet.info.accepts) : 'off'}, Hedera ledger: ${ledger ? JSON.stringify(ledger.info) : 'off'}, ENS name: ${ens ? `${ens.info.name} (${ens.info.resolvedOn})` : 'none'}`);
 	if (logos) startLogoSweep({ store: logos, log: (l) => console.log(l) });
 	if (subscriptions && mailer) startScheduler({ store: subscriptions, deps: { ...deps, blocks: blocksFor(deps) }, mailer, log: (l) => console.log(l), source: env.SOURCE_URL });
 });

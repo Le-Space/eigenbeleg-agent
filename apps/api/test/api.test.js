@@ -944,3 +944,71 @@ test('the agent\'s ledger on Hedera: a page and JSON where the instance keeps on
 		close();
 	}
 });
+
+test('the agent\'s ENS name: /ens.json reads it live against this instance\'s settings; /hackathon shows name, books and how to pay', async () => {
+	const { createEnsCard, expectedRecords } = await import('../src/ens-card.js');
+	const offers = [
+		{ network: 'hedera:testnet', payTo: '0.0.1234', asset: 'USDC (HTS token 0.0.429274, testnet)', price: '$0.005', prices: { kontoauszug: '$0.10' } },
+		{ network: 'hedera:testnet', payTo: '0.0.1234', asset: 'HBAR (testnet, asset 0.0.0; amounts in tinybars)', price: '0.05 HBAR', prices: { kontoauszug: '1 HBAR' } }
+	];
+	const expected = expectedRecords({ publicUrl: 'https://books.example.org/', offers, ledger: true });
+	assert.equal(expected['agent-endpoint[x402]'], 'https://books.example.org/testnet');
+	assert.equal(expected['x402-accepts'], 'hedera:testnet/HBAR hedera:testnet/USDC');
+	assert.equal(expected['x402-pay-to[hedera:testnet]'], '0.0.1234');
+	assert.match(expected['agent-context'], /books\.example\.org\/ledger\.json/);
+	// The name as its owner set it: one record points at another account.
+	let published = { ...expected, 'x402-pay-to[hedera:testnet]': '0.0.999', description: '<img src=x onerror=alert(1)>' };
+	let fail = false;
+	let reads = 0;
+	const read = async (/** @type {string} */ name) => {
+		reads++;
+		if (fail) throw new Error(`ENS: ${name} could not be read on sepolia (HttpRequestError)`);
+		return { name, network: 'sepolia', address: null, records: published, endpoint: published['agent-endpoint[x402]'], accepts: [{ network: 'hedera:testnet', asset: 'HBAR' }], payTo: { 'hedera:testnet': published['x402-pay-to[hedera:testnet]'] }, readAt: '2026-12-05T12:00:00.000Z' };
+	};
+	const ens = createEnsCard({ name: 'Books.Example.eth', expected, read: /** @type {any} */ (read), cacheMs: 0 });
+	assert.deepEqual(ens.info, { name: 'books.example.eth', resolvedOn: 'Sepolia', app: 'https://sepolia.app.ens.domains/books.example.eth' });
+	assert.throws(() => createEnsCard({ name: 'books.eth', network: /** @type {any} */ ('goerli'), expected }), /ENS_NETWORK/);
+	const paywall = { middleware: null, info: { mode: 'none' } };
+	const testnet = /** @type {any} */ ({ middleware: (/** @type {any} */ _q, /** @type {any} */ _s, /** @type {any} */ next) => next(), info: { mode: 'x402', testnet: true, accepts: offers } });
+	const off = await serve(createApp({ paywall, deps, log: () => {} }));
+	try {
+		assert.equal((await globalThis.fetch(off.base + '/ens.json')).status, 404);
+		const bare = await (await globalThis.fetch(off.base + '/hackathon')).text();
+		assert.match(bare, /This instance has no ENS name set/);
+		assert.match(bare, /keeps no ledger on Hedera/);
+		assert.match(bare, /The test route with Hedera is not on/);
+	} finally {
+		off.close();
+	}
+	const { base, close } = await serve(createApp({ paywall, testnet, ens, videoUrl: 'https://video.example.org/demo', source: 'https://github.com/example/books', deps, log: () => {} }));
+	try {
+		const json = await (await globalThis.fetch(base + '/ens.json')).json();
+		assert.equal(json.name, 'books.example.eth');
+		assert.equal(json.matchesThisInstance, false);
+		assert.deepEqual(json.records.filter((/** @type {any} */ r) => !r.ok).map((/** @type {any} */ r) => r.key).sort(), ['description', 'x402-pay-to[hedera:testnet]']);
+		const page = await globalThis.fetch(base + '/hackathon');
+		assert.match(page.headers.get('content-security-policy') ?? '', /default-src 'none'/);
+		let html = await page.text();
+		assert.match(html, /Its name: books\.example\.eth/);
+		assert.match(html, /does not \(yet\) describe this instance/);
+		assert.ok(!html.includes('<img src=x'), 'a record\'s text is escaped');
+		assert.match(html, /npm run agent -- --ens books\.example\.eth --chain near/);
+		assert.match(html, /1 HBAR in HBAR/);
+		assert.match(html, /href="https:\/\/video\.example\.org\/demo"/);
+		assert.match(html, /href="\/ledger"/);
+		published = expected;
+		assert.equal((await (await globalThis.fetch(base + '/ens.json')).json()).matchesThisInstance, true);
+		assert.match(await (await globalThis.fetch(base + '/hackathon')).text(), /every record matches its settings/);
+		const home = await (await globalThis.fetch(base + '/', { headers: { accept: 'application/json' } })).json();
+		assert.deepEqual([home.ens.name, home.ens.json], ['books.example.eth', 'GET /ens.json']);
+		assert.match(await (await globalThis.fetch(base + '/llms.txt')).text(), /## The agent's ENS name\n\n- books\.example\.eth \(resolved on Sepolia\)/);
+		fail = true;
+		const down = await globalThis.fetch(base + '/ens.json');
+		assert.equal(down.status, 502);
+		html = await (await globalThis.fetch(base + '/hackathon')).text();
+		assert.match(html, /The name could not be read just now: ENS: books\.example\.eth could not be read on sepolia/);
+		assert.ok(reads >= 5);
+	} finally {
+		close();
+	}
+});

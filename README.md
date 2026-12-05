@@ -70,7 +70,7 @@ No Hedera or ENS code existed before: `git log -S hedera -i e57c8c5` finds nothi
 
 | | |
 | --- | --- |
-| **Chains read** | NEAR, Akash, Filecoin, Filecoin Pay, Aleph Cloud credits, Doichain, Bitcoin; Ethereum and Base with an Alchemy key ([building blocks](docs/building-blocks.md)) |
+| **Chains read** | NEAR, Akash, Filecoin, Filecoin Pay, Aleph Cloud credits, Doichain, Bitcoin, Hedera; Ethereum and Base with an Alchemy key ([building blocks](docs/building-blocks.md)) |
 | **Paying the API** | x402: USDC on NEAR (gasless for the payer), and on Base and Ethereum where the instance offers them ([docs/x402.md](docs/x402.md)); on the test route also Hedera testnet, USDC or HBAR ([docs/hedera.md](docs/hedera.md)) |
 | **Prices** | by the document asked for: the Eigenbelege 0.005 USDC per request on NEAR (and Base), 0.10 USDC on Ethereum; the Kontoauszug 0.10 USDC, 1.00 USDC on Ethereum; both (`beide`) the sum. A year's subscription is 12 × that, in USDC (a Kontoauszug, the default: 1.20 USDC, on Ethereum 12.00 USDC) ([`packages/pipeline/src/prices.js`](packages/pipeline/src/prices.js)) |
 

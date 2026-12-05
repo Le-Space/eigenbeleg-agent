@@ -110,6 +110,7 @@ The API calls these hosts (HTTPS only):
 | `api2.aleph.im` | Aleph Cloud credit history and balance (`@le-space/chains/aleph`) |
 | the ElectrumX servers at `*.doi.works` (or `DOI_ELECTRUM`) | Doichain history and balance (`@le-space/chains/doichain`) |
 | `mempool.space` | Bitcoin history and balance, the Esplora API (`@le-space/chains/bitcoin-address`) |
+| `mainnet.mirrornode.hedera.com`, `testnet.mirrornode.hedera.com` | Hedera history and balance of the accounts read, the public Mirror Node (`@le-space/chains/hedera`) |
 | `data-api.ecb.europa.eu` | EUR per USD, for Aleph credits; the euro in the document's currency when it is not EUR (`currency`) |
 | `www.cbr.ru` | only for documents in RUB: the Bank of Russia's official EUR/RUB rate of the day |
 | `eth-mainnet.g.alchemy.com`, `base-mainnet.g.alchemy.com` | only with `ALCHEMY_KEY`: Ethereum and Base history and balances (`@le-space/chains/evm`) |

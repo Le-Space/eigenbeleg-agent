@@ -21,7 +21,7 @@ import { byDocument } from '@eigenbeleg/pipeline/prices';
 export const REQUEST_SCHEMA = /** @type {const} */ ({
 	type: 'object',
 	properties: {
-		chain: { type: 'string', description: 'The blockchain, one of GET /blocks (near, akash, filecoin, filecoin-pay, aleph; ethereum and base where the instance has them).' },
+		chain: { type: 'string', description: 'The blockchain, one of GET /blocks (near, akash, filecoin, doichain, bitcoin, hedera, filecoin-pay, aleph; ethereum and base where the instance has them).' },
 		network: { type: 'string', enum: ['mainnet', 'testnet'], description: 'Where the payments were made. Default mainnet.' },
 		addresses: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 10, description: 'One to ten own addresses of the payer on that chain.' },
 		period: {

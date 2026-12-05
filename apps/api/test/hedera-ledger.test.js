@@ -102,6 +102,12 @@ test('written to the topic, read from the Mirror Node; a failed write stops noth
 	assert.deepEqual(sent.map((m) => JSON.parse(m).tx), [sale]);
 	const l = await ledger.read();
 	assert.equal(l.entries.length, 7);
+	assert.equal(l.complete, true);
+	// A ledger longer than what is read says where it stops.
+	const short = await createHederaLedger({ accountId: AGENT, topicId: TOPIC, fetch: mirror, maxPages: 1 }).read();
+	assert.deepEqual([short.complete, short.entries.length], [false, 4]);
+	assert.match(short.note, /only the first 100 transactions or entries were read/);
+	asked.length = 4;
 	assert.equal(l.summary.HBAR.profit, '0.01886554');
 	assert.equal(asked.length, 4);
 	await ledger.read();

@@ -199,6 +199,7 @@ export function createHederaLedger({ accountId, topicId, key, keyType, network =
 	/** Every page of a Mirror Node list. @param {string} path @param {string} field */
 	const all = async (path, field) => {
 		const rows = [];
+		/** @type {string | null} */
 		let next = path;
 		for (let page = 0; next && page < maxPages; page++) {
 			const res = await f(mirror + next);
@@ -207,7 +208,8 @@ export function createHederaLedger({ accountId, topicId, key, keyType, network =
 			rows.push(...(body[field] ?? []));
 			next = body.links?.next ?? null;
 		}
-		return rows;
+		// More than this reads: say so, rather than show books that stop early as if they were whole.
+		return { rows, complete: !next };
 	};
 	/** @type {{ at: number, value: any } | null} */
 	let cache = null;
@@ -238,8 +240,9 @@ export function createHederaLedger({ accountId, topicId, key, keyType, network =
 			if (!about.ok) throw new Error(`the Mirror Node answered ${about.status} at /api/v1/accounts/${accountId}`);
 			const created = (await about.json()).created_timestamp;
 			if (!/^\d+\.\d+$/.test(String(created))) throw new Error('the Mirror Node names no creation time for the account');
-			const [transactions, messages] = await Promise.all([all(`/api/v1/transactions?account.id=${accountId}&order=asc&limit=100&timestamp=gte:${created}`, 'transactions'), all(`/api/v1/topics/${topicId}/messages?order=asc&limit=100`, 'messages')]);
-			const value = { agent: accountId, network, topic: topicId, hashscan: this.info.hashscan, source: `${mirror} (the public Mirror Node), read ${new Date().toISOString()}`, ...ledgerFrom({ account: accountId, network, transactions, messages }) };
+			const [t, m] = await Promise.all([all(`/api/v1/transactions?account.id=${accountId}&order=asc&limit=100&timestamp=gte:${created}`, 'transactions'), all(`/api/v1/topics/${topicId}/messages?order=asc&limit=100`, 'messages')]);
+			const complete = t.complete && m.complete;
+			const value = { agent: accountId, network, topic: topicId, hashscan: this.info.hashscan, source: `${mirror} (the public Mirror Node), read ${new Date().toISOString()}`, complete, ...(complete ? {} : { note: `only the first ${maxPages * 100} transactions or entries were read; the figures stop there` }), ...ledgerFrom({ account: accountId, network, transactions: t.rows, messages: m.rows }) };
 			cache = { at: Date.now(), value };
 			return value;
 		}
@@ -288,7 +291,7 @@ tr.cost td:nth-child(2) { color: var(--minus); font-weight: 600; }
 <h2>Entries, newest first</h2>
 <div class="wrap"><table><thead><tr><th>Time (UTC)</th><th>Kind</th><th>What</th><th class="n">Amount</th><th class="n">Balance</th><th>Transaction</th></tr></thead><tbody>${rows.join('') || '<tr><td colspan="6" class="muted">Nothing yet.</td></tr>'}</tbody></table></div>
 ${l.unconfirmed.length ? `<h2>Unconfirmed</h2><ul>${l.unconfirmed.map((/** @type {any} */ u) => `<li>${esc(u.kind)}: <a href="${esc(u.hashscan)}" rel="noopener">${esc(u.transaction)}</a> – ${esc(u.note)}</li>`).join('')}</ul>` : ''}
-<p class="muted">Source: ${esc(l.source)}.</p>
+<p class="muted">Source: ${esc(l.source)}.${l.note ? ` <strong>${esc(l.note)}.</strong>` : ''}</p>
 </main>
 </body>
 </html>

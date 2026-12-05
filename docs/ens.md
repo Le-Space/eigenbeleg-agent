@@ -23,7 +23,7 @@ Nothing is hard-coded: the values a seller should publish are made from its own 
 
 ## How it is read
 
-[`packages/ens`](../packages/ens/src/index.js) reads through viem's Universal Resolver (ENSv2-ready from viem 2.35, CCIP-Read included), with no resolver address configured, and treats any dot-separated name as a name, not only `.eth`. Resolution starts on Ethereum: `ENS_NETWORK=sepolia` (the default here, for a name registered on Sepolia) or `mainnet`. `ENS_RPC_URL` is the RPC to ask; without it viem's public default.
+[`packages/ens`](../packages/ens/src/index.js) reads through viem's Universal Resolver (ENSv2-ready from viem 2.35, CCIP-Read included), with no resolver address configured, and treats any dot-separated name as a name, not only `.eth`. Resolution starts on Ethereum: `ENS_NETWORK=sepolia` (the default here, for a name registered on Sepolia) or `mainnet`. `ENS_RPC_URL` is the RPC to ask; without it viem's public default. Set it on a server: the public default rate-limits by IP address (HTTP 429), and a hosted instance that reads on every page view meets that limit sooner than a laptop does. A read asks once more after a failure and gives up after 12 seconds at the latest; `/ens.json` then answers 502 and `/hackathon` says that the name could not be read, and the failure is served for 15 seconds before the RPC is asked again.
 
 ## The seller
 

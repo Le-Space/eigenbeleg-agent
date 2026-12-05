@@ -75,6 +75,13 @@ test('readAgent: an RPC error names the name, never the RPC URL', async () => {
 	await assert.rejects(readAgent('books.eth', { client }), (/** @type {Error} */ e) => /books\.eth could not be read/.test(e.message) && !e.message.includes('SECRET'));
 });
 
+test('readAgent: an RPC that never answers fails after the deadline, it does not hang', async () => {
+	const client = { getEnsText: () => new Promise(() => {}), getEnsAddress: () => new Promise(() => {}) };
+	const t = Date.now();
+	await assert.rejects(readAgent('books.eth', { client: /** @type {any} */ (client), timeoutMs: 50 }), /books\.eth could not be read on sepolia \(no answer from the RPC/);
+	assert.ok(Date.now() - t < 2000);
+});
+
 test('ensName: normal form; no dot, or not a name, is refused', () => {
 	assert.equal(ensName(' Books.ETH '), 'books.eth');
 	assert.throws(() => ensName('books'), /no dot/);

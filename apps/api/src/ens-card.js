@@ -38,28 +38,31 @@ export function expectedRecords({ publicUrl, offers, ledger = false }) {
  * @param {string} [o.rpcUrl]
  * @param {Record<string, string>} o.expected expectedRecords()
  * @param {typeof readAgent} [o.read]
- * @param {number} [o.cacheMs]
+ * @param {number} [o.cacheMs] how long a reading is served
+ * @param {number} [o.failMs] how long a failed reading is served, so that an RPC that does not answer is
+ *   not asked again by every request
  */
-export function createEnsCard({ name, network = 'sepolia', rpcUrl, expected, read = readAgent, cacheMs = 60_000 }) {
+export function createEnsCard({ name, network = 'sepolia', rpcUrl, expected, read = readAgent, cacheMs = 60_000, failMs = 15_000 }) {
 	const n = ensName(name);
 	if (network !== 'mainnet' && network !== 'sepolia') throw new Error(`ENS_NETWORK ${network}: mainnet or sepolia`);
 	const info = { name: n, resolvedOn: network === 'mainnet' ? 'Ethereum mainnet' : 'Sepolia', app: ensAppUrl(n, network) };
-	/** @type {{ at: number, value: Promise<any> } | null} */
+	/** @type {{ at: number, value: Promise<any>, failed?: boolean } | null} */
 	let cached = null;
 	return {
 		info,
 		expected,
 		/** What the name states now, and whether it is what this instance expects. */
 		read() {
-			if (!cached || Date.now() - cached.at > cacheMs) {
+			if (!cached || Date.now() - cached.at > (cached.failed ? Math.min(failMs, cacheMs) : cacheMs)) {
 				const value = read(n, { network, rpcUrl }).then((a) => {
 					const check = compareRecords(expected, a.records);
 					return { ...info, address: a.address, endpoint: a.endpoint, accepts: a.accepts, payTo: a.payTo, records: check.rows, matchesThisInstance: check.ok, readAt: a.readAt };
 				});
-				cached = { at: Date.now(), value };
-				// A failed read is not kept.
+				const entry = (cached = { at: Date.now(), value, failed: false });
+				// A failed read is kept only briefly, counted from the failure.
 				value.catch(() => {
-					if (cached?.value === value) cached = null;
+					entry.failed = true;
+					entry.at = Date.now();
 				});
 			}
 			return cached.value;

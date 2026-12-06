@@ -111,3 +111,10 @@ test('the issuer’s own logo: a PNG or JPEG file as base64 or as bytes, checked
 	assert.deepEqual([shown.type, shown.width, shown.height], ['jpeg', 240, 80]);
 	assert.throws(() => issuerLogoImage(new Uint8Array(40)), RequestError);
 });
+
+test('the documents also by their English names', () => {
+	assert.equal(parseRequest({ ...ok, document: 'account-statement' }).document, 'kontoauszug');
+	assert.equal(parseRequest({ ...ok, document: 'self-issued-receipts', includeKinds: ['fee'] }).document, 'eigenbelege');
+	assert.equal(parseRequest({ ...ok, document: 'both', format: 'json', includeKinds: ['fee'] }).document, 'beide');
+	refused({ document: 'statement' });
+});

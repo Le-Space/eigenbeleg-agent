@@ -131,7 +131,7 @@ test('the test route on Hedera testnet: USDC and, at a fixed test rate, HBAR; th
 		assert.match(JSON.parse(Buffer.from(paid.headers.get('payment-response') ?? '', 'base64').toString()).transaction, /^0\.0\.7162784@/);
 		// The ledger hears of the sale once, with the payment's transaction; an unpaid request tells it nothing.
 		await new Promise((r) => setTimeout(r, 10));
-		assert.deepEqual(sales, [{ tx: '0.0.7162784@1796472000.000000001', asset: '0.0.0', amount: '100000000', counterparty: '0.0.5678', what: 'documents of testnet addresses (test route)' }]);
+		assert.deepEqual(sales, [{ tx: '0.0.7162784@1796472000.000000001', asset: '0.0.0', amount: '100000000', counterparty: '0.0.5678', what: 'documents of testnet addresses (test route)', usd: '0.1' }]);
 	} finally {
 		server.close();
 	}

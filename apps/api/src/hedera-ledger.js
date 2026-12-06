@@ -21,6 +21,12 @@
 //
 // A message says what happened; the Mirror Node says whether it did. A message whose
 // transaction is not among the account's is listed as unconfirmed and counts for nothing.
+//
+// Inputs bought on another chain (rate-input.js: the ECB rate, paid in test USDC on Base Sepolia)
+// are entries too, with that chain's `network`: they are not on this account, so they are listed
+// apart, with their explorer link, checked against that chain where the server can read it, and
+// summed apart from the account's assets. A sale's entry can carry its value in USD and in euros
+// at the rate bought for it (`usd`, `eur`, `fx`).
 
 /** The message format's version. */
 export const LEDGER_VERSION = 1;
@@ -35,6 +41,11 @@ const ASSETS = /** @type {Record<string, { symbol: string, decimals: number }>} 
 });
 const MIRROR = { 'hedera:testnet': 'https://testnet.mirrornode.hedera.com', 'hedera:mainnet': 'https://mainnet.mirrornode.hedera.com' };
 const ACCOUNT = /^0\.0\.[1-9]\d{0,17}$/;
+/** Inputs bought elsewhere: what the page calls the network and the asset, and where a transaction is shown. */
+const ELSEWHERE = /** @type {Record<string, { name: string, explorer: string, assets: Record<string, { symbol: string, decimals: number }> }>} */ ({
+	'eip155:84532': { name: 'Base Sepolia', explorer: 'https://sepolia.basescan.org/tx/', assets: { '0x036cbd53842c5426634e7929541ec2318f3dcf7e': { symbol: 'USDC', decimals: 6 } } }
+});
+const EVM_TX = /^0x[0-9a-fA-F]{64}$/;
 /** What a fee was paid for, by the transaction's type. */
 const FEE_FOR = /** @type {Record<string, string>} */ ({
 	CONSENSUSSUBMITMESSAGE: 'network fee of a ledger entry (HCS message)',
@@ -76,11 +87,30 @@ export function decimal(units, decimals) {
  * @param {string} e.amount base units, positive
  * @param {string} [e.counterparty] the account that paid, or was paid
  * @param {string} [e.what] what was sold or bought, e.g. "eigenbelege"
+ * @param {string} [e.network] the chain of an input bought elsewhere (CAIP-2, e.g. eip155:84532); then
+ *   tx is that chain's transaction hash and asset its token address
+ * @param {string} [e.usd] a sale's price in USD
+ * @param {string} [e.eur] a sale's value in euros at fx
+ * @param {{ usdPerEur: string, date: string, source: string, tx: string }} [e.fx] the rate bought for it
  */
-export function ledgerMessage({ kind, tx, asset, amount, counterparty, what }) {
+export function ledgerMessage({ kind, tx, asset, amount, counterparty, what, network, usd, eur, fx }) {
 	if (kind !== 'revenue' && kind !== 'cost') throw new Error('kind: revenue or cost');
 	if (!/^\d+$/.test(amount)) throw new Error('amount: base units');
-	return JSON.stringify({ v: LEDGER_VERSION, kind, tx: mirrorTxId(tx), asset, amount, ...(counterparty ? { counterparty } : {}), ...(what ? { what: String(what).slice(0, 80) } : {}) });
+	if (network && !(kind === 'cost' && Object.hasOwn(ELSEWHERE, network) && EVM_TX.test(tx))) throw new Error(`an input bought elsewhere: a cost on ${Object.keys(ELSEWHERE).join(', ')} with its 0x transaction hash`);
+	const dec = (/** @type {unknown} */ v) => typeof v === 'string' && /^\d+(\.\d+)?$/.test(v);
+	return JSON.stringify({
+		v: LEDGER_VERSION,
+		kind,
+		...(network ? { network } : {}),
+		tx: network ? tx : mirrorTxId(tx),
+		asset,
+		amount,
+		...(counterparty ? { counterparty } : {}),
+		...(what ? { what: String(what).slice(0, 80) } : {}),
+		...(dec(usd) ? { usd } : {}),
+		...(dec(eur) ? { eur } : {}),
+		...(fx && dec(fx.usdPerEur) && /^\d{4}-\d{2}-\d{2}$/.test(fx.date) && EVM_TX.test(fx.tx) ? { fx: { usdPerEur: fx.usdPerEur, date: fx.date, source: String(fx.source).slice(0, 40), tx: fx.tx } } : {})
+	});
 }
 
 /**
@@ -95,6 +125,8 @@ export function ledgerMessage({ kind, tx, asset, amount, counterparty, what }) {
 export function ledgerFrom({ account, network, transactions, messages }) {
 	/** What the agent's messages say, by transaction; a message from anybody else says nothing. */
 	const said = new Map();
+	/** Inputs bought on another chain, as the agent's messages name them. @type {any[]} */
+	const inputs = [];
 	for (const m of messages) {
 		if (m.payer_account_id !== account) continue;
 		let body;
@@ -104,6 +136,13 @@ export function ledgerFrom({ account, network, transactions, messages }) {
 			continue;
 		}
 		if (body?.v !== LEDGER_VERSION || (body.kind !== 'revenue' && body.kind !== 'cost') || typeof body.tx !== 'string' || typeof body.asset !== 'string' || !/^\d{1,30}$/.test(String(body.amount))) continue;
+		if (body.network !== undefined) {
+			const where = ELSEWHERE[body.network];
+			if (!where || body.kind !== 'cost' || !EVM_TX.test(body.tx)) continue;
+			const a = where.assets[body.asset.toLowerCase()] ?? { symbol: body.asset, decimals: 0 };
+			inputs.push({ at: new Date(Number(String(m.consensus_timestamp).split('.')[0]) * 1000).toISOString(), kind: 'cost', network: body.network, networkName: where.name, what: `bought: ${body.what ?? 'an input'}`, asset: `${a.symbol} (${where.name})`, assetId: body.asset, units: String(body.amount), amount: decimal(BigInt(body.amount), a.decimals), counterparty: body.counterparty, transaction: body.tx, explorer: where.explorer + body.tx, entry: m.sequence_number });
+			continue;
+		}
 		if (!said.has(body.tx)) said.set(body.tx, { ...body, sequence: m.sequence_number, at: m.consensus_timestamp });
 	}
 	/** @type {any[]} */
@@ -134,7 +173,7 @@ export function ledgerFrom({ account, network, transactions, messages }) {
 			if (amount === 0n) continue;
 			// A message names one asset and amount; only that movement is what it says.
 			const named = note && note.asset === asset && BigInt(note.amount) === (amount < 0n ? -amount : amount) && (note.kind === 'revenue') === amount > 0n;
-			const about = named ? { counterparty: note.counterparty, entry: note.sequence } : {};
+			const about = named ? { counterparty: note.counterparty, entry: note.sequence, ...(note.usd ? { usd: note.usd } : {}), ...(note.eur ? { eur: note.eur } : {}), ...(note.fx ? { fx: note.fx } : {}) } : {};
 			if (amount > 0n) add(named ? 'revenue' : 'funding', asset, amount, t, named ? `sold: ${note.what ?? 'work'}` : 'put in by the operator or a faucet; not revenue', about);
 			else add(named ? 'cost' : 'transfer', asset, amount, t, named ? `bought: ${note.what ?? 'an input'}` : 'taken out; not a cost', about);
 		}
@@ -148,7 +187,18 @@ export function ledgerFrom({ account, network, transactions, messages }) {
 			return [a.symbol, { assetId: asset, revenue: decimal(t.revenue, a.decimals), cost: decimal(t.cost, a.decimals), profit: decimal(t.revenue - t.cost, a.decimals), balance: decimal(balance[asset] ?? 0n, a.decimals) }];
 		})
 	);
-	return { entries, unconfirmed, summary, counts: { revenue: entries.filter((e) => e.kind === 'revenue').length, cost: entries.filter((e) => e.kind === 'cost').length } };
+	/** Inputs bought elsewhere, summed by asset and network: never mixed with this account's assets. */
+	/** @type {Record<string, { assetId: string, network: string, cost: bigint, decimals: number, count: number }>} */
+	const elsewhere = {};
+	for (const i of inputs) {
+		const d = ELSEWHERE[i.network].assets[i.assetId.toLowerCase()]?.decimals ?? 0;
+		elsewhere[i.asset] ??= { assetId: i.assetId, network: i.network, cost: 0n, decimals: d, count: 0 };
+		elsewhere[i.asset].cost += BigInt(i.units);
+		elsewhere[i.asset].count++;
+	}
+	const inputsSummary = Object.fromEntries(Object.entries(elsewhere).map(([k, v]) => [k, { assetId: v.assetId, network: v.network, cost: decimal(v.cost, v.decimals), purchases: v.count }]));
+	const eur = entries.filter((e) => e.kind === 'revenue' && e.eur).reduce((s, e) => s + Number(e.eur), 0);
+	return { entries, unconfirmed, summary, inputs, inputsSummary, ...(eur ? { revenueEur: eur.toFixed(6).replace(/\.?0+$/, '') } : {}), counts: { revenue: entries.filter((e) => e.kind === 'revenue').length, cost: entries.filter((e) => e.kind === 'cost').length + inputs.length } };
 }
 
 /**
@@ -166,8 +216,10 @@ export function ledgerFrom({ account, network, transactions, messages }) {
  * @param {number} [c.maxPages] of 100 transactions or messages each; default 20
  * @param {(account: string) => Promise<string | null>} [c.nameOf] a payer's verified ENS name, or null (ens-card.js,
  *   hederaEnsNames); none: counterparties are named by their account only
+ * @param {(input: { network: string, tx: string, asset: string, amount: string, to: string }) => Promise<boolean>} [c.checkInput]
+ *   whether an input bought elsewhere is on its chain as said (rate-input.js, onChain); none: such inputs are listed unchecked
  */
-export function createHederaLedger({ accountId, topicId, key, keyType, network = 'hedera:testnet', mirrorUrl, fetch: f = fetch, submit, log = console.log, cacheMs = 10_000, maxPages = 20, nameOf }) {
+export function createHederaLedger({ accountId, topicId, key, keyType, network = 'hedera:testnet', mirrorUrl, fetch: f = fetch, submit, log = console.log, cacheMs = 10_000, maxPages = 20, nameOf, checkInput }) {
 	if (!ACCOUNT.test(accountId)) throw new Error('HEDERA_AGENT_ACCOUNT_ID must be a Hedera account id (0.0.x)');
 	if (!ACCOUNT.test(topicId)) throw new Error('HEDERA_LEDGER_TOPIC_ID must be a Hedera topic id (0.0.x); scripts/hedera-setup.js creates the topic');
 	if (!Object.hasOwn(MIRROR, network)) throw new Error(`the ledger's network: hedera:testnet or hedera:mainnet, not ${network}`);
@@ -217,6 +269,8 @@ export function createHederaLedger({ accountId, topicId, key, keyType, network =
 	let cache = null;
 	/** Payers' names: one that was found is kept while the process runs. @type {Map<string, string>} */
 	const names = new Map();
+	/** Inputs found on their chain: a confirmed one stays confirmed. @type {Set<string>} */
+	const confirmedInputs = new Set();
 
 	return {
 		info: { network, account: accountId, topic: topicId, written: Boolean(send), hashscan: { account: `https://hashscan.io/${net}/account/${accountId}`, topic: `https://hashscan.io/${net}/topic/${topicId}` } },
@@ -254,6 +308,17 @@ export function createHederaLedger({ accountId, topicId, key, keyType, network =
 				const byAccount = new Map(payers.map((p, i) => [p, found[i]]));
 				for (const e of value.entries) if (e.kind === 'revenue' && byAccount.get(e.counterparty)) e.counterpartyEns = byAccount.get(e.counterparty);
 			}
+			// Inputs bought elsewhere: checked on their own chain, the latest 25; one that could not be read is unchecked.
+			if (checkInput) {
+				await Promise.all(
+					value.inputs.slice(-25).map(async (/** @type {any} */ i) => {
+						if (confirmedInputs.has(i.transaction)) return void (i.onChain = true);
+						const ok = await checkInput({ network: i.network, tx: i.transaction, asset: i.assetId, amount: i.units, to: i.counterparty ?? '' }).catch(() => null);
+						if (ok) confirmedInputs.add(i.transaction);
+						i.onChain = ok;
+					})
+				);
+			}
 			cache = { at: Date.now(), value };
 			return value;
 		}
@@ -267,7 +332,9 @@ const esc = (/** @type {unknown} */ s) => String(s).replace(/[&<>"']/g, (c) => (
  * @param {any} l what read() gives
  */
 export function ledgerHtml(l) {
-	const rows = [...l.entries].reverse().map((/** @type {any} */ e) => `<tr class="${esc(e.kind)}"><td>${esc(e.at.replace('T', ' ').slice(0, 19))}</td><td>${esc(e.kind)}</td><td>${esc(e.what)}${e.counterparty ? ` <span class="muted">(${e.counterpartyEns ? `${esc(e.counterpartyEns)}, ENS name verified; ` : ''}${esc(e.counterparty)})</span>` : ''}</td><td class="n">${esc(e.amount)} ${esc(e.asset)}</td><td class="n">${esc(e.balance)} ${esc(e.asset)}</td><td><a href="${esc(e.hashscan)}" rel="noopener">HashScan</a></td></tr>`);
+	const rows = [...l.entries].reverse().map((/** @type {any} */ e) => `<tr class="${esc(e.kind)}"><td>${esc(e.at.replace('T', ' ').slice(0, 19))}</td><td>${esc(e.kind)}</td><td>${esc(e.what)}${e.counterparty ? ` <span class="muted">(${e.counterpartyEns ? `${esc(e.counterpartyEns)}, ENS name verified; ` : ''}${esc(e.counterparty)})</span>` : ''}</td><td class="n">${esc(e.amount)} ${esc(e.asset)}${e.eur && e.fx ? `<br><span class="muted">${esc(e.usd ?? '')} USD = ${esc(e.eur)} EUR at ${esc(e.fx.usdPerEur)} USD/EUR (ECB, ${esc(e.fx.date)})</span>` : ''}</td><td class="n">${esc(e.balance)} ${esc(e.asset)}</td><td><a href="${esc(e.hashscan)}" rel="noopener">HashScan</a></td></tr>`);
+	const inputs = [...(l.inputs ?? [])].reverse().map((/** @type {any} */ i) => `<tr class="cost"><td>${esc(i.at.replace('T', ' ').slice(0, 19))}</td><td>${esc(i.what)}${i.counterparty ? ` <span class="muted">(paid to ${esc(i.counterparty)})</span>` : ''}</td><td class="n">−${esc(i.amount)} ${esc(i.asset)}</td><td><a href="${esc(i.explorer)}" rel="noopener">${esc(i.transaction.slice(0, 10))}…</a></td><td>${i.onChain === true ? 'on the chain, as said' : i.onChain === false ? '<strong>not found as said</strong>' : 'not checked'}</td></tr>`);
+	const inputsSummary = Object.entries(l.inputsSummary ?? {}).map(([asset, s]) => `${esc(/** @type {any} */ (s).cost)} ${esc(asset)} for ${esc(/** @type {any} */ (s).purchases)} purchase(s)`);
 	const summary = Object.entries(l.summary).map(([asset, s]) => `<tr><td>${esc(asset)}</td><td class="n">${esc(/** @type {any} */ (s).revenue)}</td><td class="n">${esc(/** @type {any} */ (s).cost)}</td><td class="n"><strong>${esc(/** @type {any} */ (s).profit)}</strong></td><td class="n">${esc(/** @type {any} */ (s).balance)}</td></tr>`);
 	return `<!doctype html>
 <html lang="en">
@@ -298,9 +365,13 @@ tr.cost td:nth-child(2) { color: var(--minus); font-weight: 600; }
 <p>Account <a href="${esc(l.hashscan.account)}" rel="noopener">${esc(l.agent)}</a> on ${esc(l.network)}. Every sale is an entry on the Hedera Consensus Service topic <a href="${esc(l.hashscan.topic)}" rel="noopener">${esc(l.topic)}</a>; the fee of each entry is paid from this account and is a cost. This page reads the account's transactions and the topic from the public Mirror Node and puts them together. <a href="/ledger.json">The same as JSON</a>.</p>
 <h2>Revenue, cost, profit</h2>
 <div class="wrap"><table><thead><tr><th>Asset</th><th class="n">Revenue</th><th class="n">Cost</th><th class="n">Profit</th><th class="n">Account balance since the first entry</th></tr></thead><tbody>${summary.join('') || '<tr><td colspan="5" class="muted">Nothing yet.</td></tr>'}</tbody></table></div>
+${l.revenueEur ? `<p>Revenue in euros, each sale at the ECB rate bought for it: <strong>${esc(l.revenueEur)} EUR</strong>.</p>` : ''}
 <p class="muted">${esc(l.counts.revenue)} sale(s), ${esc(l.counts.cost)} cost(s). Revenue is only a payment that a ledger entry names and the account received. What the operator or a faucet put in is listed as funding and is no revenue; what was taken out is no cost.</p>
 <h2>Entries, newest first</h2>
 <div class="wrap"><table><thead><tr><th>Time (UTC)</th><th>Kind</th><th>What</th><th class="n">Amount</th><th class="n">Balance</th><th>Transaction</th></tr></thead><tbody>${rows.join('') || '<tr><td colspan="6" class="muted">Nothing yet.</td></tr>'}</tbody></table></div>
+${inputs.length ? `<h2>Inputs bought on another chain</h2>
+<p>For each sale the agent buys the ECB's euro reference rate from a rate service over x402, from a wallet of its own, in test USDC on Base Sepolia, so that its books can say what the sale was worth in euros. These costs are not on the Hedera account above, so they are summed apart: ${inputsSummary.join('; ')}. Each is checked on its own chain where this server can read it.</p>
+<div class="wrap"><table><thead><tr><th>Time (UTC)</th><th>What</th><th class="n">Amount</th><th>Transaction</th><th>Checked</th></tr></thead><tbody>${inputs.join('')}</tbody></table></div>` : ''}
 ${l.unconfirmed.length ? `<h2>Unconfirmed</h2><ul>${l.unconfirmed.map((/** @type {any} */ u) => `<li>${esc(u.kind)}: <a href="${esc(u.hashscan)}" rel="noopener">${esc(u.transaction)}</a> – ${esc(u.note)}</li>`).join('')}</ul>` : ''}
 <p class="muted">Source: ${esc(l.source)}.${l.note ? ` <strong>${esc(l.note)}.</strong>` : ''}</p>
 </main>

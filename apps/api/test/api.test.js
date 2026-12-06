@@ -1060,7 +1060,7 @@ test('the demo film from HACKATHON_FILM_DIR: served by this instance with byte r
 		assert.match(page.headers.get('content-security-policy') ?? '', /media-src 'self'/);
 		assert.ok(!(page.headers.get('content-security-policy') ?? '').includes('youtube'));
 		const html = await page.text();
-		assert.match(html, /<video controls preload="none" playsinline src="\/hackathon\/film\.mp4"><track kind="captions" src="\/hackathon\/film\.vtt" srclang="en" label="English" default><\/video>/);
+		assert.match(html, /<video controls preload="none" playsinline src="\/hackathon\/film\.mp4"><track kind="captions" src="\/hackathon\/film\.vtt" srclang="en" label="English"><\/video>/);
 		assert.ok(!html.includes('poster='), 'no poster without poster.jpg');
 		const part = await globalThis.fetch(base + '/hackathon/film.mp4', { headers: { range: 'bytes=4-7' } });
 		assert.equal(part.status, 206);

@@ -324,7 +324,7 @@ ${hedera.length
 <section id="video">
 <h2>Video</h2>
 ${film?.mp4
-	? `<video controls preload="none" playsinline src="/hackathon/film.mp4"${film.poster ? ' poster="/hackathon/poster.jpg"' : ''}>${film.vtt ? '<track kind="captions" src="/hackathon/film.vtt" srclang="en" label="English" default>' : ''}</video>
+	? `<video controls preload="none" playsinline src="/hackathon/film.mp4"${film.poster ? ' poster="/hackathon/poster.jpg"' : ''}>${film.vtt ? '<track kind="captions" src="/hackathon/film.vtt" srclang="en" label="English">' : ''}</video>
 <p class="muted small">Served from this server: playing it asks no one else. <a href="/hackathon/film.mp4">The film as a file</a>${film.vtt ? ', <a href="/hackathon/film.vtt">its captions</a>' : ''}.</p>`
 	: video
 	? VIDEO_FILE.test(video)

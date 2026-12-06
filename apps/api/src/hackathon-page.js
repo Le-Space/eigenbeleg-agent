@@ -59,7 +59,8 @@ export function hackathonCsp(videoUrl, film = null) {
  * @param {string} o.source the repository
  * @param {string} [o.videoUrl]
  * @param {{ mp4: boolean, vtt: boolean, poster: boolean } | null} [o.film] the film this instance serves itself at
- *   /hackathon/film.mp4 (with captions and a poster where they are there); it goes before videoUrl
+ *   /hackathon/film.mp4 (with captions and a poster where they are there); it goes before videoUrl, which is then
+ *   a plain link beside it (a page of a video site; never embedded)
  * @param {any} [o.ens] createEnsCard().read()'s answer; null: no name set
  * @param {string} [o.ensError] why the name could not be read
  * @param {any} [o.ledger] the ledger (hedera-ledger.js read()); null: none kept
@@ -325,7 +326,7 @@ ${hedera.length
 <h2>Video</h2>
 ${film?.mp4
 	? `<video controls preload="none" playsinline src="/hackathon/film.mp4"${film.poster ? ' poster="/hackathon/poster.jpg"' : ''}>${film.vtt ? '<track kind="captions" src="/hackathon/film.vtt" srclang="en" label="English">' : ''}</video>
-<p class="muted small">Served from this server: playing it asks no one else. <a href="/hackathon/film.mp4">The film as a file</a>${film.vtt ? ', <a href="/hackathon/film.vtt">its captions</a>' : ''}.</p>`
+<p class="muted small">Served from this server: playing it asks no one else. <a href="/hackathon/film.mp4">The film as a file</a>${film.vtt ? ', <a href="/hackathon/film.vtt">its captions</a>' : ''}.${video && !VIDEO_FILE.test(video) ? ` Also on <a href="${esc(video)}" rel="noopener noreferrer">${esc(/^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//.test(video) ? 'YouTube' : new URL(video).host)}</a> (a plain link: nothing is loaded from there until you click it).` : ''}</p>`
 	: video
 	? VIDEO_FILE.test(video)
 		? `<video controls preload="metadata" src="${esc(video)}"></video><p class="small"><a href="${esc(video)}" rel="noopener">The video as a file</a></p>`

@@ -30,7 +30,7 @@ const RUN = join(import.meta.dirname, 'out', 'run');
 const PAYER = { name: 'Wolkenfabrik Hosting GmbH', postal: 'Musterstraße 1, 12345 Beispielstadt' };
 const SECRET = /ed25519:|secp256k1:|302e0201|3030020100|0x[0-9a-f]{64}\b|\b[0-9a-f]{64}\b/i;
 
-const args = ['--ens', v.ens, '--chain', 'hedera', '--network', 'testnet', '--address', v.address, '--from', v.day, '--to', v.day, '--document', 'kontoauszug', '--name', PAYER.name, '--postal', PAYER.postal, '--out', 'video/out/run'];
+const args = ['--ens', v.ens, '--chain', 'hedera', '--network', 'testnet', '--address', v.address, '--from', v.day, '--to', v.day, '--document', 'kontoauszug', '--document-language', 'en', '--name', PAYER.name, '--postal', PAYER.postal, '--out', 'video/out/run'];
 
 await mkdir(RUN, { recursive: true });
 const t0 = Date.now();

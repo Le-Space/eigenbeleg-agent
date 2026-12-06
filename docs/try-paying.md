@@ -17,13 +17,14 @@ git clone https://github.com/Le-Space/eigenbeleg-agent && cd eigenbeleg-agent &&
 export AGENT_HEDERA_ACCOUNT_ID=0.0.YOUR_ID AGENT_HEDERA_ASSET=hbar
 read -s AGENT_HEDERA_KEY && export AGENT_HEDERA_KEY      # paste the HEX key, Enter (it is not shown)
 npm run agent -- --ens eigenbeleg.eth --chain hedera --network testnet \
-  --address 0.0.11728050 --from 2026-12-05 --to 2026-12-05 --document kontoauszug \
+  --address 0.0.11728050 --from 2026-12-05 --to 2026-12-05 --document kontoauszug --document-language en \
   --name "Wolkenfabrik Hosting GmbH" --postal "Musterstraße 1, 12345 Beispielstadt"
 ```
 
 - `--ens eigenbeleg.eth`: the agent finds the API from the ENS name alone (Sepolia) and pays only the account the name states.
 - `--address`: the account the statement is about. `0.0.11728050` is the selling agent itself (public); use your own account instead if it existed before yesterday. Only finished days: today's bookings come tomorrow.
 - `--name`, `--postal`: printed on the document. Made-up values are fine; nothing is stored.
+- `--document-language en`: the statement in English (Account Statement). Without it the documents are German, the default for German bookkeeping.
 - The key stays on your machine and signs exactly one transfer of the asked amount (at most 5 HBAR, `AGENT_BUDGET_HBAR`). The facilitator (Blocky402) pays the network fee.
 
 The files land in `./out`, with `receipt.json` and the HashScan link of your payment.

@@ -30,7 +30,7 @@ export const REQUEST_SCHEMA = /** @type {const} */ ({
 			properties: { month: { type: 'string', pattern: '^\\d{4}-\\d{2}$' }, from: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, to: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' } }
 		},
 		format: { type: 'string', enum: ['pdf', 'csv', 'json', 'zip'], description: 'pdf (default), csv, json: every file, PDFs as base64, or zip: every file in one ZIP, first HINWEIS.txt (NOTICE.txt for documentLanguage en) with the test phase\'s notice, period, number of addresses, time, build and the terms; never an address, an amount or a name.' },
-		document: { type: 'string', enum: ['eigenbelege', 'kontoauszug', 'beide'], description: 'One Eigenbeleg per transaction (default; only for the kinds in includeKinds), the Kontoauszug per address (a wallet\'s network fees of a month, from two on, as one collective line with every fee in its annex; the CSV keeps each fee, column Sammelposten), or both (format json only).' },
+		document: { type: 'string', enum: ['eigenbelege', 'kontoauszug', 'beide', 'self-issued-receipts', 'account-statement', 'both'], description: 'In English too: self-issued-receipts = eigenbelege, account-statement = kontoauszug, both = beide. One Eigenbeleg per transaction (default; only for the kinds in includeKinds), the Kontoauszug per address (a wallet\'s network fees of a month, from two on, as one collective line with every fee in its annex; the CSV keeps each fee, column Sammelposten), or both (format json only).' },
 		payer: {
 			type: 'object',
 			description: 'Printed on the documents; used for this response only, never stored or logged.',

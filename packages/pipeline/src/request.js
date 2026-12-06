@@ -14,6 +14,8 @@ const FORMATS = new Set(['pdf', 'csv', 'json', 'zip']);
 /** The address types of an xpub's wallet (@le-space/chains' bitcoin reader). */
 const ADDRESS_TYPES = new Set(['p2wpkh', 'p2pkh']);
 const DOCUMENTS = new Set(['eigenbelege', 'kontoauszug', 'beide']);
+/** English names for the three documents, taken as the German ones: the documents' names in either language. */
+export const DOCUMENT_ALIASES = Object.freeze({ 'self-issued-receipts': 'eigenbelege', 'account-statement': 'kontoauszug', both: 'beide' });
 const KINDS = new Set(['fee', 'storage', 'transfer', 'call', 'swap']);
 const MAX_DAYS = 92;
 /** The most token contracts a request can name (#93). */
@@ -191,7 +193,8 @@ export function parseRequest(body, { preview = false, today, blocks = BLOCKS, ke
 	// A block may give only some of them (Aleph: the statement); its first is the default.
 	const offered = block.documents ?? ['eigenbelege', 'kontoauszug', 'beide'];
 	let document = body.document ?? offered[0];
-	if (!DOCUMENTS.has(document)) throw new RequestError('document: eigenbelege, kontoauszug or beide');
+	if (typeof document === 'string' && Object.hasOwn(DOCUMENT_ALIASES, document)) document = DOCUMENT_ALIASES[/** @type {keyof typeof DOCUMENT_ALIASES} */ (document)];
+	if (!DOCUMENTS.has(document)) throw new RequestError('document: eigenbelege, kontoauszug or beide (in English: self-issued-receipts, account-statement or both)');
 	if (!offered.includes(document)) throw new RequestError(`document: ${chain} gives ${offered.join(', ')} only`);
 	if (format === 'pdf' && document === 'beide') throw new RequestError('a PDF is one document; ask for format json or zip to get both');
 	if (format === 'pdf' && document === 'kontoauszug' && body.addresses.length > 1) throw new RequestError('a Kontoauszug as PDF is for one address; ask for format json or zip to get one per address');

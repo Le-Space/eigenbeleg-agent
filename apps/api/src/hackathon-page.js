@@ -6,6 +6,23 @@
 const esc = (/** @type {unknown} */ v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 const httpsOnly = (/** @type {string | undefined} */ u) => (u && /^https:\/\/[^\s"'<>]+$/.test(u) ? u : null);
 
+/**
+ * Where the page's "Why it matters" comes from, per country: guidance of the tax authority or a
+ * page on the statute, linked as a source, never quoted as the law's wording. For Germany, Austria,
+ * the UK and the US the source speaks of crypto assets or of self-issued records; for Switzerland,
+ * France, Italy and Spain only of the general rule that an entry needs a supporting record.
+ */
+export const SOURCES = Object.freeze([
+	['Germany', [['Federal Ministry of Finance, summary of the GoBD (no entry without a record)', 'https://www.ihk.de/blueprint/servlet/resource/blob/2691586/29810a65935d8f21610c2d228ebde3b9/bmf-kurzzusammenfassung-gobd-23-04-2015-data.pdf'], ['its letter of 6 March 2025 on crypto assets (record-keeping duties)', 'https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2025-03-06-einzelfragen-kryptowerte.html']]],
+	['Austria', [['Unternehmensserviceportal, Belegnachweis (expenses proven by written records; the self-issued record)', 'https://www.usp.gv.at/themen/steuern-finanzen/steuerliche-gewinnermittlung/weitere-informationen-zur-steuerlichen-gewinnermittlung/betriebseinnahmen-und-ausgaben/belegnachweis.html'], ['§ 131 BAO', 'https://www.jusline.at/gesetz/bao/paragraf/131']]],
+	['United Kingdom', [['HMRC Cryptoassets Manual, CRYPTO40100 (each transaction in sterling at its time)', 'https://www.gov.uk/hmrc-internal-manuals/cryptoassets-manual/crypto40100'], ['CRYPTO10400 (record keeping)', 'https://www.gov.uk/hmrc-internal-manuals/cryptoassets-manual/crypto10400']]],
+	['United States', [['IRS, Digital assets (per transaction: type, date and time, units, fair market value in US dollars)', 'https://www.irs.gov/businesses/small-businesses-self-employed/digital-assets']]],
+	['Switzerland', [['Art. 957a para. 3 OR (the booking record)', 'https://law.ch/lawinfo/start-up/gruendung/buchfuehrung/buchfuehrungsregeln/']]],
+	['France', [['BOFiP, accounting obligations (every entry names its supporting document)', 'https://bofip.impots.gouv.fr/bofip/2899-PGP.html/identifiant=BOI-BIC-DECLA-30-10-20-40-20180720']]],
+	['Italy', [['Art. 2220 Codice civile (records kept ten years)', 'https://brocardi.it/codice-civile/libro-quinto/titolo-ii/capo-iii/sezione-iii/art2220.html'], ['Art. 22 DPR 600/1973', 'https://brocardi.it/disposizioni-accertamento-imposte-redditi/titolo-ii/art22.html']]],
+	['Spain', [['Agencia Tributaria, accounting and record obligations', 'https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/folleto-actividades-economicas/4-impuesto-sobre-sociedades/4_10-obligaciones-contables-registrales.html']]]
+]);
+
 /** The job every example on the page buys: a made-up payer, a public testnet account. */
 export const EXAMPLE = Object.freeze({ chain: 'near', network: 'testnet', addresses: ['eigenbeleg-agent.testnet'], period: { month: '2026-11' }, document: 'kontoauszug', payer: { name: 'Wolkenfabrik Hosting GmbH', address: 'Musterstraße 1\n12345 Beispielstadt' } });
 
@@ -69,6 +86,8 @@ dd { margin: 0.15rem 0 0; overflow-wrap: anywhere; }
 <h1>Bookkeeping for agents</h1>
 <p class="lead">An agent that sells account statements and self-issued receipts for blockchain accounts. Other agents pay it per request on Hedera with x402, find it by its ENS name, and can read its own profit and loss before they deal with it: every line of its books is a transaction on Hedera.</p>
 <p>What it is for: an agent that earns and spends on-chain needs books that its operator's accountant, and other agents, can check. This one writes them from public chain data, and keeps its own in public as the proof.</p>
+<p><strong>Why it matters.</strong> A business that lets agents pay and earn still has to keep a record of every payment: date, amount, counterparty, and its value in the books' currency on that day. Tax authorities in Germany, Austria, the UK and the US say so explicitly, and the bookkeeping laws of Switzerland, France, Italy and Spain require a supporting record for every entry. Agents produce transactions, not records. This one produces the records.</p>
+<p class="muted">Sources: ${SOURCES.map(([country, links]) => `${esc(country)}: ${/** @type {string[][]} */ (links).map(([label, href]) => `<a href="${esc(href)}" rel="noopener">${esc(label)}</a>`).join(', ')}`).join('. ')}. For Switzerland, France, Italy and Spain the source is the general rule that an entry needs a supporting record; a self-issued receipt as a recognised form is sourced for Germany and Austria only. No tax advice.</p>
 
 <h2>Its name${ens ? `: ${esc(ens.name)}` : ''}</h2>
 ${ens

@@ -983,6 +983,10 @@ test('the agent\'s ENS name: /ens.json reads it live against this instance\'s se
 		assert.equal((await globalThis.fetch(off.base + '/ens.json')).status, 404);
 		const bare = await (await globalThis.fetch(off.base + '/hackathon')).text();
 		assert.match(bare, /This instance has no ENS name set/);
+		// Why it matters, with a source per country named and the line that it is no advice.
+		assert.match(bare, /<strong>Why it matters\.<\/strong> A business that lets agents pay and earn still has to keep a record of every payment/);
+		for (const country of ['Germany', 'Austria', 'United Kingdom', 'United States', 'Switzerland', 'France', 'Italy', 'Spain']) assert.ok(bare.includes(`${country}: <a href="https://`), country);
+		assert.match(bare, /sourced for Germany and Austria only\. No tax advice\./);
 		assert.match(bare, /keeps no ledger on Hedera/);
 		assert.match(bare, /The test route with Hedera is not on/);
 	} finally {

@@ -45,10 +45,11 @@ const VIDEO_FILE = /^https:\/\/[^\s"'<>?#]+\.(mp4|webm|mov)(\?[^\s"'<>#]*)?$/i;
 /**
  * The page's Content-Security-Policy: nothing from elsewhere, except a video file at its own origin.
  * @param {string | undefined} videoUrl
+ * @param {{ mp4: boolean } | null} [film] the film served by this instance (HACKATHON_FILM_DIR)
  */
-export function hackathonCsp(videoUrl) {
+export function hackathonCsp(videoUrl, film = null) {
 	const video = httpsOnly(videoUrl);
-	const media = video && VIDEO_FILE.test(video) ? `; media-src ${new URL(video).origin}` : '';
+	const media = film?.mp4 ? "; media-src 'self'" : video && VIDEO_FILE.test(video) ? `; media-src ${new URL(video).origin}` : '';
 	return `default-src 'none'; style-src 'unsafe-inline'; img-src 'self'${media}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 }
 
@@ -57,6 +58,8 @@ export function hackathonCsp(videoUrl) {
  * @param {string} o.base this instance's origin
  * @param {string} o.source the repository
  * @param {string} [o.videoUrl]
+ * @param {{ mp4: boolean, vtt: boolean, poster: boolean } | null} [o.film] the film this instance serves itself at
+ *   /hackathon/film.mp4 (with captions and a poster where they are there); it goes before videoUrl
  * @param {any} [o.ens] createEnsCard().read()'s answer; null: no name set
  * @param {string} [o.ensError] why the name could not be read
  * @param {any} [o.ledger] the ledger (hedera-ledger.js read()); null: none kept
@@ -64,7 +67,7 @@ export function hackathonCsp(videoUrl) {
  * @param {any[]} [o.offers] the test route's offers; none: the route is off
  * @param {Date} [o.now]
  */
-export function hackathonHtml({ base, source, videoUrl, ens = null, ensError, ledger = null, ledgerError, offers = [], now = new Date() }) {
+export function hackathonHtml({ base, source, videoUrl, film = null, ens = null, ensError, ledger = null, ledgerError, offers = [], now = new Date() }) {
 	const video = httpsOnly(videoUrl);
 	const hedera = offers.filter((o) => String(o.network).startsWith('hedera:'));
 	const name = ens?.name ?? null;
@@ -320,7 +323,10 @@ ${hedera.length
 
 <section id="video">
 <h2>Video</h2>
-${video
+${film?.mp4
+	? `<video controls preload="none" playsinline src="/hackathon/film.mp4"${film.poster ? ' poster="/hackathon/poster.jpg"' : ''}>${film.vtt ? '<track kind="captions" src="/hackathon/film.vtt" srclang="en" label="English" default>' : ''}</video>
+<p class="muted small">Served from this server: playing it asks no one else. <a href="/hackathon/film.mp4">The film as a file</a>${film.vtt ? ', <a href="/hackathon/film.vtt">its captions</a>' : ''}.</p>`
+	: video
 	? VIDEO_FILE.test(video)
 		? `<video controls preload="metadata" src="${esc(video)}"></video><p class="small"><a href="${esc(video)}" rel="noopener">The video as a file</a></p>`
 		: `<p><a class="btn primary" href="${esc(video)}" rel="noopener">Watch the demo video →</a></p><p class="muted small">${esc(video)}</p>`

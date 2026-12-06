@@ -159,7 +159,7 @@ try {
 	console.error(`eigenbeleg API not started: ${/** @type {Error} */ (e).message}`);
 	process.exit(1);
 }
-const app = createApp({ paywall, testnet, ledger, ens, videoUrl: env.HACKATHON_VIDEO_URL || undefined, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos });
+const app = createApp({ paywall, testnet, ledger, ens, videoUrl: env.HACKATHON_VIDEO_URL || undefined, filmDir: env.HACKATHON_FILM_DIR || undefined, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos });
 // Behind a reverse proxy (Caddy): trust its X-Forwarded-Proto, so the x402
 // resource URL says https. Express's syntax: e.g. "uniquelocal" or a subnet.
 if (env.TRUST_PROXY) app.set('trust proxy', env.TRUST_PROXY);

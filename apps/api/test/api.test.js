@@ -1008,7 +1008,11 @@ test('the agent\'s ENS name: /ens.json reads it live against this instance\'s se
 		// Navigation, the tabs without script, the country badges, the tags for a preview.
 		for (const id of ['how', 'name', 'books', 'try', 'why', 'video', 'source']) assert.match(html, new RegExp(`href="#${id}"[^]*id="${id}"`), id);
 		assert.ok(!/<script/i.test(html), 'no script');
-		assert.match(html, /<input type="radio" name="try" id="t-agent" checked>/);
+		assert.match(html, /<input type="radio" name="try" id="t-curl" checked><label for="t-curl">Your own x402 client<\/label>/);
+		assert.match(html, /What we never ask for:<\/strong> a seed phrase, a mainnet key, or any key in a chat/);
+		assert.match(html, /Before you run or install anything/);
+		assert.ok(!html.includes('exactly as section 2 says'), 'no "do what the doc says"');
+		assert.match(html, /&quot;chain&quot;:&quot;hedera&quot;,&quot;network&quot;:&quot;testnet&quot;,&quot;addresses&quot;:\[&quot;0\.0\.1234&quot;\]/);
 		assert.match(html, /Prompt for an AI coding agent/);
 		for (const c of ['DE', 'AT', 'CH', 'FR', 'IT', 'ES', 'UK', 'US']) assert.match(html, new RegExp(`class="flag" href="https://[^"]+"[^>]*>${c}</a>`), c);
 		assert.match(html, new RegExp(`<meta property="og:image" content="${base}/hackathon/og.png">`));

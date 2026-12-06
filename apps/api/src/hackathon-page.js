@@ -27,8 +27,9 @@ export const SOURCES = Object.freeze([
 /** The country badges, in the order of the paragraph. */
 const BADGES = /** @type {Record<string, string>} */ ({ Germany: 'DE', Austria: 'AT', Switzerland: 'CH', France: 'FR', Italy: 'IT', Spain: 'ES', 'United Kingdom': 'UK', 'United States': 'US' });
 
-/** The job the curl example asks the price for: a made-up payer, a public testnet account. */
-export const EXAMPLE = Object.freeze({ chain: 'near', network: 'testnet', addresses: ['eigenbeleg-agent.testnet'], period: { month: '2026-11' }, document: 'kontoauszug', payer: { name: 'Wolkenfabrik Hosting GmbH', address: 'Musterstraße 1\n12345 Beispielstadt' } });
+/** The job the curl example asks the price for: a made-up payer, a public testnet account; the documents in
+ * English for the teams of the event (German stays the API's default, for German bookkeeping). */
+export const EXAMPLE = Object.freeze({ chain: 'near', network: 'testnet', addresses: ['eigenbeleg-agent.testnet'], period: { month: '2026-11' }, document: 'kontoauszug', documentLanguage: 'en', payer: { name: 'Wolkenfabrik Hosting GmbH', address: 'Musterstraße 1\n12345 Beispielstadt' } });
 
 /** The preview image's text, also its alt text. */
 export const OG = Object.freeze({
@@ -72,8 +73,8 @@ export function hackathonHtml({ base, source, videoUrl, ens = null, ensError, le
 	const agentAccount = ledger?.agent ?? hedera[0]?.payTo ?? null;
 	const yesterday = new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10);
 	const job = agentAccount
-		? `--chain hedera --network testnet --address ${agentAccount} --from ${yesterday} --to ${yesterday} --document kontoauszug --name "${EXAMPLE.payer.name}" --postal "${EXAMPLE.payer.address.replace('\n', ', ')}"`
-		: `--chain near --network testnet --address ${EXAMPLE.addresses[0]} --month ${EXAMPLE.period.month} --document kontoauszug --name "${EXAMPLE.payer.name}" --postal "${EXAMPLE.payer.address.replace('\n', ', ')}"`;
+		? `--chain hedera --network testnet --address ${agentAccount} --from ${yesterday} --to ${yesterday} --document kontoauszug --document-language en --name "${EXAMPLE.payer.name}" --postal "${EXAMPLE.payer.address.replace('\n', ', ')}"`
+		: `--chain near --network testnet --address ${EXAMPLE.addresses[0]} --month ${EXAMPLE.period.month} --document kontoauszug --document-language en --name "${EXAMPLE.payer.name}" --postal "${EXAMPLE.payer.address.replace('\n', ', ')}"`;
 	const curl = `curl -si -X POST ${base}/testnet/eigenbeleg -H 'content-type: application/json' -d '${JSON.stringify(EXAMPLE)}'`;
 	const agentCmd = `git clone ${source} && cd eigenbeleg-agent && npm ci
 export AGENT_HEDERA_ACCOUNT_ID=0.0.… AGENT_HEDERA_ASSET=hbar

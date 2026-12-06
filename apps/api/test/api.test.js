@@ -999,7 +999,7 @@ test('the agent\'s ENS name: /ens.json reads it live against this instance\'s se
 		assert.equal(json.matchesThisInstance, false);
 		assert.deepEqual(json.records.filter((/** @type {any} */ r) => !r.ok).map((/** @type {any} */ r) => r.key).sort(), ['description', 'x402-pay-to[hedera:testnet]']);
 		const page = await globalThis.fetch(base + '/hackathon');
-		assert.match(page.headers.get('content-security-policy') ?? '', /default-src 'none'/);
+		assert.match(page.headers.get('content-security-policy') ?? '', /default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'/);
 		let html = await page.text();
 		assert.match(html, /Its name: books\.example\.eth/);
 		assert.match(html, /does not \(yet\) describe this instance/);

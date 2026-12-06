@@ -333,7 +333,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 	app.get('/ledger.json', (_req, res) => ledgerRead(res, (l) => res.json({ what: LEDGER_WHAT, ...l })));
 	app.get('/ledger', (_req, res) =>
 		ledgerRead(res, (l) => {
-			res.setHeader('Content-Security-Policy', hackathonCsp(videoUrl));
+			res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
 			res.type('html').send(ledgerHtml(l));
 		})
 	);
@@ -354,7 +354,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 	// One page for the hackathon (hackathon-page.js): the name, the books, how to pay, video, source.
 	app.get('/hackathon', async (req, res) => {
 		const [card, books] = await Promise.all([ens ? ens.read().then((v) => ({ v }), (/** @type {Error} */ e) => ({ e: e.message })) : null, ledger ? ledger.read().then((v) => ({ v }), (/** @type {Error} */ e) => ({ e: e.message })) : null]);
-		res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+		res.setHeader('Content-Security-Policy', hackathonCsp(videoUrl));
 		res.type('html').send(hackathonHtml({ base: origin(req, publicUrl), source, videoUrl, ens: /** @type {any} */ (card)?.v ?? null, ensError: /** @type {any} */ (card)?.e, ledger: /** @type {any} */ (books)?.v ?? null, ledgerError: /** @type {any} */ (books)?.e, offers: /** @type {any[]} */ (testnet?.info.accepts ?? []) }));
 	});
 	// Also under /testnet/ when the test route is on, so a client takes https://…/testnet as its API base.

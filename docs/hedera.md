@@ -51,7 +51,11 @@ Payments are on the **test route** only. The main route `POST /eigenbeleg` sells
 
 **What the agent pays for.** Per sale, one HCS message: about 0.0056 HBAR on testnet at the time of writing (the page shows the fee actually charged, from the Mirror Node, never an estimate). Once: creating its topic, and a token association if it takes USDC. The payer's transfer fee is paid by the facilitator, not by the agent and not by the payer.
 
-**Unit economics.** A sale costs the agent one HCS message. At the test rate, the cheapest product (0.05 HBAR) covers that fee about nine times; an account statement about 180 times. The chain data it reads comes from public APIs at no charge per request, and the server it runs on is paid by the operator outside the ledger; the ledger says so by counting only what moved on the agent's account.
+**What it buys from others.** Per sale, one input from a service it does not run: the ECB's euro reference rate (USD per EUR), over x402, from a wallet of its own (`TESTNET_EVM_KEY`, `0x566A45bbfcEf992E2E11901c12D17056560dc3D0`), in test USDC on Base Sepolia ([`rate-input.js`](../apps/api/src/rate-input.js)). It asks [stablecoingateways](https://api.stablecoingateways.com/v1/fx/rates) first (0.001 USDC, with a signed receipt) and [finanz-seo](https://finanz-seo-x402.vercel.app/v1/fx/ecb) only when the first charged nothing (0.002 USDC), so it never pays twice for one sale. With the rate the ledger writes each sale's value in euros (its price in USD ÷ USD per EUR), which is what its books need: a sale in HBAR or USDC has to be stated in the books' currency on its day. Caps: `INPUT_MAX_USD` per call (0.01) and `INPUT_MAX_PER_DAY` calls a day (100). A purchase that fails costs the sale nothing: the documents are delivered either way, and the sale is booked without euros.
+
+These purchases are on Base Sepolia, not on the Hedera account, so the ledger lists them apart, with their BaseScan link, sums them apart (`USDC (Base Sepolia)`), and checks each on Base Sepolia: the transaction's receipt must hold a USDC transfer from the agent's wallet to the service for the amount the entry names. The rate service sees the two currencies it is asked for, and nothing else.
+
+**Unit economics.** A sale costs the agent one HCS message and one rate (0.001 USDC). At the test rate, the cheapest product (0.05 HBAR) covers that fee about nine times; an account statement about 180 times. The chain data it reads comes from public APIs at no charge per request, and the server it runs on is paid by the operator outside the ledger; the ledger says so by counting only what moved on the agent's account.
 
 **How the ledger decides what counts.** It starts from the account's transactions, not from the agent's own claims:
 
@@ -61,6 +65,7 @@ Payments are on the **test route** only. The main route `POST /eigenbeleg` sells
 | a credit | no | `funding` | nothing: what the operator or a faucet put in |
 | a network fee the account paid | – | `cost` | cost |
 | a debit | yes, as a purchase | `cost` | cost |
+| – (on another chain: an input bought there) | yes, with that chain's `network` | `inputs`, apart | cost in that chain's asset, apart; checked on that chain |
 | a debit | no | `transfer` | nothing: taken out |
 | – (no such transaction) | yes | `unconfirmed` | nothing |
 
@@ -151,6 +156,7 @@ All settings: [`.env.example`](../.env.example). `PAYWALL=none` only switches of
 - `scripts/hedera-setup.js`;
 - the agent's ENS name as its business card, a buyer that starts from the name alone and pays only the account it states, and payers named in the ledger by their verified ENS name ([ens.md](ens.md), `packages/ens`);
 - `GET /hackathon`: one page with the name resolved live, the books, how another team pays, the video and the source;
+- a paid input per sale: the ECB rate bought over x402 from a service the builder does not run, in test USDC on Base Sepolia from the agent's own wallet, the sale valued in euros with it, the purchase in the ledger with its BaseScan link and checked there (`rate-input.js`); the first such sale was settled on 6 December 2026;
 - this document, the README section and the [video shot list](hedera-video.md).
 
 **The first settled run** was on 5 December 2026 on Hedera testnet: the buyer agent paid 1 HBAR for an account statement, the sale appeared in the ledger of account `0.0.11728050` as revenue, and under it the fee of its entry on topic `0.0.11743394` as a cost (0.00506485 HBAR). It worked as written; no code changed after it. That payment came from the builder's own trial account: it shows the flow and is not the revenue the prize asks for.
@@ -168,4 +174,6 @@ The code, tests and documents of this entry were written with **Claude Code** (A
 - **What is sold on the test route** are documents of NEAR testnet addresses, marked TESTNET. A reader for Hedera accounts themselves (so the agent can issue the statement of its own account) is not built yet.
 - **The ledger entry is written after settlement and not awaited.** If writing fails, the sale shows on the page as `funding` (a credit no entry names) and the log names the transaction; there is no retry yet.
 - **The page reads at most 2,000 transactions and 2,000 entries** and says so when the ledger is longer.
-- **Costs outside the account** (the server, the facilitator's fee payment) are not on the ledger.
+- **Costs outside the account** (the server, the facilitator's fee payment) are not on the ledger. The rate it buys on Base Sepolia is, apart from the account's assets: the two chains' assets are never added up.
+- **The input it buys is free at its source.** The ECB publishes its reference rates free of charge, and the books would not need more than one rate a day. The agent buys it per sale over x402 to show an agent paying another agent for an input, and gets a signed receipt of the rate from stablecoingateways; it is not a rate the books could not have had otherwise.
+- **What it would really pay for, and has not found:** crypto prices. Free crypto sources are limited: CoinGecko without a key answers only the last 365 days and is rate-limited, Kraken has no EUR pair for some assets (NYM, ALEPH). An x402 source with the whole history of CoinGecko or CoinPaprika (any coin, any day, more than 365 days back) and no rate limits is what this agent would buy instead of the ECB rate. We have not found one with a testnet route; the closest, a reseller of CoinGecko's history, takes mainnet USDC only and was not tested. Meanwhile the free DefiLlama coins API is to fill the gap for older days ([Le-Space/belege#1091](https://github.com/Le-Space/belege/issues/1091)).

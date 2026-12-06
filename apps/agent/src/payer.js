@@ -101,11 +101,13 @@ export async function createPayer({ accountId, secretKey, network = 'near:testne
 		networks.push(network);
 	}
 	if (evmKey) {
-		const [{ privateKeyToAccount }, { createWalletClient, http, publicActions }, chains] = await Promise.all([import('viem/accounts'), import('viem'), import('viem/chains')]);
+		const [{ privateKeyToAccount }, { createPublicClient, http }, chains] = await Promise.all([import('viem/accounts'), import('viem'), import('viem/chains')]);
 		const account = privateKeyToAccount(/** @type {`0x${string}`} */ (evmKey));
 		for (const [n, chain] of [['eip155:8453', chains.base], ['eip155:1', chains.mainnet]]) {
-			const wallet = createWalletClient({ account, chain: /** @type {any} */ (chain), transport: http() }).extend(publicActions);
-			client.register(/** @type {any} */ (n), new ExactEvmScheme(toClientEvmSigner(/** @type {any} */ (wallet))));
+			// The signer is the account (it signs the EIP-3009 authorization); a wallet client has no
+			// `address` of its own, so x402 would sign for "undefined". The public client reads the token.
+			const reader = createPublicClient({ chain: /** @type {any} */ (chain), transport: http() });
+			client.register(/** @type {any} */ (n), new ExactEvmScheme(toClientEvmSigner(/** @type {any} */ (account), /** @type {any} */ (reader))));
 			networks.push(/** @type {string} */ (n));
 		}
 	}

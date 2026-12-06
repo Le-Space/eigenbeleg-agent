@@ -58,6 +58,8 @@ function start(extra) {
 		HEDERA_AGENT_KEY: '',
 		HEDERA_LEDGER_TOPIC_ID: '',
 		ENS_NAME: '',
+		INPUT_RATE_SOURCES: '',
+		TESTNET_EVM_KEY: '',
 		...extra
 	};
 	return new Promise((resolve, reject) => {

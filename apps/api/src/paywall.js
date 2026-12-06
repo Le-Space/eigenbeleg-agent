@@ -320,6 +320,17 @@ export function tinybarsFor(price, hbarPerUsd) {
 }
 
 /**
+ * What a payment on Hedera was worth in USD, by its price: USDC 1:1, HBAR at the fixed test rate it was
+ * priced at. undefined when it cannot be said.
+ * @param {string} asset @param {string} amount base units @param {string} [hbarPerUsd]
+ */
+export function usdOf(asset, amount, hbarPerUsd) {
+	if (!/^\d+$/.test(String(amount))) return undefined;
+	const v = asset === '0.0.0' ? (hbarPerUsd ? Number(amount) / 1e8 / Number(hbarPerUsd) : NaN) : Number(amount) / 1e6;
+	return Number.isFinite(v) ? v.toFixed(6).replace(/\.?0+$/, '') : undefined;
+}
+
+/**
  * The paywall of the test route, beside the main one: testnet networks only, their own
  * recipients, never a mainnet network. It can run in production too, because what it sells is
  * only ever testnet data (app.js refuses anything else before the 402), marked TESTNET in every PDF.
@@ -344,7 +355,7 @@ export function tinybarsFor(price, hbarPerUsd) {
  * @param {string} [c.hedera.facilitatorUrl] TESTNET_HEDERA_FACILITATOR_URL; default Blocky402's testnet
  * @param {string} [c.hedera.hbarPerUsd] TESTNET_HEDERA_HBAR_PER_USD: also take testnet HBAR, at this fixed test rate
  * @param {any} [c.hedera.facilitator] a test's facilitator client instead of the HTTP one
- * @param {(sale: { tx: string, asset: string, amount: string, counterparty?: string, what: string }) => unknown} [c.hedera.onSettled]
+ * @param {(sale: { tx: string, asset: string, amount: string, counterparty?: string, what: string, usd?: string }) => unknown} [c.hedera.onSettled]
  *   called once for each payment settled on Hedera (the agent's ledger, hedera-ledger.js); not awaited
  * @returns {Promise<{ middleware: import('express').RequestHandler, info: Record<string, unknown> } | null>}
  */
@@ -410,7 +421,7 @@ export async function createTestnetPaywall(c) {
 			if (requirements.network !== HEDERA_TESTNET || !result.success || !result.transaction) return;
 			const description = /** @type {any} */ (paymentPayload).resource?.description;
 			void Promise.resolve()
-				.then(() => onSettled({ tx: result.transaction, asset: requirements.asset, amount: requirements.amount, counterparty: result.payer, what: typeof description === 'string' && description.startsWith('TESTNET') ? 'documents of testnet addresses (test route)' : 'documents' }))
+				.then(() => onSettled({ tx: result.transaction, asset: requirements.asset, amount: requirements.amount, counterparty: result.payer, what: typeof description === 'string' && description.startsWith('TESTNET') ? 'documents of testnet addresses (test route)' : 'documents', usd: usdOf(requirements.asset, requirements.amount, hedera?.hbarPerUsd) }))
 				.catch(() => {});
 		});
 	}

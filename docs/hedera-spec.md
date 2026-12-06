@@ -48,6 +48,10 @@ After the Hedera work was in the pull request and before the first payment, the 
 
 What ENS should cover came from the builder's notes for the ENS prize: the selling agent's ENS name with records for what it sells, how to reach it, its accounts and payment preferences, Hedera included; a buying agent that starts from the name alone; documents that name counterparties by verified ENS name; the name registered on Sepolia or mainnet by the builder from his own wallet. Tachi stayed out.
 
+## How the brief grew on 6 December
+
+The builder decided that the agent should pay, on every sale, for one input from a service it does not run, over x402: "simply one x402 service that we pay on every request" (translated from German). There was no hosted x402 service on Hedera testnet to buy from, so Claude searched the public x402 discovery list for rate services with a testnet route and checked the candidates' 402 answers without paying; the builder chose the ECB rate from stablecoingateways, with finanz-seo as the fallback, both in test USDC on Base Sepolia. Claude generated the agent's Base Sepolia wallet into the builder's `.env` and the host's (the key was never printed), the builder funded it from Circle's faucet, and Claude made the first purchases on the builder's word.
+
 ## Where the work departed from the brief, and why
 
 - **Costs are read from the chain, not written as messages.** The brief asks for every earning and spending as an HCS message. Sales are written as messages. The cost of a message is its own network fee, and a message recording that fee would cost a fee again, without end. So the ledger page takes the fees the account paid from the Mirror Node, where each is a transaction with its own HashScan link. A purchase that is not a fee can still be written as a `cost` message; the format has it.

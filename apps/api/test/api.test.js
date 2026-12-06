@@ -743,7 +743,7 @@ test('/.well-known/security.txt (RFC 9116): the mail, an Expires within a year, 
 		const page = await globalThis.fetch(base + '/security');
 		assert.equal(page.status, 200);
 		assert.match(page.headers.get('content-type') ?? '', /^text\/html/);
-		assert.match(page.headers.get('content-security-policy') ?? '', /default-src 'none'/);
+		assert.match(page.headers.get('content-security-policy') ?? '', /default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'/);
 		const html = await page.text();
 		assert.match(html, /<h1>Sicherheit<\/h1>/);
 		assert.match(html, /<h1>Security<\/h1>/);

@@ -33,8 +33,11 @@ import { apiBuild, buildFields } from './build.js';
 import { openapi } from './describe.js';
 import { SECURITY_HTML, SECURITY_MAIL, SECURITY_PATH } from './security-page.js';
 import { ledgerHtml } from './hedera-ledger.js';
-import { hackathonHtml } from './hackathon-page.js';
+import { hackathonCsp, hackathonHtml } from './hackathon-page.js';
 import { MONTHS, cancelUrl, dueDate, newSubscription, subscriptionJob, tokenMatches } from './subscriptions.js';
+
+/** The preview image of GET /hackathon, read once. */
+const OG_PNG = readFileSync(new URL('../static/og.png', import.meta.url));
 
 /**
  * @param {object} o
@@ -330,7 +333,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 	app.get('/ledger.json', (_req, res) => ledgerRead(res, (l) => res.json({ what: LEDGER_WHAT, ...l })));
 	app.get('/ledger', (_req, res) =>
 		ledgerRead(res, (l) => {
-			res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+			res.setHeader('Content-Security-Policy', hackathonCsp(videoUrl));
 			res.type('html').send(ledgerHtml(l));
 		})
 	);
@@ -342,6 +345,11 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 		} catch (e) {
 			res.status(502).json({ error: /** @type {Error} */ (e).message, ...ens.info });
 		}
+	});
+	// Its preview image for Open Graph and X (static/og.png, 1200×630): no cookies, cached a day.
+	app.get('/hackathon/og.png', (_req, res) => {
+		res.setHeader('Cache-Control', 'public, max-age=86400');
+		res.type('png').send(OG_PNG);
 	});
 	// One page for the hackathon (hackathon-page.js): the name, the books, how to pay, video, source.
 	app.get('/hackathon', async (req, res) => {

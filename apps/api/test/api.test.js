@@ -1004,7 +1004,21 @@ test('the agent\'s ENS name: /ens.json reads it live against this instance\'s se
 		assert.match(html, /Its name: books\.example\.eth/);
 		assert.match(html, /does not \(yet\) describe this instance/);
 		assert.ok(!html.includes('<img src=x'), 'a record\'s text is escaped');
-		assert.match(html, /npm run agent -- --ens books\.example\.eth --chain near/);
+		assert.match(html, /npm run agent -- --ens books\.example\.eth --chain hedera --network testnet --address 0\.0\.1234 --from \d{4}-\d{2}-\d{2}/);
+		// Navigation, the tabs without script, the country badges, the tags for a preview.
+		for (const id of ['how', 'name', 'books', 'try', 'why', 'video', 'source']) assert.match(html, new RegExp(`href="#${id}"[^]*id="${id}"`), id);
+		assert.ok(!/<script/i.test(html), 'no script');
+		assert.match(html, /<input type="radio" name="try" id="t-agent" checked>/);
+		assert.match(html, /Prompt for an AI coding agent/);
+		for (const c of ['DE', 'AT', 'CH', 'FR', 'IT', 'ES', 'UK', 'US']) assert.match(html, new RegExp(`class="flag" href="https://[^"]+"[^>]*>${c}</a>`), c);
+		assert.match(html, new RegExp(`<meta property="og:image" content="${base}/hackathon/og.png">`));
+		assert.match(html, /<meta name="twitter:card" content="summary_large_image">/);
+		assert.match(html, new RegExp(`<link rel="canonical" href="${base}/hackathon">`));
+		const og = await globalThis.fetch(base + '/hackathon/og.png');
+		assert.equal(og.status, 200);
+		assert.equal(og.headers.get('content-type'), 'image/png');
+		const png = Buffer.from(await og.arrayBuffer());
+		assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
 		assert.match(html, /1 HBAR or \$0\.10 in USDC|\$0\.10 in USDC or 1 HBAR/);
 		assert.match(html, /href="https:\/\/video\.example\.org\/demo"/);
 		assert.match(html, /href="\/ledger"/);

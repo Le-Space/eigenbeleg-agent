@@ -53,7 +53,7 @@ export function createEnsCard({ name, network = 'sepolia', rpcUrl, expected, rea
 		expected,
 		/** What the name states now, and whether it is what this instance expects. */
 		read() {
-			if (!cached || Date.now() - cached.at > (cached.failed ? Math.min(failMs, cacheMs) : cacheMs)) {
+			if (!cached || Date.now() - cached.at >= (cached.failed ? Math.min(failMs, cacheMs) : cacheMs)) {
 				const value = read(n, { network, rpcUrl }).then((a) => {
 					const check = compareRecords(expected, a.records);
 					return { ...info, address: a.address, endpoint: a.endpoint, accepts: a.accepts, payTo: a.payTo, records: check.rows, matchesThisInstance: check.ok, readAt: a.readAt };

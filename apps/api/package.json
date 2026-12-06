@@ -10,7 +10,7 @@
     "@eigenbeleg/onchain-pay": "0.1.0",
     "@eigenbeleg/pipeline": "0.1.0",
     "@hiero-ledger/sdk": "2.90.1",
-    "@le-space/eigenbeleg": "0.14.0",
+    "@le-space/eigenbeleg": "0.14.1",
     "@pingpay/agentpay-middleware": "^0.2.0",
     "@x402/core": "^2.33.0",
     "@x402/evm": "^2.33.0",

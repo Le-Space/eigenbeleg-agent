@@ -36,6 +36,9 @@ services:
       # thing the API keeps beyond a request; without the key the volume stays empty. In logos/: a
       # preview's logo, encrypted, for 24 hours (LOGO_DIR).
       - subscriptions:/var/lib/eigenbeleg
+      # The demo film for GET /hackathon (film.mp4, film.vtt, poster.jpg), read only; with
+      # HACKATHON_FILM_DIR=/srv/film in .env. Replace the files to change the film, no restart needed.
+      - ./film:/srv/film:ro
       # Optional, instead of RELAYER_SECRET_KEY: the relayer's near-cli key file,
       # read only. Set NEAR_CREDENTIALS_DIR=/run/near-credentials then.
       # - /srv/eigenbeleg/near-credentials:/run/near-credentials:ro

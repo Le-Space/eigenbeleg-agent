@@ -62,6 +62,8 @@ const OG_PNG = readFileSync(new URL('../static/og.png', import.meta.url));
  * @param {{ info: Record<string, unknown>, expected: Record<string, string>, read: () => Promise<any> } | null} [o.ens] this agent's ENS
  *   name (ens-card.js): GET /ens.json, and on GET /hackathon; null: 404
  * @param {string} [o.videoUrl] the demo video, linked on GET /hackathon
+ * @param {string} [o.filmDir] a folder with film.mp4 (and film.vtt, poster.jpg): the demo video, served by this
+ *   instance at /hackathon/film.mp4 and shown on GET /hackathon, so watching it asks no third party
  * @param {string} [o.publicUrl] this instance's public origin, e.g. https://eigenbeleg.le-space.de, for the share
  *   cards' absolute URLs; unset: taken from the request's Host (and X-Forwarded-Proto)
  */
@@ -101,6 +103,7 @@ export function createApp({
 	ledger = null,
 	ens = null,
 	videoUrl,
+	filmDir,
 	publicUrl
 }) {
 	// The blocks this instance serves: the keyless ones, and Ethereum and Base where an Alchemy key is set.
@@ -351,11 +354,23 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 		res.setHeader('Cache-Control', 'public, max-age=86400');
 		res.type('png').send(OG_PNG);
 	});
+	// The demo film from HACKATHON_FILM_DIR, these three files only; byte ranges for seeking. Looked up on
+	// each request, so the film can be replaced without a restart.
+	const FILM = /** @type {Record<string, string>} */ ({ 'film.mp4': 'video/mp4', 'film.vtt': 'text/vtt; charset=utf-8', 'poster.jpg': 'image/jpeg' });
+	const filmHas = (/** @type {string} */ name) => Boolean(filmDir) && existsSync(`${filmDir}/${name}`);
+	const filmOf = () => (filmHas('film.mp4') ? { mp4: true, vtt: filmHas('film.vtt'), poster: filmHas('poster.jpg') } : null);
+	for (const name of Object.keys(FILM)) {
+		app.get(`/hackathon/${name}`, (_req, res) => {
+			if (!filmHas(name)) return void res.status(404).json({ error: 'no film here' });
+			res.sendFile(name, { root: filmDir, maxAge: '1h', acceptRanges: true, headers: { 'Content-Type': FILM[name] } });
+		});
+	}
 	// One page for the hackathon (hackathon-page.js): the name, the books, how to pay, video, source.
 	app.get('/hackathon', async (req, res) => {
 		const [card, books] = await Promise.all([ens ? ens.read().then((v) => ({ v }), (/** @type {Error} */ e) => ({ e: e.message })) : null, ledger ? ledger.read().then((v) => ({ v }), (/** @type {Error} */ e) => ({ e: e.message })) : null]);
-		res.setHeader('Content-Security-Policy', hackathonCsp(videoUrl));
-		res.type('html').send(hackathonHtml({ base: origin(req, publicUrl), source, videoUrl, ens: /** @type {any} */ (card)?.v ?? null, ensError: /** @type {any} */ (card)?.e, ledger: /** @type {any} */ (books)?.v ?? null, ledgerError: /** @type {any} */ (books)?.e, offers: /** @type {any[]} */ (testnet?.info.accepts ?? []) }));
+		const film = filmOf();
+		res.setHeader('Content-Security-Policy', hackathonCsp(videoUrl, film));
+		res.type('html').send(hackathonHtml({ base: origin(req, publicUrl), source, videoUrl, film, ens: /** @type {any} */ (card)?.v ?? null, ensError: /** @type {any} */ (card)?.e, ledger: /** @type {any} */ (books)?.v ?? null, ledgerError: /** @type {any} */ (books)?.e, offers: /** @type {any[]} */ (testnet?.info.accepts ?? []) }));
 	});
 	// Also under /testnet/ when the test route is on, so a client takes https://…/testnet as its API base.
 	const under = (/** @type {string} */ path) => (testnet ? [path, `/testnet${path}`] : path);

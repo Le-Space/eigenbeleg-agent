@@ -1042,3 +1042,34 @@ test('the agent\'s ENS name: /ens.json reads it live against this instance\'s se
 		close();
 	}
 });
+
+test('the demo film from HACKATHON_FILM_DIR: served by this instance with byte ranges, shown with captions and poster, nothing from elsewhere', async () => {
+	const { mkdtempSync, writeFileSync } = await import('node:fs');
+	const { tmpdir } = await import('node:os');
+	const { join } = await import('node:path');
+	const dir = mkdtempSync(join(tmpdir(), 'film-'));
+	const paywall = { middleware: null, info: { mode: 'none' } };
+	const { base, close } = await serve(createApp({ paywall, deps, filmDir: dir, videoUrl: 'https://www.youtube.com/watch?v=x', log: () => {} }));
+	try {
+		// No film yet: the page links the video page, the routes answer 404.
+		assert.equal((await globalThis.fetch(base + '/hackathon/film.mp4')).status, 404);
+		assert.match(await (await globalThis.fetch(base + '/hackathon')).text(), /Watch the demo video/);
+		writeFileSync(join(dir, 'film.mp4'), Buffer.from('0123456789abcdef'));
+		writeFileSync(join(dir, 'film.vtt'), 'WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nHello\n');
+		const page = await globalThis.fetch(base + '/hackathon');
+		assert.match(page.headers.get('content-security-policy') ?? '', /media-src 'self'/);
+		assert.ok(!(page.headers.get('content-security-policy') ?? '').includes('youtube'));
+		const html = await page.text();
+		assert.match(html, /<video controls preload="none" playsinline src="\/hackathon\/film\.mp4"><track kind="captions" src="\/hackathon\/film\.vtt" srclang="en" label="English"><\/video>/);
+		assert.ok(!html.includes('poster='), 'no poster without poster.jpg');
+		const part = await globalThis.fetch(base + '/hackathon/film.mp4', { headers: { range: 'bytes=4-7' } });
+		assert.equal(part.status, 206);
+		assert.equal(part.headers.get('content-type'), 'video/mp4');
+		assert.equal(await part.text(), '4567');
+		assert.match((await globalThis.fetch(base + '/hackathon/film.vtt')).headers.get('content-type') ?? '', /^text\/vtt/);
+		assert.equal((await globalThis.fetch(base + '/hackathon/poster.jpg')).status, 404);
+		assert.equal((await globalThis.fetch(base + '/hackathon/..%2F.env')).status, 404);
+	} finally {
+		close();
+	}
+});

@@ -1,0 +1,70 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Replays the real run (out/run/transcript.json) at its own pace:
+     await window.typeCommand(); await window.playUntil(/regex/); -->
+<html lang="en">
+<meta charset="utf-8" />
+<title>terminal</title>
+<style>
+	html, body { margin: 0; height: 100%; background: #0b0e15; }
+	.win { position: absolute; inset: 4vh 3vw; background: #11151d; border: 1px solid #2a2f3a; border-radius: 14px; overflow: hidden; box-shadow: 0 20px 60px #0008; }
+	.bar { height: 44px; background: #1a1f2a; display: flex; align-items: center; gap: 10px; padding: 0 18px; color: #a3acb8; font: 17px -apple-system, sans-serif; }
+	.bar i { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+	.bar b { margin-left: 14px; font-weight: 500; }
+	pre { margin: 0; padding: 26px 32px; color: #e8e4da; font: 23px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
+	.prompt { color: #5bd08f; }
+	.cmd { color: #e8e4da; }
+	.ok { color: #5bd08f; }
+	.pay { color: #b7a6ff; }
+	.dim { color: #a3acb8; }
+	.cursor { display: inline-block; width: .6em; background: #e8e4da; animation: blink 1s steps(1) infinite; }
+	@keyframes blink { 50% { opacity: 0; } }
+</style>
+<div class="win">
+	<div class="bar"><i style="background:#f08a73"></i><i style="background:#e8c46a"></i><i style="background:#5bd08f"></i><b>buyer agent · eigenbeleg-agent</b></div>
+	<pre id="out"></pre>
+</div>
+<script type="module">
+	const out = document.getElementById('out');
+	const run = await fetch('/out/run/transcript.json').then((r) => r.json());
+	const lines = run.lines.filter((l) => l.stream === 'out' && !/^Files:/.test(l.line));
+	let i = 0;
+	let last = lines[0]?.t ?? 0;
+	const cursor = document.createElement('span');
+	cursor.className = 'cursor';
+	cursor.textContent = ' ';
+	const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+	const cls = (s) => (/^(Got|Check passed|Block is current)/.test(s) ? 'ok' : /^(402:|Paid:)/.test(s) ? 'pay' : /^\s|^(Building block|Job|Wallet)/.test(s) ? 'dim' : '');
+	function append(text, c = '') {
+		const span = document.createElement('span');
+		if (c) span.className = c;
+		span.textContent = text;
+		out.insertBefore(span, cursor);
+		return span;
+	}
+	out.append(cursor);
+	append('$ ', 'prompt');
+	// The command, wrapped where a person would break it.
+	const cmd = run.command.replace(/ --(chain|address|document|name) /g, ' \\\n    --$1 ');
+	window.typeCommand = async () => {
+		for (const ch of cmd) {
+			append(ch, 'cmd');
+			await sleep(ch === '\n' ? 120 : 24);
+		}
+		append('\n');
+		await sleep(400);
+	};
+	// Each line at the time it came in the real run.
+	window.playUntil = async (re) => {
+		while (i < lines.length) {
+			const l = lines[i++];
+			await sleep(Math.max(0, l.t - last));
+			last = l.t;
+			append(l.line + '\n', cls(l.line));
+			if (re && new RegExp(re).test(l.line)) return;
+		}
+		append('$ ', 'prompt');
+	};
+	window.ready = true;
+</script>
+</html>

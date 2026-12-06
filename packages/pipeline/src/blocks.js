@@ -17,7 +17,7 @@ import * as filecoinPay from './readers/filecoin-pay.js';
 import { akashUsage } from './readers/akash-usage.js';
 
 /** The version of @le-space/chains the blocks are built on (a test holds it against the installed package). */
-export const CHAINS_VERSION = '0.14.0';
+export const CHAINS_VERSION = '0.14.1';
 
 /**
  * @typedef {object} Block

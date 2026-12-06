@@ -1062,6 +1062,9 @@ test('the demo film from HACKATHON_FILM_DIR: served by this instance with byte r
 		const html = await page.text();
 		assert.match(html, /<video controls preload="none" playsinline src="\/hackathon\/film\.mp4"><track kind="captions" src="\/hackathon\/film\.vtt" srclang="en" label="English"><\/video>/);
 		assert.ok(!html.includes('poster='), 'no poster without poster.jpg');
+		// The video site's page beside it, as a plain link: no embed, nothing loaded from there.
+		assert.match(html, /Also on <a href="https:\/\/www\.youtube\.com\/watch\?v=x" rel="noopener noreferrer">YouTube<\/a> \(a plain link/);
+		assert.ok(!/<iframe|<img[^>]+youtube|ytimg/i.test(html), 'nothing from YouTube is loaded');
 		const part = await globalThis.fetch(base + '/hackathon/film.mp4', { headers: { range: 'bytes=4-7' } });
 		assert.equal(part.status, 206);
 		assert.equal(part.headers.get('content-type'), 'video/mp4');

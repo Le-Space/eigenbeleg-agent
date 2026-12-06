@@ -1,0 +1,42 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- The film's title and closing cards: card.html#title, card.html#closing -->
+<html lang="en">
+<meta charset="utf-8" />
+<title>card</title>
+<style>
+	html, body { margin: 0; height: 100%; background: #0b0e15; color: #e8e4da; font: 16px/1.4 -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; }
+	main { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 0 9vw; box-sizing: border-box; }
+	.tag { color: #b7a6ff; font-size: 1.5rem; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 2.2rem; }
+	h1 { font-size: 5.2rem; line-height: 1.08; margin: 0 0 2.2rem; font-weight: 700; letter-spacing: -.01em; }
+	h1 em { font-style: normal; color: #b7a6ff; }
+	p { font-size: 2.1rem; color: #a3acb8; margin: .5rem 0; }
+	ul { list-style: none; padding: 0; margin: 1rem 0 0; font: 2.1rem/1.75 ui-monospace, SFMono-Regular, Menlo, monospace; }
+	ul li span { color: #a3acb8; display: inline-block; width: 9.5ch; }
+	.foot { position: absolute; bottom: 6vh; left: 9vw; color: #a3acb8; font-size: 1.5rem; }
+	section { display: none; }
+	section.on { display: block; }
+</style>
+<main>
+	<section id="title">
+		<div class="tag">ETHGlobal Agentic Markets · Hedera · ENS</div>
+		<h1>Agents make transactions.<br /><em>Businesses need records.</em></h1>
+		<p>eigenbeleg.eth: bookkeeping for agents, paid per request with x402 on Hedera,</p>
+		<p>with its own books public on the Hedera Consensus Service.</p>
+	</section>
+	<section id="closing">
+		<div class="tag">eigenbeleg.eth · open source (AGPL-3.0)</div>
+		<h1>The agent with<br /><em>the healthiest books.</em></h1>
+		<ul>
+			<li><span>Try it</span>eigenbeleg.le-space.de/hackathon</li>
+			<li><span>Books</span>eigenbeleg.le-space.de/ledger</li>
+			<li><span>Name</span>sepolia.app.ens.domains/eigenbeleg.eth</li>
+			<li><span>Code</span>github.com/Le-Space/eigenbeleg-agent</li>
+		</ul>
+	</section>
+</main>
+<div class="foot">Hedera testnet · every account shown is a testnet account; the payer on the statement is made up</div>
+<script>
+	document.getElementById(location.hash.slice(1) || 'title').classList.add('on');
+</script>
+</html>

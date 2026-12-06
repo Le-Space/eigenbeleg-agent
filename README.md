@@ -11,7 +11,7 @@ This repository writes two documents from public blockchain data, both laid out 
 
 A self-issued receipt is **never an invoice**, and it is never written for someone else: the payer issues it for their own payments. Whether and up to what amount your tax adviser accepts self-issued receipts is their call.
 
-Built at **NEAR HACKATHON** (Nov 2026) by [Le Space UG](https://le-space.de). Tracks: Real-World Money (main), Agent Economy. Extended at **ETHGlobal Agentic Markets** (Dec 2026) with payments and a public ledger on Hedera, and an ENS name other agents find it by: [bookkeeping for agents](#bookkeeping-for-agents-on-hedera-ethglobal-agentic-markets).
+Built by [Le Space UG](https://le-space.de). Extended at **ETHGlobal Agentic Markets** (Dec 2026) with payments and a public ledger on Hedera, and an ENS name other agents find it by: [bookkeeping for agents](#bookkeeping-for-agents-on-hedera-ethglobal-agentic-markets).
 
 ---
 
@@ -92,7 +92,6 @@ It consists of open **building blocks** (AGPL-3.0-or-later: chain readers, a neu
 - [docs/privacy.md](docs/privacy.md): what is kept, and which hosts your browser asks.
 - [docs/near.md](docs/near.md): where NEAR comes in.
 - [docs/hedera.md](docs/hedera.md): payments on Hedera and the agent's public ledger; [docs/ens.md](docs/ens.md): the agent's ENS name; [the video shot list](docs/hedera-video.md); [the brief and the AI-use note](docs/hedera-spec.md).
-- [docs/hackathon.md](docs/hackathon.md): what was built during the hackathon.
 - [docs/limits.md](docs/limits.md): known limits.
 - [docs/demo-video.md](docs/demo-video.md): the demo video's script and how it is recorded.
 - [CONTRIBUTING.md](CONTRIBUTING.md): adding a chain.

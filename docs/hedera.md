@@ -139,7 +139,7 @@ All settings: [`.env.example`](../.env.example). `PAYWALL=none` only switches of
 
 ## Before the event / built during the event
 
-**Before the event** (commit [`e57c8c5`](https://github.com/Le-Space/eigenbeleg-agent/commit/e57c8c5) and everything before it; the project started at NEAR HACKATHON, Nov 2026, [hackathon.md](hackathon.md)):
+**Before the event** (commit [`e57c8c5`](https://github.com/Le-Space/eigenbeleg-agent/commit/e57c8c5) and everything before it):
 
 - the documents and the pipeline: chain readers for NEAR, Akash, Filecoin and others, account statements and self-issued receipts as PDF/A and CSV;
 - the API with an x402 v2 paywall on the `@x402/*` packages: USDC on NEAR (live), and in code on Base and Ethereum; the test route on NEAR testnet;

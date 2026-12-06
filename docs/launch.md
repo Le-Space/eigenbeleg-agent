@@ -1,7 +1,6 @@
 # Launch checklist: mainnet payments
 
-Launch: **Saturday, 14 November 2026**, the last day of the NEAR hackathon, where the agent is
-registered. From then on the hosted API at https://eigenbeleg.le-space.de takes **mainnet
+Launch: **Saturday, 14 November 2026**. From then on the hosted API at https://eigenbeleg.le-space.de takes **mainnet
 payments only**, in real USDC. The web UI stays free and talks to no server of ours.
 
 Who: **Nico** does everything that touches keys, funds, accounts, the host and legal sign-off.
@@ -88,7 +87,6 @@ Each needs its recipient and a relayer that pays the gas. Then, in `.env` on the
 
 ### 8. Listing and announcement
 
-- [ ] NEAR hackathon: the agent registered with the hosted URL (14 Nov)
 - [ ] NEAR AI Agent Market: the listing, `MARKET_TOKEN` on the agent's machine ([agent.md](agent.md#on-the-near-ai-agent-market))
 - [ ] after the launch: the Claude plugin directory (claude.ai/directory/manage, `claude plugin validate plugin` first), issue #29
 - [ ] issue #5's test with Claude: a session given only the URL finds the API, pays and gets valid documents; note where it got stuck

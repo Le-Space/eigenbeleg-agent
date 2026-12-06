@@ -149,9 +149,25 @@
 						<!-- The documents' currency (ISO 4217): the options come from the pipeline's CURRENCIES (main.js). -->
 						<label><span data-i18n="currency">Währung der Dokumente</span> <select name="currency" id="currency"><option value="EUR" selected>EUR</option></select></label>
 						<p class="note" data-i18n="currencyNote">EUR, wenn Sie nichts anderes wählen. In einer anderen Währung ist jeder Wert der Euro-Kurs des Tages mal dem amtlichen Kurs der Währung vom selben Tag (EZB-Referenzkurs, auch für USD; für RUB die Bank von Russland); jede Position nennt beide.</p>
+						<details class="hint">
+							<summary data-i18n="currencyMissing">Ihre Währung fehlt?</summary>
+							<p class="note">
+								<span data-i18n="currencyMissingHelp">Helfen Sie mit, auch ohne Programmiererfahrung: Veröffentlicht die Europäische Zentralbank ihren Kurs, ist eine neue Währung eine einzige Zeile. Schritt für Schritt steht es in</span>
+								<a href="https://github.com/Le-Space/eigenbeleg-agent/blob/main/CONTRIBUTING.md#a-currency" rel="noopener noreferrer">CONTRIBUTING.md</a><span data-i18n="currencyMissingOr">, oder schreiben Sie uns einfach, welche Währung Sie brauchen:</span>
+								<a href="mailto:eigenbeleg@le-space.de">eigenbeleg@le-space.de</a>.
+							</p>
+						</details>
 						<!-- The documents' language: German for German bookkeeping, or English (@le-space/eigenbeleg language.js). -->
 						<label><span data-i18n="docLang">Sprache der Dokumente</span> <select name="documentLanguage" id="document-language"><option value="de" lang="de" selected>Deutsch</option><option value="en" lang="en">English</option></select></label>
 						<p class="note" data-i18n="docLangNote">Deutsch für die deutsche Buchhaltung. Englisch: dieselben Dokumente mit englischen Wörtern, Dezimalpunkt und ISO-Datum, auch die Namen auf Englisch (Self-Issued Receipt, Account Statement). Für fremdsprachige Belege kann ein deutsches Finanzamt eine Übersetzung verlangen (§ 87 AO).</p>
+						<details class="hint">
+							<summary data-i18n="docLangMissing">Ihre Sprache fehlt?</summary>
+							<p class="note">
+								<span data-i18n="docLangMissingHelp">Helfen Sie mit, auch ohne Programmiererfahrung: Es genügt, die Wörter der Dokumente in Ihre Sprache zu übersetzen. Schritt für Schritt steht es in</span>
+								<a href="https://github.com/Le-Space/eigenbeleg-agent/blob/main/CONTRIBUTING.md#a-language-for-the-documents" rel="noopener noreferrer">CONTRIBUTING.md</a><span data-i18n="docLangMissingOr">, oder schicken Sie uns Ihre Übersetzung einfach per E-Mail:</span>
+								<a href="mailto:eigenbeleg@le-space.de">eigenbeleg@le-space.de</a>.
+							</p>
+						</details>
 					</fieldset>
 					<details class="more" data-step="2">
 						<summary data-i18n="moreSettings">Mehr Einstellungen: Belegnummern und was auf den Beleg kommt</summary>

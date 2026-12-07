@@ -17,8 +17,8 @@
     "./prices": "./src/prices.js"
   },
   "dependencies": {
-    "@le-space/chains": "0.14.1",
-    "@le-space/eigenbeleg": "0.14.1",
+    "@le-space/chains": "0.15.0",
+    "@le-space/eigenbeleg": "0.15.0",
     "@le-space/ledger": "0.5.0",
     "@le-space/pdf": "0.2.0",
     "@le-space/rates": "0.10.0",

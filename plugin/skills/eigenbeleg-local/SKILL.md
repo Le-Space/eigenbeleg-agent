@@ -108,7 +108,11 @@ passed as a file with `--job job.json`.
 
 - `--chain`: `near`, `akash`, `filecoin`, `doichain`, `bitcoin`, `hedera`, `filecoin-pay` (a payer's balance in
   the Filecoin Pay contract: one finished month), `aleph`; `ethereum` and `base` only
-  with `--alchemy-key` (or `ALCHEMY_KEY` in the environment), the person's own.
+  with `--alchemy-key` (or `ALCHEMY_KEY` in the environment), the person's own;
+  `monero` with `--history FILE`: the wallet's own exported history (the Monero
+  GUI's CSV or the CLI's `export_transfers`), one per `--address`, read on this
+  machine only (Monero hides amounts, so nothing is read by the address); the
+  Kontoauszug only.
 - `--network`: `mainnet` (default) or `testnet` (NEAR only).
 - `--address`: repeatable, up to ten own addresses of the chain.
 - `--month YYYY-MM`, or `--from` and `--to` (YYYY-MM-DD): finished days only, at

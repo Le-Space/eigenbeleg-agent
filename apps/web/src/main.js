@@ -12,14 +12,14 @@ import '@fontsource-variable/sora';
 import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/ibm-plex-mono/500.css';
 // Only the request check, the list of chains and the data sources load with the page.
-import { CURRENCIES, ISSUER_LOGO_MAX_BYTES, NoEigenbelegNeeded, RequestError, issuerLogoImage, parseRequest } from '@eigenbeleg/pipeline/request';
-import { BLOCKS, describeBlocks } from '@eigenbeleg/pipeline/blocks';
+import { CURRENCIES, ISSUER_LOGO_MAX_BYTES, MAX_HISTORY, NoEigenbelegNeeded, RequestError, issuerLogoImage, parseRequest } from '@eigenbeleg/pipeline/request';
+import { BLOCKS, LOCAL_BLOCKS, describeBlocks } from '@eigenbeleg/pipeline/blocks';
 import { KEYED_BLOCKS, blocksFor, isAlchemyKey, keyedSources } from '@eigenbeleg/pipeline/keyed';
 import { dataSources } from '@eigenbeleg/pipeline/sources';
 import { bundleZip } from '@eigenbeleg/pipeline/bundle';
 import { detectLang, lang, locale, setLang, t } from './i18n.js';
 import { setupDonate } from './donate.js';
-import { fileName, isNearblocksKey, keptAddresses, rememberAccounts, rememberKey, rememberNearblocksKey, rememberPayer, rememberedAccounts, rememberedKey, rememberedNearblocksKey, rememberedPayer, requestBody, referenceEur } from './request.js';
+import { fileName, isNearblocksKey, splitAddresses, keptAddresses, rememberAccounts, rememberKey, rememberNearblocksKey, rememberPayer, rememberedAccounts, rememberedKey, rememberedNearblocksKey, rememberedPayer, requestBody, referenceEur } from './request.js';
 import { AKASH_INDEXER } from './config.js';
 import { registerServiceWorker } from './pwa.js';
 import { SOURCE_URL, localStamp, parseBuild, utcStamp } from './build.js';
@@ -81,7 +81,9 @@ function takeLogo(bytes, refused = '') {
 }
 
 // Every block, for the form; the ones that need a key are offered only with one (syncKey).
-const blocks = describeBlocks({ ...BLOCKS, ...KEYED_BLOCKS });
+// Monero (LOCAL_BLOCKS): read from the wallet's export, a file that stays in this browser.
+const blocks = describeBlocks({ ...BLOCKS, ...KEYED_BLOCKS, ...LOCAL_BLOCKS });
+const historyInput = /** @type {HTMLInputElement} */ ($('history-file'));
 /** The person's own Alchemy key as typed, or undefined when it is none. */
 const alchemyKey = () => (isAlchemyKey(keyInput.value.trim()) ? keyInput.value.trim() : undefined);
 /** The person's own NearBlocks key as typed (#5), or undefined when it is none. */
@@ -138,7 +140,7 @@ function lastMonth() {
 }
 
 /** How the chains are written for people; the value stays the block's id. */
-const CHAIN_NAMES = /** @type {Record<string, string>} */ ({ near: 'NEAR', akash: 'Akash (AKT)', filecoin: 'Filecoin (FIL, USDFC)', doichain: 'Doichain (DOI)', bitcoin: 'Bitcoin (BTC)', hedera: 'Hedera (HBAR, USDC)', 'filecoin-pay': 'Filecoin Pay (USDFC)', aleph: 'Aleph Cloud (Credits)', ethereum: 'Ethereum (ETH, USDC, ALEPH)', base: 'Base (ETH, USDC, ALEPH)' });
+const CHAIN_NAMES = /** @type {Record<string, string>} */ ({ near: 'NEAR', akash: 'Akash (AKT)', filecoin: 'Filecoin (FIL, USDFC)', doichain: 'Doichain (DOI)', bitcoin: 'Bitcoin (BTC)', hedera: 'Hedera (HBAR, USDC)', 'filecoin-pay': 'Filecoin Pay (USDFC)', aleph: 'Aleph Cloud (Credits)', monero: 'Monero (XMR)', ethereum: 'Ethereum (ETH, USDC, ALEPH)', base: 'Base (ETH, USDC, ALEPH)' });
 
 /** The currencies a document can be in, EUR first; the choice is kept when the options are drawn again. */
 function fillCurrencies() {
@@ -242,6 +244,8 @@ function syncChain() {
 	// Ethereum or Base: the field for the person's own Alchemy key opens right away, with its note (#115).
 	if (b?.needs) /** @type {HTMLDetailsElement} */ ($('keys')).open = true;
 	$('reference').hidden = !b?.referenceAssets?.length;
+	// Monero: the wallet's exported history, read here.
+	$('history').hidden = b?.input !== 'export';
 	// A swap is a credit purchase on Aleph, a swap at a DEX elsewhere.
 	const swapKey = chainSel.value === 'aleph' ? 'kindSwap' : 'kindSwapDex';
 	$('kind-swap').dataset.i18n = swapKey;
@@ -301,11 +305,21 @@ async function onCreate(e) {
 	const nbKey = nearblocksKey();
 	rememberNearblocksKey(rememberNbBox.checked ? nbKey ?? null : null);
 	if (blocks.find((x) => x.chain === f.chain)?.needs && !key) return say('form-error', t('needKey'));
-	// What this browser can serve now: the keyless blocks, and Ethereum and Base with the key.
-	const served = blocksFor({ alchemyKey: key });
+	// What this browser can serve now: the keyless blocks, Ethereum and Base with the key, Monero from its export.
+	const served = blocksFor({ alchemyKey: key, local: true });
+	/** @type {Record<string, string> | undefined} the wallet's export by address: read here, in no request to anyone, never kept */
+	let histories;
+	if (blocks.find((x) => x.chain === f.chain)?.input === 'export') {
+		const file = historyInput.files?.[0];
+		const addresses = splitAddresses(f.addresses);
+		if (addresses.length !== 1) return say('form-error', t('oneHistory'));
+		if (!file) return say('form-error', t('needHistory'));
+		if (file.size > MAX_HISTORY) return say('form-error', t('badHistory', { max: String(MAX_HISTORY / 1e6) }));
+		histories = { [addresses[0]]: await file.text() };
+	}
 	let req;
 	try {
-		req = parseRequest(requestBody(f), { blocks: served, keys: true });
+		req = parseRequest({ ...requestBody(f), ...(histories ? { histories } : {}) }, { blocks: served, keys: true });
 	} catch (err) {
 		// No kind on an Eigenbeleg (#116): fees, rewards, deposits and swaps are documented by the statement.
 		if (err instanceof NoEigenbelegNeeded) return say('form-error', t('noEigenbelegForm'));
@@ -379,7 +393,7 @@ function showResult() {
 		...Object.entries(s.quantities ?? {}).map(([asset, q]) => [t('sumQuantity', { asset }), String(q)])
 	];
 	for (const k of s.kontoauszuege) {
-		rows.push([t('sumStatement', { number: k.number }), `${k.account} (${k.method === 'archive' ? t('reconciled') : t('derived')})`]);
+		rows.push([t('sumStatement', { number: k.number }), `${k.account} (${k.method === 'archive' ? t('reconciled') : k.method === 'wallet' ? t('byWallet') : k.method === 'sum' ? t('bySum') : t('derived')})`]);
 		for (const a of k.assets) rows.push([`  ${a.asset}`, `${a.opening} → ${a.closing}${a.reconciled === true ? ' ✓' : a.reconciled === false ? t('difference') : ''}`]);
 	}
 	$('summary').replaceChildren(

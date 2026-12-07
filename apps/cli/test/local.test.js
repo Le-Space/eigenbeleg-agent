@@ -115,3 +115,27 @@ test('a Bitcoin wallet by its zpub, read from an own Esplora: one Kontoauszug na
 	assert.deepEqual(summary.kontoauszuege[0].assets.map((/** @type {any} */ a) => [a.asset, a.closing]), [['BTC', '0.0002']]);
 	assert.ok(api.calls.length > 20 && api.calls.every((c) => c.startsWith(api.url) && !c.includes(zpub)));
 });
+
+test('Monero from the wallet’s export: the Kontoauszug and the CSV, no host asked, the export in no file (#148)', async () => {
+	const { MONERO_ADDRESS, SAMPLE_TRANSFERS, cliExport } = await import('@le-space/chains/testing/monero');
+	const dir = await mkdtemp(join(tmpdir(), 'eigenbeleg-local-'));
+	const history = cliExport(SAMPLE_TRANSFERS);
+	try {
+		const { summary } = await runLocal({
+			body: { chain: 'monero', addresses: [MONERO_ADDRESS], histories: { [MONERO_ADDRESS]: history }, period: { month: '2025-05' }, document: 'kontoauszug', payer },
+			outDir: dir,
+			fetch: /** @type {typeof fetch} */ (async (/** @type {any} */ url) => assert.fail(`asked ${url}`)),
+			rates: fixedRates({ XMR: '200' }),
+			now: () => new Date('2025-07-02T10:00:00Z'),
+			today: '2025-07-02',
+			say: () => {}
+		});
+		assert.deepEqual(summary.kontoauszuege[0].assets.map((/** @type {any} */ a) => [a.asset, a.opening, a.closing, a.reconciled]), [['XMR', '3.7', '2.999939', true]]);
+		const names = (await readdir(dir)).sort();
+		assert.ok(names.includes('KA-2025-05-01.pdf') && names.some((n) => n.endsWith('.csv')), names.join(', '));
+		// The export's own lines (its header, a hash) are in no file written.
+		for (const n of names) assert.ok(!(await readFile(join(dir, n), 'latin1')).includes('running balance'), n);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});

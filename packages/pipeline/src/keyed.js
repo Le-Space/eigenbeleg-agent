@@ -19,7 +19,7 @@ import { alchemyBaseUrl, isAlchemyKey } from '@le-space/chains/alchemy';
 
 export { isAlchemyKey };
 import { CHAINS } from '@le-space/chains/registry';
-import { BLOCKS, CHAINS_VERSION } from './blocks.js';
+import { BLOCKS, CHAINS_VERSION, LOCAL_BLOCKS } from './blocks.js';
 import { evmReader } from '@le-space/chains/evm';
 
 /** @param {'ethereum' | 'base'} id @returns {import('./blocks.js').Block} */
@@ -50,14 +50,16 @@ function evmBlock(id) {
 export const KEYED_BLOCKS = { ethereum: evmBlock('ethereum'), base: evmBlock('base') };
 
 /**
- * The blocks this side can serve: the keyless ones, and the EVM ones where an
- * Alchemy key is configured.
+ * The blocks this side can serve: the keyless ones, the EVM ones where an
+ * Alchemy key is configured, and on the web UI and the CLI (`local`) those read
+ * from a file that stays on the person's machine (Monero's export, LOCAL_BLOCKS).
  *
- * @param {{ alchemyKey?: string | null }} [deps]
+ * @param {{ alchemyKey?: string | null, local?: boolean }} [deps] local: the web UI or the CLI, never the API
  * @returns {Record<string, import('./blocks.js').Block>}
  */
-export function blocksFor({ alchemyKey } = {}) {
-	return isAlchemyKey(alchemyKey) ? { ...BLOCKS, ...KEYED_BLOCKS } : BLOCKS;
+export function blocksFor({ alchemyKey, local = false } = {}) {
+	if (!local) return isAlchemyKey(alchemyKey) ? { ...BLOCKS, ...KEYED_BLOCKS } : BLOCKS;
+	return { ...BLOCKS, ...(isAlchemyKey(alchemyKey) ? KEYED_BLOCKS : {}), ...LOCAL_BLOCKS };
 }
 
 /**

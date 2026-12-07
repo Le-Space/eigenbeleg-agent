@@ -615,20 +615,19 @@ window.addEventListener('scroll', () => {
 }, { passive: true });
 window.addEventListener('hashchange', () => setTimeout(spy, 50));
 spy();
-// The hackathon wristband: shown until closed once; the browser remembers that.
-const band = $('hackathon');
+// The test-phase band: shown until closed once; the browser remembers that.
+const band = $('pilot-band');
 let bandSeen = false;
 try {
-	// 'closed-pilot': the band now says the test phase, so whoever closed the old one sees it once more.
-	bandSeen = localStorage.getItem('hackathon') === 'closed-pilot';
+	bandSeen = localStorage.getItem('pilot-band') === 'closed';
 } catch {
 	// no storage: show it every time
 }
 band.hidden = bandSeen;
-$('hackathon-close').addEventListener('click', () => {
+$('pilot-band-close').addEventListener('click', () => {
 	band.hidden = true;
 	try {
-		localStorage.setItem('hackathon', 'closed-pilot');
+		localStorage.setItem('pilot-band', 'closed');
 	} catch {
 		// then it comes back next time
 	}

@@ -469,7 +469,7 @@ test('the test phase: the band says it, the form asks for it before creating, th
 	const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
 	const { TEXTS } = await import('../src/i18n.js');
 	for (const l of /** @type {const} */ (['de', 'en'])) {
-		assert.match(TEXTS[l].hackText, /eigenbeleg@le-space\.de/);
+		assert.match(TEXTS[l].bandText, /eigenbeleg@le-space\.de/);
 		assert.match(TEXTS[l].pilotConfirm, /eigenbeleg@le-space\.de/);
 		assert.match(TEXTS[l].pilotCheck, /eigenbeleg@le-space\.de/);
 	}

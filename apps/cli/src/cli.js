@@ -24,9 +24,10 @@ const HELP = `Eigenbelege and Kontoauszüge on your own machine: no payment, not
   npm run local -- --job job.json          the request body from a file (as the API takes it)
   npm run local -- … --preview             counts and totals only, no files
 
-Options: --chain near|akash|filecoin|doichain|bitcoin|hedera|filecoin-pay|aleph (ethereum, base with --alchemy-key), --network mainnet|testnet,
+Options: --chain near|akash|filecoin|doichain|bitcoin|hedera|filecoin-pay|aleph|monero (ethereum, base with --alchemy-key), --network mainnet|testnet,
   --address (repeatable, up to ten; Bitcoin: also a wallet's zpub, ypub or xpub, read here, one Kontoauszug for the wallet;
-  an xpub with --address-type p2wpkh|p2pkh), --month YYYY-MM or --from/--to YYYY-MM-DD (finished days, at most 92),
+  an xpub with --address-type p2wpkh|p2pkh), --history FILE (Monero: the wallet's own export, the GUI's history CSV or the
+  CLI's export_transfers, one per --address in their order; read here, nothing is asked by the address), --month YYYY-MM or --from/--to YYYY-MM-DD (finished days, at most 92),
   --name and --postal (the issuer, printed on the documents; they stay on this machine),
   --document eigenbelege|kontoauszug|beide, --include fee,storage,transfer,call,swap (none by default: fees, rewards,
   deposits and swaps are documented by the Kontoauszug; name kinds to put them on an Eigenbeleg all the same), --number EB-2026-001,
@@ -68,7 +69,8 @@ const { values: v } = parseArgs({
 		'nearblocks-key': { type: 'string' },
 		'akash-indexer': { type: 'string' },
 		esplora: { type: 'string' },
-		'address-type': { type: 'string' }
+		'address-type': { type: 'string' },
+		history: { type: 'string', multiple: true }
 	}
 });
 
@@ -107,6 +109,15 @@ const body = v.job
 		};
 // --reference with --job too: the option's values replace the job's own.
 if (reference) body.reference = reference;
+// --history (Monero): each wallet's export, read from this machine, for the address in the same place; with --job too.
+if (v.history?.length) {
+	const addresses = Array.isArray(body.addresses) ? body.addresses : [];
+	if (v.history.length !== addresses.length) {
+		console.error(`Error: --history: one export per --address (${addresses.length} address(es), ${v.history.length} file(s))`);
+		process.exit(1);
+	}
+	body.histories = Object.fromEntries(await Promise.all(addresses.map(async (/** @type {string} */ a, /** @type {number} */ i) => [String(a).trim(), await readFile(/** @type {string[]} */ (v.history)[i], 'utf8')])));
+}
 
 try {
 	const { summary, files } = await runLocal({

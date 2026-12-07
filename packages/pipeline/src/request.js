@@ -6,7 +6,7 @@
 import { monthPeriod } from '@le-space/ledger';
 import { DOCUMENT_CURRENCIES } from '@le-space/eigenbeleg/document';
 import { IMAGE_LIMITS, ImageError, pdfImage } from '@le-space/pdf/image';
-import { BLOCKS } from './blocks.js';
+import { BLOCKS, LOCAL_BLOCKS } from './blocks.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const NUMBER = /^[A-Za-z0-9][A-Za-z0-9._\/-]{0,39}$/;
@@ -20,6 +20,8 @@ const KINDS = new Set(['fee', 'storage', 'transfer', 'call', 'swap']);
 const MAX_DAYS = 92;
 /** The most token contracts a request can name (#93). */
 export const MAX_TOKENS = 50;
+/** The largest wallet export (Monero) taken per address, in characters: years of a busy wallet fit. */
+export const MAX_HISTORY = 20_000_000;
 const CONTRACT = /^0x[0-9a-fA-F]{40}$/;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 /** The longest base64 text a file within the picture's limit can have. */
@@ -137,12 +139,14 @@ export function issuerLogoImage(bytes) {
  *   machine; the API leaves it out, as the server would learn every past and future address of the wallet. today: YYYY-MM-DD, for tests (default: the clock's UTC day); preview: the free POST /eigenbeleg/preview, which
  *   must not get the payer's name and address (a body with `payer` is refused) and has no format; blocks: what this side serves
  *   (the API with an Alchemy key: `blocksFor(deps)`, keyed.js), the keyless BLOCKS when not given
- * @returns {{ chain: string, network: 'mainnet' | 'testnet', addresses: string[], period: { from: string, to: string }, format: 'pdf' | 'csv' | 'json' | 'zip', document: 'eigenbelege' | 'kontoauszug' | 'beide', statementNumber: string, payer: { name: string, address: string, addresses: string[] }, number: string, includeKinds: string[], noEigenbeleg?: string, logo: boolean, chart: boolean, issuerLogo: Uint8Array | null, email: string | null, language: 'de' | 'en', documentLanguage: 'de' | 'en', currency: string, reference: Record<string, { from: string, eur: string, by: string }[]>, tokens?: string[], addressType?: string }}
+ * @returns {{ chain: string, network: 'mainnet' | 'testnet', addresses: string[], period: { from: string, to: string }, format: 'pdf' | 'csv' | 'json' | 'zip', document: 'eigenbelege' | 'kontoauszug' | 'beide', statementNumber: string, payer: { name: string, address: string, addresses: string[] }, number: string, includeKinds: string[], noEigenbeleg?: string, logo: boolean, chart: boolean, issuerLogo: Uint8Array | null, email: string | null, language: 'de' | 'en', documentLanguage: 'de' | 'en', currency: string, reference: Record<string, { from: string, eur: string, by: string }[]>, tokens?: string[], addressType?: string, histories?: Record<string, string> }}
  */
 export function parseRequest(body, { preview = false, today, blocks = BLOCKS, keys = false } = {}) {
 	if (!body || typeof body !== 'object' || Array.isArray(body)) throw new RequestError('body must be a JSON object');
 	const chain = typeof body.chain === 'string' ? body.chain : '';
 	const block = Object.hasOwn(blocks, chain) ? blocks[chain] : null;
+	// A block read from a file on the person's machine (Monero's export): the web UI and the CLI serve it, the API does not (#149).
+	if (!block && Object.hasOwn(LOCAL_BLOCKS, chain)) throw new RequestError(`${chain}: read from the wallet's own export (its history as CSV) on the web UI or with the CLI, where the file stays on your machine; the API does not take it`);
 	if (!block) throw new RequestError(`no building block for chain "${chain}" yet; see GET /blocks`);
 	const network = body.network ?? 'mainnet';
 	if (!block.networks.includes(network)) throw new RequestError(`network must be one of ${block.networks.join(', ')}`);
@@ -165,6 +169,19 @@ export function parseRequest(body, { preview = false, today, blocks = BLOCKS, ke
 	if (trimmed.some((a) => block.isKey?.(a) && a.startsWith('xpub')) && !addressType) throw new RequestError('an xpub needs addressType: p2wpkh (bc1q…) or p2pkh (1…)');
 	// One spelling per account where the source has one (Aleph: the EIP-55 checksum).
 	const addresses = block.canonical ? [...new Set(trimmed.map(block.canonical))] : trimmed;
+	// A wallet read from its own export (Monero): the export of each address, as text. Used for this request and dropped.
+	/** @type {Record<string, string>} */
+	const histories = {};
+	if (block.input === 'export') {
+		const given = body.histories;
+		if (!given || typeof given !== 'object' || Array.isArray(given)) throw new RequestError(`histories: the wallet's export per address, like { "${addresses[0].slice(0, 6)}…": "<the CSV's text>" }`);
+		for (const a of addresses) {
+			const text = Object.hasOwn(given, a) ? given[a] : undefined;
+			if (typeof text !== 'string' || !text.trim()) throw new RequestError(`histories: the wallet's export (its history as CSV) for ${a.slice(0, 8)}… is missing`);
+			if (text.length > MAX_HISTORY) throw new RequestError(`histories: the export for ${a.slice(0, 8)}… is larger than ${MAX_HISTORY / 1e6} million characters`);
+			histories[a] = text;
+		}
+	} else if (body.histories !== undefined && body.histories !== null) throw new RequestError(`histories: ${chain} is read from public data by the address; no export is taken`);
 
 	let period;
 	const p = body.period ?? {};
@@ -304,6 +321,7 @@ export function parseRequest(body, { preview = false, today, blocks = BLOCKS, ke
 		reference,
 		...(addressType ? { addressType } : {}),
 		...(tokens.length ? { tokens } : {}),
+		...(block.input === 'export' ? { histories } : {}),
 		chain,
 		network,
 		addresses,

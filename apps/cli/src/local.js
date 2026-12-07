@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // One local run of the pipeline (issue #5, #29): read the chain from the
-// public data sources, value in EUR, draw the Eigenbelege, the Kontoauszug
-// and the CSV, and write them to a directory. No payment and no API of ours:
+// public data sources (Monero: from the wallet's own export, a file here),
+// value in EUR, draw the Eigenbelege, the Kontoauszug and the CSV, and write
+// them to a directory. No payment and no API of ours:
 // name and postal address stay on this machine. The same code the web UI
 // runs in the browser and the API runs for agents.
 
@@ -52,7 +53,8 @@ export function esploraUrl(value) {
  * @returns {Promise<{ summary: any, files: string[] }>} the summary (as the API's `summary`) and the files written
  */
 export async function runLocal({ body, outDir, preview = false, alchemyKey, nearblocksKey, akashIndexer, esplora, fetch, rates, now, today, say = (l) => process.stderr.write(l + '\n') }) {
-	const blocks = blocksFor({ alchemyKey });
+	// Local: also what is read from a file on this machine (Monero's export), which the API does not take.
+	const blocks = blocksFor({ alchemyKey, local: true });
 	// A wallet's extended key is read here, on this machine (keys).
 	const req = parseRequest({ format: 'json', ...body }, { preview, today, blocks, keys: true });
 	/** @type {Record<string, Record<string, string>>} */

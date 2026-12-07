@@ -14,10 +14,11 @@ import * as bitcoin from '@le-space/chains/bitcoin-address';
 import * as hedera from '@le-space/chains/hedera';
 import * as aleph from './readers/aleph.js';
 import * as filecoinPay from './readers/filecoin-pay.js';
+import * as monero from './readers/monero.js';
 import { akashUsage } from './readers/akash-usage.js';
 
 /** The version of @le-space/chains the blocks are built on (a test holds it against the installed package). */
-export const CHAINS_VERSION = '0.14.1';
+export const CHAINS_VERSION = '0.15.0';
 
 /**
  * @typedef {object} Block
@@ -51,6 +52,9 @@ export const CHAINS_VERSION = '0.14.1';
  *   printed as the project's default, never as an exchange rate
  * @property {true} [tokens] takes a request's `tokens`: contracts of tokens not in the chain's list to put on the
  *   statement although only received (EVM, #93); a token the address sent on is on it anyway
+ * @property {'export'} [input] `export`: the account is read from the wallet's own export (Monero), handed in per address as
+ *   the request's `histories`, not from a public source; the address only names it. Such a block is in LOCAL_BLOCKS, served
+ *   by the web UI and the CLI only, where the file stays on the person's machine (#149)
  * @property {'alchemyKey'} [needs] a key only the server has (keyed.js); such a block is never in BLOCKS
  * @property {string} [consumption] what is consumed from a prepaid balance, for the monthly consumption Eigenbeleg
  *   (#116): one per account and whole finished month of the period, its usage in sums per resource, rail or deployment,
@@ -200,6 +204,33 @@ export const BLOCKS = {
 		probe: aleph.probe,
 		isAddress: aleph.isAddress,
 		canonical: aleph.canonical
+	}
+};
+
+
+/**
+ * Blocks only the web UI and the CLI serve (`blocksFor({ local: true })`): read from a file that stays on the person's
+ * machine, never from a public source. Monero: the wallet's own export (#148); the API does not take it (#149) and
+ * does not list it.
+ *
+ * @type {Record<string, Block>}
+ */
+export const LOCAL_BLOCKS = {
+	monero: {
+		name: '@le-space/chains/monero',
+		chain: 'monero',
+		networks: ['mainnet'],
+		assets: ['XMR'],
+		// Transfers and their fees are documented by the statement (#116); no Eigenbeleg.
+		kinds: [],
+		source: "the wallet's own export (the Monero GUI's history CSV or the CLI's export_transfers), read on the web UI or with the CLI; no source is asked by the address, as Monero hides amounts and parties. EUR at the day's XMR rate",
+		version: CHAINS_VERSION,
+		documents: ['kontoauszug'],
+		input: 'export',
+		read: monero.readMonero,
+		statement: monero.statementMonero,
+		probe: monero.probe,
+		isAddress: monero.isAddress
 	}
 };
 

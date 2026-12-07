@@ -175,7 +175,12 @@ test('the page has no wallet, no payment and no call to an API of ours', async (
 	assert.ok(!('alchemyKey' in body(form)) && !('nearblocksKey' in body(form)) && !/lchemy|earblocks/.test(JSON.stringify(body(form))));
 	const config = await readFile(new URL('../vite.config.js', import.meta.url), 'utf8');
 	assert.match(config, /keyedSources\(\)\.map/);
-	assert.match(src, /blocksFor\(\{ alchemyKey: key \}\)/);
+	assert.match(src, /blocksFor\(\{ alchemyKey: key, local: true \}\)/);
+	// Monero's export (#148) is read from the chosen file into the request for this run only: never in the form's
+	// request body, never kept (no storage call names it).
+	assert.ok(!('histories' in body(form)));
+	assert.match(src, /histories = \{ \[addresses\[0\]\]: await file\.text\(\) \}/);
+	assert.doesNotMatch(src, /localStorage[^\n]*histor/i);
 	// Without a key the keyless blocks are what the page serves; the keyed ones can be chosen and ask for the key.
 	const { describeBlocks } = await import('@eigenbeleg/pipeline/blocks');
 	assert.ok(describeBlocks().length > 0 && !describeBlocks().some((b) => b.needs), 'the keyless blocks need no key');

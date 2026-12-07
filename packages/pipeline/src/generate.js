@@ -52,7 +52,7 @@ export async function generate(req, deps = {}, { preview = false, onProgress } =
 	const dataSource = deps.endpoints?.[req.chain] ? block.dataSource?.(deps.endpoints[req.chain]) : undefined;
 	/** @type {import('@le-space/ledger').LedgerEntry[]} */
 	const entries = [];
-	/** @type {{ account: string, opening: Record<string, string>, closing: Record<string, string>, method: 'archive' | 'derived', at: any, contracts?: Record<string, string> }[]} */
+	/** @type {{ account: string, opening: Record<string, string>, closing: Record<string, string>, method: 'archive' | 'derived' | 'wallet' | 'sum', at: any, contracts?: Record<string, string> }[]} */
 	const balances = [];
 	// The monthly consumption Eigenbelege (#116): per account and whole month of the period, with the Eigenbelege.
 	const months = wantBelege && block.consumption ? wholeMonths(req.period) : [];
@@ -63,11 +63,11 @@ export async function generate(req, deps = {}, { preview = false, onProgress } =
 		onProgress?.({ step: 'read', account: accountOf(account), index, count: req.addresses.length });
 		if (months.length && block.usage) apart.push(...(await block.usage({ ...read, account, months })));
 		if (wantStatement && block.statement) {
-			const st = await block.statement({ ...read, account });
+			const st = await block.statement({ ...read, account, ...(req.histories ? { history: req.histories[account] } : {}) });
 			entries.push(...st.entries);
 			// `contracts`: a token not in the list by its contract (EVM, #93), also one without a booking in the period.
 			balances.push({ account: accountOf(account), opening: st.opening, closing: st.closing, method: st.method, at: st.at, ...(st.contracts ? { contracts: st.contracts } : {}) });
-		} else entries.push(...(await block.read({ ...read, account })));
+		} else entries.push(...(await block.read({ ...read, account, ...(req.histories ? { history: req.histories[account] } : {}) })));
 	}
 	onProgress?.({ step: 'rates' });
 	// An asset no price source quotes (DOI) is valued by the request's reference value and by nothing else: with

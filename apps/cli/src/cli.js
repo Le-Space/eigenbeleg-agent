@@ -24,7 +24,7 @@ const HELP = `Eigenbelege and Kontoauszüge on your own machine: no payment, not
   npm run local -- --job job.json          the request body from a file (as the API takes it)
   npm run local -- … --preview             counts and totals only, no files
 
-Options: --chain near|akash|filecoin|doichain|bitcoin|hedera|filecoin-pay|aleph|monero (ethereum, base with --alchemy-key), --network mainnet|testnet,
+Options: --chain near|akash|filecoin|doichain|bitcoin|hedera|solana|filecoin-pay|aleph|monero (ethereum, base with --alchemy-key), --network mainnet|testnet,
   --address (repeatable, up to ten; Bitcoin: also a wallet's zpub, ypub or xpub, read here, one Kontoauszug for the wallet;
   an xpub with --address-type p2wpkh|p2pkh), --history FILE (Monero: the wallet's own export, the GUI's history CSV or the
   CLI's export_transfers, one per --address in their order; read here, nothing is asked by the address), --month YYYY-MM or --from/--to YYYY-MM-DD (finished days, at most 92),

@@ -3,10 +3,11 @@
 // before the first request and builds its Content-Security-Policy from it, so
 // the page can reach no other host (Doichain's ElectrumX servers are wss:// origins). A test holds it against the URLs in the
 // packages. Explorer links (nearblocks.io, mintscan.io, filfox.info/en,
-// explorer.aleph.cloud) are only printed on the documents, never fetched.
+// explorer.aleph.cloud, explorer.solana.com) are only printed on the documents, never fetched.
 
 import { DOICHAIN } from '@le-space/chains/doichain-chain';
 import { NETWORKS as HEDERA } from '@le-space/chains/hedera';
+import { NETWORKS as SOLANA } from '@le-space/chains/solana';
 
 /**
  * @typedef {object} Source
@@ -40,6 +41,7 @@ export function dataSources({ akashIndexer = 'https://console-api.akash.network'
 		{ origin: 'https://mempool.space', chain: 'bitcoin', learns: 'addresses', what: 'Bitcoin transactions and balance (the Esplora API at mempool.space); for a wallet given by its xpub, ypub or zpub, the addresses derived from it on your machine – the key itself stays there, but the API can tell the addresses belong together' },
 		{ origin: new URL(HEDERA.mainnet.api).origin, chain: 'hedera', learns: 'addresses', what: 'Hedera mainnet transactions and balances (the public Mirror Node)' },
 		{ origin: new URL(HEDERA.testnet.api).origin, chain: 'hedera', learns: 'addresses', what: 'Hedera testnet transactions and balances (the public Mirror Node)' },
+		{ origin: new URL(SOLANA.mainnet.rpc).origin, chain: 'solana', learns: 'addresses', what: 'Solana transactions, balances and token accounts (the public JSON-RPC node of mainnet)' },
 		{ origin: 'https://api.kraken.com', chain: 'rates', learns: 'assets', what: 'EUR rates where CoinGecko has none (Kraken, the day\'s open)' },
 		{ origin: 'https://api.coingecko.com', chain: 'rates', learns: 'assets', what: 'EUR rates (CoinGecko, the price at 00:00 UTC)' },
 		{ origin: 'https://data-api.ecb.europa.eu', chain: 'rates', learns: 'assets', what: 'EUR per USD, for Aleph credits, and the euro in the documents\' currency when it is not EUR (ECB reference rate)' },

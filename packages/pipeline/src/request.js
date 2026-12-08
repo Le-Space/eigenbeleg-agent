@@ -305,10 +305,13 @@ export function parseRequest(body, { preview = false, today, blocks = BLOCKS, ke
 	/** @type {string[]} */
 	let tokens = [];
 	if (body.tokens !== undefined && body.tokens !== null) {
-		if (!block.tokens) throw new RequestError(`tokens: ${chain} takes no token contracts; Ethereum and Base do`);
-		if (!Array.isArray(body.tokens) || body.tokens.length > MAX_TOKENS) throw new RequestError(`tokens: up to ${MAX_TOKENS} token contracts, like ["0x…"]`);
-		for (const t of body.tokens) if (typeof t !== 'string' || !CONTRACT.test(t.trim())) throw new RequestError(`tokens: a contract is 0x and 40 hex digits, not ${String(t).slice(0, 50)}`);
-		tokens = [...new Set(body.tokens.map((/** @type {string} */ t) => t.trim().toLowerCase()))];
+		if (!block.tokens) throw new RequestError(`tokens: ${chain} takes no token contracts; Ethereum, Base and Solana do`);
+		// A Solana mint is base58, so its case counts; an EVM contract is taken in lower case.
+		const isToken = block.isToken ?? ((/** @type {string} */ t) => CONTRACT.test(t));
+		const like = block.isToken ? 'a mint address (base58)' : '0x and 40 hex digits';
+		if (!Array.isArray(body.tokens) || body.tokens.length > MAX_TOKENS) throw new RequestError(`tokens: up to ${MAX_TOKENS} token contracts, like ["${block.isToken ? '…' : '0x…'}"]`);
+		for (const t of body.tokens) if (typeof t !== 'string' || !isToken(t.trim())) throw new RequestError(`tokens: a contract is ${like}, not ${String(t).slice(0, 50)}`);
+		tokens = [...new Set(body.tokens.map((/** @type {string} */ t) => (block.isToken ? t.trim() : t.trim().toLowerCase())))];
 	}
 
 	// A reference value is the issuer's figure in EUR; in another currency it is taken times the euro in it on the day (generate).

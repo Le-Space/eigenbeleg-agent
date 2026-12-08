@@ -468,10 +468,12 @@ test('GET /llms.txt tells agents what is sold, the price and the x402 steps', as
 		assert.match(text, /## Choices to settle with the person[\s\S]*tell them the default you will use[\s\S]*Currency\*\* \(`currency`, EUR by default\)[\s\S]*Bank of Russia[\s\S]*`logo`, off by default[\s\S]*not the person's company logo[\s\S]*`chart`, on by default/);
 		assert.match(text, /PAYMENT-REQUIRED[\s\S]*PAYMENT-SIGNATURE[\s\S]*PAYMENT-RESPONSE/);
 		assert.match(text, /web UI at https:\/\/eigenbeleg\.example\.org\/ui\/ instead: it does everything in their browser/);
-		assert.match(text, /"chain": "near" \| "akash" \| "filecoin" \| "doichain" \| "bitcoin" \| "hedera" \| "filecoin-pay" \| "aleph"/);
+		assert.match(text, /"chain": "near" \| "akash" \| "filecoin" \| "doichain" \| "bitcoin" \| "hedera" \| "solana" \| "filecoin-pay" \| "aleph"/);
 		assert.match(text, /- aleph \(Aleph Cloud credits/);
 		// Hedera: by the account id, and the fees of topic messages as entries of their own.
 		assert.match(text, /- hedera \(HBAR and USDC, by the account id 0\.0\.…[^\n]*public Mirror Node[^\n]*topic of the Consensus Service/);
+		// Solana: by the address, the token accounts read with it, another token by its mint without a value.
+		assert.match(text, /- solana \(SOL, EURC and USDC, by the wallet's address in base58[^\n]*public JSON-RPC node[^\n]*token accounts[^\n]*by its mint and without a value/);
 		// The issuer's own logo: the field, its limits, and that it is the user's own file.
 		assert.match(text, /"issuerLogo": "iVBORw0KGgo…"/);
 		assert.match(text, /- issuerLogo: the logo of the person or company the documents are for[^\n]*PNG or JPEG[^\n]*at most 512 kB[^\n]*Never logged[^\n]*a subscription with Eigenbelege[^\n]*which keeps the picture encrypted[^\n]*statements alone keeps none[^\n]*The free preview takes it too[^\n]*never fetch a logo from the web yourself/);

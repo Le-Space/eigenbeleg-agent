@@ -140,6 +140,11 @@ footer nav { display: flex; gap: 0.4rem 1.1rem; flex-wrap: wrap; }
 .legal p { margin: 0 0 0.5rem; }
 footer p { margin: 0.5rem 0 0; }
 footer .mono { font-family: var(--mono); }
+/* "Gebaut mit [heart] Le Space": mark and name one link, the mark at the variant's minimum of 22 px. */
+footer .made { display: flex; align-items: center; gap: 0.4rem; }
+footer .made a { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 24px; color: var(--fg); text-decoration: none; }
+footer .made a:hover { text-decoration: underline; }
+footer .made svg { flex: none; }
 [hidden] { display: none !important; }
 @media (max-width: 30rem) { .summary { grid-template-columns: 1fr; } .summary dd { margin-bottom: 0.4rem; } }
 

@@ -12,13 +12,14 @@ import * as filecoin from '@le-space/chains/filecoin';
 import * as doichain from '@le-space/chains/doichain';
 import * as bitcoin from '@le-space/chains/bitcoin-address';
 import * as hedera from '@le-space/chains/hedera';
+import * as solana from '@le-space/chains/solana';
 import * as aleph from './readers/aleph.js';
 import * as filecoinPay from './readers/filecoin-pay.js';
 import * as monero from './readers/monero.js';
 import { akashUsage } from './readers/akash-usage.js';
 
 /** The version of @le-space/chains the blocks are built on (a test holds it against the installed package). */
-export const CHAINS_VERSION = '0.15.0';
+export const CHAINS_VERSION = '0.16.0';
 
 /**
  * @typedef {object} Block
@@ -51,7 +52,9 @@ export const CHAINS_VERSION = '0.15.0';
  * @property {Record<string, string>} [referenceDefault] EUR per unit where the request gives no reference value (DOI: 0.04),
  *   printed as the project's default, never as an exchange rate
  * @property {true} [tokens] takes a request's `tokens`: contracts of tokens not in the chain's list to put on the
- *   statement although only received (EVM, #93); a token the address sent on is on it anyway
+ *   statement although only received (EVM, #93; Solana: mints); a token the address sent on is on it anyway
+ * @property {(t: string) => boolean} [isToken] what a token in `tokens` looks like, where it is no EVM contract (0x and
+ *   40 hex digits, taken in lower case): a Solana mint is base58 and kept as written
  * @property {'export'} [input] `export`: the account is read from the wallet's own export (Monero), handed in per address as
  *   the request's `histories`, not from a public source; the address only names it. Such a block is in LOCAL_BLOCKS, served
  *   by the web UI and the CLI only, where the file stays on the person's machine (#149)
@@ -160,6 +163,24 @@ export const BLOCKS = {
 		probe: hedera.probe,
 		isAddress: hedera.isAddress,
 		canonical: hedera.canonical
+	},
+	solana: {
+		name: '@le-space/chains/solana',
+		chain: 'solana',
+		networks: ['mainnet'],
+		assets: ['SOL', 'SPL tokens (EURC, USDC)', 'other SPL tokens, by mint'],
+		// The fee of every transaction the wallet paid for, as an entry of its own, and what was sent or received:
+		// SOL, and the tokens of the wallet's token accounts. Network fees are documented by the statement.
+		kinds: ['fee', 'transfer'],
+		source: "Solana JSON-RPC (the network's public node), no key, by the wallet's address (base58); its token accounts read with it. EUR at the day's SOL or EURC/USDC rate",
+		version: CHAINS_VERSION,
+		tokens: true,
+		isToken: solana.isAddress,
+		read: solana.readSolana,
+		statement: solana.statementSolana,
+		probe: solana.probe,
+		isAddress: solana.isAddress,
+		canonical: solana.canonical
 	},
 	'filecoin-pay': {
 		name: '@le-space/chains/filecoin-pay',

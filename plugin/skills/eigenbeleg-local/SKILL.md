@@ -106,7 +106,7 @@ passed as a file with `--job job.json`.
 
 ## Options
 
-- `--chain`: `near`, `akash`, `filecoin`, `doichain`, `bitcoin`, `hedera`, `filecoin-pay` (a payer's balance in
+- `--chain`: `near`, `akash`, `filecoin`, `doichain`, `bitcoin`, `hedera`, `solana`, `filecoin-pay` (a payer's balance in
   the Filecoin Pay contract: one finished month), `aleph`; `ethereum` and `base` only
   with `--alchemy-key` (or `ALCHEMY_KEY` in the environment), the person's own;
   `monero` with `--history FILE`: the wallet's own exported history (the Monero

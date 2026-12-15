@@ -324,8 +324,9 @@ test('the paid API is for businesses only; the terms are on the page in both lan
 	assert.match(TEXTS.de.payNote, new RegExp(`inkl. ${VAT} % USt`));
 	assert.match(TEXTS.en.payNote, new RegExp(`${VAT}% German VAT`));
 	// Section 6 of the privacy policy names every payment network, not NEAR alone.
-	assert.match(html, /auf der gewählten Blockchain \(NEAR, Base oder Ethereum\)/);
-	assert.match(html, /on the chosen blockchain \(NEAR, Base or Ethereum\)/);
+	assert.match(html, /auf der gewählten Blockchain \(NEAR, Base, Ethereum oder Hedera\)/);
+	assert.match(html, /Hedera-Journal geführt wird, steht dort je Zahlung Transaktion, Asset und Betrag, nie das zahlende Konto/);
+	assert.match(html, /on the chosen blockchain \(NEAR, Base, Ethereum or Hedera\)/);
 });
 
 test('help and support: the addresses, what to send, never a secret, and the private way for weaknesses, in both languages', async () => {

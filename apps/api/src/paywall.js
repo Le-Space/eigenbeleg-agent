@@ -12,6 +12,11 @@
 //           server's EVM relayer (EVM_RELAYER_KEY) submits it and pays the
 //           gas, so the payer needs no ETH. Ethereum's gas costs more than a
 //           cheap document, so each network may have its own price.
+//         - hedera:mainnet: USDC (HTS token 0.0.456858) only. The client signs a
+//           TransferTransaction whose fee payer is the facilitator's account;
+//           a hosted facilitator (HEDERA_FACILITATOR_URL, default Blocky402's
+//           mainnet) verifies it, pays the fee and submits it. This server holds
+//           no Hedera key for payments.
 //         `near` is the old name of this mode with one NEAR network.
 //         - a chain's own coin (DOI on Doichain, onchain.js; only with PAY_DOI=on
 //           and DOI_PAY_TO or DOI_XPUB; switched off until further notice): a plain
@@ -79,8 +84,15 @@ export const NETWORKS = {
 	// Production takes testnet USDC only on its own test route, for testnet data (createTestnetPaywall).
 	'near:testnet': { name: 'NEAR testnet', asset: 'USDC (NEP-141, testnet)', family: 'near', testnet: true },
 	'eip155:8453': { name: 'Base', asset: 'USDC (ERC-20, EIP-3009)', family: 'evm', chain: 'base', alchemy: 'base-mainnet' },
-	'eip155:1': { name: 'Ethereum', asset: 'USDC (ERC-20, EIP-3009)', family: 'evm', chain: 'mainnet', alchemy: 'eth-mainnet' }
+	'eip155:1': { name: 'Ethereum', asset: 'USDC (ERC-20, EIP-3009)', family: 'evm', chain: 'mainnet', alchemy: 'eth-mainnet' },
+	// USDC only: HBAR would need a market rate at the moment of payment (prices.js has USD prices).
+	'hedera:mainnet': { name: 'Hedera', asset: 'USDC (HTS token 0.0.456858)', family: 'hedera' }
 };
+
+/** Hedera on the main route: its network and the hosted facilitator that settles it. */
+export const HEDERA_MAINNET = 'hedera:mainnet';
+/** Blocky402's hosted mainnet facilitator (GET /supported names hedera:mainnet and its fee payer). */
+export const HEDERA_MAINNET_FACILITATOR = 'https://api.blocky402.com';
 
 /**
  * @param {object} c
@@ -119,6 +131,14 @@ export const NETWORKS = {
  * @param {() => Date} [c.onchain.now]
  * @param {boolean} [c.production] a production build (release.js): mainnet payments only
  * @param {boolean} [c.allowTestnet] EIGENBELEG_DEV_TESTNET=1: testnet payments, outside production only
+ * @param {object} [c.hedera] hedera:mainnet in PAY_NETWORKS
+ * @param {string} [c.hedera.payTo] HEDERA_PAY_TO: the Hedera account (0.0.x) that receives the USDC; it must be associated with USDC
+ * @param {string} [c.hedera.facilitatorUrl] HEDERA_FACILITATOR_URL; default Blocky402's mainnet
+ * @param {string} [c.hedera.apiKey] HEDERA_FACILITATOR_API_KEY: sent as X-Api-Key, where the facilitator asks for one
+ * @param {any} [c.hedera.facilitator] a test's facilitator client instead of the HTTP one
+ * @param {(sale: { tx: string, asset: string, amount: string, what: string, usd?: string }) => unknown} [c.hedera.onSettled]
+ *   called once for each payment settled on Hedera (the agent's ledger, hedera-ledger.js); not awaited. It is not told
+ *   who paid: a customer's account is not written into the public ledger.
  * @returns {Promise<{ middleware: import('express').RequestHandler | null, info: Record<string, unknown>, step?: import('express').RequestHandler }>}
  */
 export async function createPaywall(c) {
@@ -185,15 +205,50 @@ export async function createPaywall(c) {
 	const timeout = c.timeoutSeconds ?? 300;
 
 	const facilitator = new x402Facilitator();
-	const server = new x402ResourceServer({
-		verify: (p, r) => facilitator.verify(p, r),
-		settle: (p, r) => facilitator.settle(p, r),
-		getSupported: async () => facilitator.getSupported()
-	});
+	/** This server as the facilitator (NEAR, EVM, a chain's coin), and a hosted one for Hedera. @type {any[]} */
+	const facilitators = [
+		{
+			verify: (/** @type {any} */ p, /** @type {any} */ r) => facilitator.verify(p, r),
+			settle: (/** @type {any} */ p, /** @type {any} */ r) => facilitator.settle(p, r),
+			getSupported: async () => facilitator.getSupported()
+		}
+	];
 	/** The networks and their recipients; the price of each is set per request (below). @type {{ network: string, payTo: string }[]} */
 	const offers = [];
 	/** @type {Record<string, string>} */
 	const relayers = {};
+	/** The hosted facilitator per network, where it is not this server. @type {Record<string, string>} */
+	const hosted = {};
+	/** @type {[string, any][]} */
+	const schemes = [];
+
+	if (networks.includes(HEDERA_MAINNET)) {
+		const payTo = c.hedera?.payTo ?? '';
+		if (!HEDERA_ACCOUNT.test(payTo)) throw new Error(`${HEDERA_MAINNET} needs HEDERA_PAY_TO, a Hedera account id (0.0.x) associated with USDC`);
+		const url = c.hedera?.facilitatorUrl ?? HEDERA_MAINNET_FACILITATOR;
+		if (!/^https:\/\//.test(url) || TEST_HOST.test(url)) throw new Error('HEDERA_FACILITATOR_URL must be a mainnet facilitator over https (its host names no testnet)');
+		const [{ HTTPFacilitatorClient }, { ExactHederaScheme }] = await Promise.all([import('@x402/core/server'), import('@x402/hedera/exact/server')]);
+		const apiKey = c.hedera?.apiKey;
+		const auth = apiKey ? { 'X-Api-Key': apiKey } : null;
+		facilitators.push(c.hedera?.facilitator ?? new HTTPFacilitatorClient({ url, ...(auth ? { createAuthHeaders: async () => ({ verify: auth, settle: auth, supported: auth }) } : {}) }));
+		// "$0.005" becomes the network's default USD asset, mainnet USDC; the scheme adds the facilitator's fee payer.
+		schemes.push([HEDERA_MAINNET, new ExactHederaScheme()]);
+		offers.push({ network: HEDERA_MAINNET, payTo });
+		hosted[HEDERA_MAINNET] = url;
+	}
+
+	const server = new x402ResourceServer(facilitators);
+	for (const [network, scheme] of schemes) server.register(/** @type {any} */ (network), scheme);
+	if (c.hedera?.onSettled && hosted[HEDERA_MAINNET]) {
+		const onSettled = c.hedera.onSettled;
+		// After the money moved: tell the ledger, without the payer, and do not make the payer wait for it.
+		server.onAfterSettle(async ({ requirements, result }) => {
+			if (requirements.network !== HEDERA_MAINNET || !result.success || !result.transaction) return;
+			void Promise.resolve()
+				.then(() => onSettled({ tx: result.transaction, asset: requirements.asset, amount: requirements.amount, what: 'documents', usd: usdOf(requirements.asset, requirements.amount) }))
+				.catch(() => {});
+		});
+	}
 
 	for (const network of networks.filter((n) => NETWORKS[/** @type {keyof typeof NETWORKS} */ (n)].family === 'near')) {
 		if (!c.payTo) throw new Error(`${network} needs PAY_TO (the NEAR account that receives the USDC)`);
@@ -273,7 +328,8 @@ export async function createPaywall(c) {
 			gasless: true,
 			accepts: offers.map((o) => {
 				const meta = NETWORKS[/** @type {keyof typeof NETWORKS} */ (o.network)];
-				return { network: o.network, name: meta.name, asset: meta.asset, price: priceOf(o.network, 'eigenbelege'), prices: perDocument((d) => priceOf(o.network, d)), payTo: o.payTo, relayer: relayers[o.network], gasless: true };
+				const by = hosted[o.network] ? { facilitator: hosted[o.network] } : { relayer: relayers[o.network] };
+				return { network: o.network, name: meta.name, asset: meta.asset, price: priceOf(o.network, 'eigenbelege'), prices: perDocument((d) => priceOf(o.network, d)), payTo: o.payTo, ...by, gasless: true };
 			}),
 			// A chain's own coin, where offered: its own scheme, two steps, no relayer (onchain.js).
 			...(offered && onchain ? { coins: [onchain.info] } : {}),

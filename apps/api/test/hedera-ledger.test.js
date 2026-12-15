@@ -154,3 +154,13 @@ test('a Hedera payer\'s ENS name: only for an account with a real EVM address wh
 	assert.equal(await nameOf('buyer.eth'), null);
 	assert.deepEqual(asked, [evm]);
 });
+
+test('on mainnet a sale\'s entry never names the payer', async () => {
+	const sent = [];
+	const ledger = createHederaLedger({ network: 'hedera:mainnet', accountId: AGENT, topicId: TOPIC, fetch: async () => new Response('no', { status: 404 }), submit: async (m) => void sent.push(m), log: () => {} });
+	assert.equal(ledger.info.hashscan.account, `https://hashscan.io/mainnet/account/${AGENT}`);
+	await ledger.record({ kind: 'revenue', tx: '0.0.10571514@1796472000.000000001', asset: '0.0.456858', amount: '100000', counterparty: '0.0.5678', what: 'documents' });
+	const entry = JSON.parse(sent[0]);
+	assert.equal(entry.counterparty, undefined);
+	assert.ok(!sent[0].includes('0.0.5678'));
+});

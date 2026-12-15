@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The agent's books on Hedera: a revenue and cost ledger anybody can check.
 //
-// The agent is the Hedera account the test route is paid to (TESTNET_HEDERA_PAY_TO). It earns
+// The agent is the Hedera account that is paid: on testnet the test route's (TESTNET_HEDERA_PAY_TO),
+// on mainnet the main route's (HEDERA_PAY_TO), whose entries never name the payer. It earns
 // what x402 payers send it, and it spends: every entry it writes is a message on a Hedera
 // Consensus Service topic of its own, and the network fee of each message is paid from its
 // account. Those fees are the agent's own input costs.
@@ -282,7 +283,9 @@ export function createHederaLedger({ accountId, topicId, key, keyType, network =
 		async record(entry) {
 			if (!send) return null;
 			try {
-				const id = await send(ledgerMessage(entry));
+				// On mainnet the payers are customers: a sale's entry never names who paid.
+				const said = network === 'hedera:mainnet' && entry.kind === 'revenue' ? { ...entry, counterparty: undefined } : entry;
+				const id = await send(ledgerMessage(said));
 				cache = null;
 				return id ?? null;
 			} catch (e) {

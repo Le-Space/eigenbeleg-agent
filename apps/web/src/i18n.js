@@ -18,6 +18,8 @@ const ETH = priceFor('eip155:1');
 const NEAR_KA = priceFor('near:mainnet', 'kontoauszug');
 const BASE_KA = priceFor('eip155:8453', 'kontoauszug');
 const ETH_KA = priceFor('eip155:1', 'kontoauszug');
+const HEDERA = priceFor('hedera:mainnet');
+const HEDERA_KA = priceFor('hedera:mainnet', 'kontoauszug');
 /** The subscription's year (a Kontoauszug by default): on NEAR and Base, and on Ethereum. */
 const YEAR = { kontoauszug: timesMonths(NEAR_KA), eigenbelege: timesMonths(NEAR), beide: timesMonths(priceFor('near:mainnet', 'beide')) };
 const YEAR_ETH = { kontoauszug: timesMonths(ETH_KA), eigenbelege: timesMonths(ETH), beide: timesMonths(priceFor('eip155:1', 'beide')) };
@@ -69,6 +71,9 @@ const de = {
 	payEvmHow: 'Eine signierte EIP-3009-Überweisung; unser Relayer trägt das Gas; nur wo angeboten',
 	payDoiHow: 'Eine signierte Doichain-Transaktion oder per QR-Code aus der Wallet; die Dokumente nach 1 Bestätigung (rund 10 Minuten)',
 	payEthHow: 'Wie Base; teurer, weil das Gas auf Ethereum ein Vielfaches kostet; nur wo angeboten',
+	payHederaHow: 'Eine signierte TransferTransaction; der Facilitator trägt die Gebühr; nur wo angeboten',
+	payHederaPrice: priced(HEDERA, 'de'),
+	payHederaStatement: priced(HEDERA_KA, 'de'),
 	payNearPrice: priced(NEAR, 'de'),
 	payBasePrice: priced(BASE, 'de'),
 	payEthPrice: priced(ETH, 'de'),
@@ -297,6 +302,9 @@ const en = {
 	payEvmHow: 'One signed EIP-3009 transfer; our relayer pays the gas; only where offered',
 	payDoiHow: 'A signed Doichain transaction, or from a wallet by QR code; the documents after 1 confirmation (about 10 minutes)',
 	payEthHow: 'As on Base; dearer, because gas on Ethereum costs many times more; only where offered',
+	payHederaHow: 'One signed TransferTransaction; the facilitator pays the fee; only where offered',
+	payHederaPrice: priced(HEDERA, 'en'),
+	payHederaStatement: priced(HEDERA_KA, 'en'),
 	payNearPrice: priced(NEAR, 'en'),
 	payBasePrice: priced(BASE, 'en'),
 	payEthPrice: priced(ETH, 'en'),

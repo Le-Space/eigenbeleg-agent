@@ -65,7 +65,47 @@ test('settings are checked before anything listens', async () => {
 	await assert.rejects(createPaywall({ mode: 'x402', networks: ['eip155:8453'], payToEvm: '0x1111111111111111111111111111111111111111', evmRelayerKey: 'abc' }), /EVM_RELAYER_KEY/);
 	await assert.rejects(createPaywall({ mode: 'near', networks: ['near:mainnet'] }), /PAY_TO/);
 	await assert.rejects(createPaywall({ mode: /** @type {any} */ ('stripe') }), /unknown PAYWALL/);
-	assert.deepEqual(Object.keys(NETWORKS), ['near:mainnet', 'near:testnet', 'eip155:8453', 'eip155:1']);
+	assert.deepEqual(Object.keys(NETWORKS), ['near:mainnet', 'near:testnet', 'eip155:8453', 'eip155:1', 'hedera:mainnet']);
+	await assert.rejects(createPaywall({ mode: 'x402', networks: ['hedera:mainnet'] }), /HEDERA_PAY_TO/);
+	await assert.rejects(createPaywall({ mode: 'x402', networks: ['hedera:mainnet'], hedera: { payTo: '0.0.1234', facilitatorUrl: 'https://api.testnet.blocky402.com' } }), /mainnet facilitator/);
+	await assert.rejects(createPaywall({ mode: 'x402', networks: ['hedera:mainnet'], hedera: { payTo: '0.0.1234', facilitatorUrl: 'http://facilitator.example.com' } }), /mainnet facilitator/);
+});
+
+test('Hedera mainnet on the main route: USDC only, settled by the hosted facilitator; the ledger hears of it without the payer', async () => {
+	const { HEDERA_MAINNET_FACILITATOR } = await import('../src/paywall.js');
+	/** What Blocky402's mainnet answers at GET /supported; it settles nothing here. */
+	const settled = [];
+	const facilitator = {
+		verify: async () => ({ isValid: true, payer: '0.0.5678' }),
+		settle: async (/** @type {any} */ p, /** @type {any} */ r) => (settled.push(r), { success: true, transaction: '0.0.10571514@1796472000.000000001', network: 'hedera:mainnet', payer: '0.0.5678' }),
+		getSupported: async () => ({ kinds: [{ x402Version: 2, scheme: 'exact', network: 'hedera:mainnet', extra: { feePayer: '0.0.10571514' } }], extensions: [], signers: { 'hedera:*': ['0.0.10571514'] } })
+	};
+	const sales = [];
+	const pw = await createPaywall({ mode: 'x402', production: true, networks: ['hedera:mainnet'], hedera: { payTo: '0.0.1234', facilitator, onSettled: (s) => sales.push(s) } });
+	assert.deepEqual(/** @type {any} */ (pw.info.accepts).map((/** @type {any} */ a) => [a.network, a.asset, a.price, a.prices.beide, a.payTo, a.facilitator, a.relayer]), [
+		['hedera:mainnet', 'USDC (HTS token 0.0.456858)', '$0.005', '$0.105', '0.0.1234', HEDERA_MAINNET_FACILITATOR, undefined]
+	]);
+	const app = express();
+	app.post('/eigenbeleg', express.json(), /** @type {any} */ (pw.middleware), (_req, res) => res.json({ ok: true }));
+	const server = app.listen(0, '127.0.0.1');
+	await new Promise((r) => server.once('listening', r));
+	try {
+		const { port } = /** @type {any} */ (server.address());
+		const post = (/** @type {object} */ body, headers = {}) => fetch(`http://127.0.0.1:${port}/eigenbeleg`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+		const required = (/** @type {Response} */ r) => JSON.parse(Buffer.from(r.headers.get('payment-required') ?? '', 'base64').toString());
+		const unpaid = await post({ document: 'kontoauszug' });
+		assert.equal(unpaid.status, 402);
+		// USDC only, no HBAR; the offer names the facilitator's fee payer.
+		assert.deepEqual(required(unpaid).accepts.map((/** @type {any} */ a) => [a.scheme, a.network, a.asset, a.amount, a.payTo, a.extra.feePayer]), [['exact', 'hedera:mainnet', '0.0.456858', '100000', '0.0.1234', '0.0.10571514']]);
+		const offer = required(unpaid).accepts[0];
+		const paid = await post({ document: 'kontoauszug' }, { 'PAYMENT-SIGNATURE': Buffer.from(JSON.stringify({ x402Version: 2, resource: required(unpaid).resource, accepted: offer, payload: { transaction: 'AAAA' } })).toString('base64') });
+		assert.equal(paid.status, 200);
+		assert.deepEqual(settled.map((r) => [r.asset, r.amount, r.payTo]), [['0.0.456858', '100000', '0.0.1234']]);
+		await new Promise((r) => setTimeout(r, 10));
+		assert.deepEqual(sales, [{ tx: '0.0.10571514@1796472000.000000001', asset: '0.0.456858', amount: '100000', what: 'documents', usd: '0.1' }]);
+	} finally {
+		server.close();
+	}
 });
 
 test('the test route\'s paywall: near:testnet only, testnet accounts only, off without TESTNET_PAY_TO', async () => {

@@ -43,7 +43,9 @@ flowchart LR
 | A Hedera wallet for the buyer agent | [`apps/agent/src/payer.js`](../apps/agent/src/payer.js) | signs the transfer, USDC or HBAR, never above its budget; the receipt links HashScan |
 | Setup | [`scripts/hedera-setup.js`](../scripts/hedera-setup.js) | shows the account's state, creates the topic, associates USDC |
 
-Payments are on the **test route** only. The main route `POST /eigenbeleg` sells to businesses under terms of business and takes mainnet payments; testnet money never buys a mainnet document there (the test route refuses anything but testnet addresses before the 402, and marks every PDF TESTNET).
+The hackathon entry runs on the **test route**. Since the event, the main route `POST /eigenbeleg` also takes **Hedera mainnet** (`hedera:mainnet` in `PAY_NETWORKS`): USDC only (HTS token `0.0.456858`) at the published prices, to `HEDERA_PAY_TO`, settled by a hosted facilitator (default Blocky402's mainnet, `https://api.blocky402.com`; `HEDERA_FACILITATOR_API_KEY` where it asks for a key). No HBAR there: HBAR would need a market rate at the moment of payment. The main route sells to businesses under terms of business; testnet money never buys a mainnet document (the test route refuses anything but testnet addresses before the 402, and marks every PDF TESTNET).
+
+**The ledger on mainnet.** With `HEDERA_LEDGER_NETWORK=mainnet` the ledger is the books of `HEDERA_PAY_TO`, and each sale on the main route is an entry there, **without the payer**: the customers are businesses, and the public ledger does not list who they are. A production build with `HEDERA_PAY_TO` refuses a ledger on testnet, and the paid rate input (test USDC on Base Sepolia) runs only beside the testnet ledger. One instance shows one ledger at `GET /ledger`; the testnet ledger of the hackathon stays readable on HashScan.
 
 ## The economic model
 

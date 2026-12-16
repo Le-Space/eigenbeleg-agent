@@ -7,15 +7,16 @@
 //   node scripts/ens-records.js --json       the same as JSON
 //
 // Reads ENS_NAME, ENS_NETWORK (sepolia, the default, or mainnet), ENS_RPC_URL (else a public RPC),
-// PUBLIC_URL and the test route's settings (TESTNET_HEDERA_PAY_TO, TESTNET_HEDERA_HBAR_PER_USD,
-// TESTNET_PAY_TO) from the environment or .env.
+// PUBLIC_URL and the settings of the route the name states from the environment or .env: on mainnet
+// the main route (PAY_NETWORKS, PAY_TO, PAY_TO_EVM, HEDERA_PAY_TO), on Sepolia the test route
+// (TESTNET_HEDERA_PAY_TO, TESTNET_HEDERA_HBAR_PER_USD, TESTNET_PAY_TO).
 
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
 import { compareRecords, ensAppUrl, ensName, readAgent } from '@eigenbeleg/ens';
 
-import { expectedRecords } from '../apps/api/src/ens-card.js';
+import { ensRoute, expectedRecords } from '../apps/api/src/ens-card.js';
 
 try {
 	for (const line of readFileSync(new URL('../.env', import.meta.url), 'utf8').split('\n')) {
@@ -41,13 +42,22 @@ if (!env.PUBLIC_URL) fail('PUBLIC_URL: this instance\'s public address (the reco
 const network = /** @type {'mainnet' | 'sepolia'} */ (env.ENS_NETWORK || 'sepolia');
 if (network !== 'mainnet' && network !== 'sepolia') fail(`ENS_NETWORK ${network}: mainnet or sepolia`);
 
-// The test route's offers, as createTestnetPaywall makes them from the same settings.
-const offers = [
-	...(env.TESTNET_PAY_TO ? [{ network: 'near:testnet', asset: 'USDC', payTo: env.TESTNET_PAY_TO }] : []),
-	...(env.TESTNET_HEDERA_PAY_TO ? [{ network: 'hedera:testnet', asset: 'USDC', payTo: env.TESTNET_HEDERA_PAY_TO }] : []),
-	...(env.TESTNET_HEDERA_PAY_TO && env.TESTNET_HEDERA_HBAR_PER_USD ? [{ network: 'hedera:testnet', asset: 'HBAR', payTo: env.TESTNET_HEDERA_PAY_TO }] : [])
-];
-if (!offers.length) fail('the test route is off (TESTNET_HEDERA_PAY_TO or TESTNET_PAY_TO): the name would state nothing to pay');
+// The offers of the route the name states, as the paywalls make them from the same settings: a name on
+// mainnet states the main route (USDC on each network of PAY_NETWORKS), one on Sepolia the test route.
+const route = ensRoute(network);
+/** @param {string} n */
+const mainPayTo = (n) => (n.startsWith('near:') ? env.PAY_TO : n.startsWith('eip155:') ? env.PAY_TO_EVM : n.startsWith('hedera:') ? env.HEDERA_PAY_TO : undefined);
+const offers =
+	route === 'main'
+		? (env.PAY_NETWORKS ?? '').split(',').map((n) => n.trim()).filter(Boolean).map((n) => ({ network: n, asset: 'USDC', payTo: mainPayTo(n) ?? '' }))
+		: [
+				...(env.TESTNET_PAY_TO ? [{ network: 'near:testnet', asset: 'USDC', payTo: env.TESTNET_PAY_TO }] : []),
+				...(env.TESTNET_HEDERA_PAY_TO ? [{ network: 'hedera:testnet', asset: 'USDC', payTo: env.TESTNET_HEDERA_PAY_TO }] : []),
+				...(env.TESTNET_HEDERA_PAY_TO && env.TESTNET_HEDERA_HBAR_PER_USD ? [{ network: 'hedera:testnet', asset: 'HBAR', payTo: env.TESTNET_HEDERA_PAY_TO }] : [])
+			];
+if (!offers.length) fail(route === 'main' ? 'PAY_NETWORKS is empty: a name on mainnet states the main route, which would offer nothing to pay' : 'the test route is off (TESTNET_HEDERA_PAY_TO or TESTNET_PAY_TO): the name would state nothing to pay');
+const unpaid = offers.find((o) => !o.payTo);
+if (unpaid) fail(`${unpaid.network} in PAY_NETWORKS has no recipient set (PAY_TO, PAY_TO_EVM or HEDERA_PAY_TO)`);
 
 let name = '';
 try {
@@ -55,7 +65,7 @@ try {
 } catch (e) {
 	fail(`ENS_NAME: ${/** @type {Error} */ (e).message}`);
 }
-const expected = expectedRecords({ publicUrl: /** @type {string} */ (env.PUBLIC_URL), offers, ledger: Boolean(env.HEDERA_AGENT_ACCOUNT_ID && env.HEDERA_LEDGER_TOPIC_ID) });
+const expected = expectedRecords({ publicUrl: /** @type {string} */ (env.PUBLIC_URL), offers, ledger: Boolean(env.HEDERA_AGENT_ACCOUNT_ID && env.HEDERA_LEDGER_TOPIC_ID), route });
 const published = await readAgent(name, { network, rpcUrl: env.ENS_RPC_URL || undefined }).catch((/** @type {Error} */ e) => fail(e.message));
 const check = compareRecords(expected, published.records);
 

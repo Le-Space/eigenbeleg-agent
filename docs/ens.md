@@ -21,6 +21,8 @@ The networks are named as x402 names them (CAIP-2). `x402-accepts` and `x402-pay
 
 Nothing is hard-coded: the values a seller should publish are made from its own settings ([`ens-card.js`](../apps/api/src/ens-card.js)), and the buyer reads them from ENS at each run.
 
+**Which route a name states** depends on where it is registered. A name on **Ethereum mainnet** (`ENS_NETWORK=mainnet`) states the **main route**: endpoint `https://eigenbeleg.le-space.de`, USDC on each network of `PAY_NETWORKS` (for example `near:mainnet/USDC hedera:mainnet/USDC`), and one `x402-pay-to[…]` per network (`PAY_TO`, `PAY_TO_EVM`, `HEDERA_PAY_TO`). A name on **Sepolia** states the **test route** (`/testnet`, testnet money). A buyer that starts from a mainnet name therefore never pays testnet money, and one that starts from a test name never pays real money. When the instance's name is on mainnet, `/hackathon` gives the test route's URL for its testnet steps instead of the name.
+
 ## How it is read
 
 [`packages/ens`](../packages/ens/src/index.js) reads through viem's Universal Resolver (ENSv2-ready from viem 2.35, CCIP-Read included), with no resolver address configured, and treats any dot-separated name as a name, not only `.eth`. Resolution starts on Ethereum: `ENS_NETWORK=sepolia` (the default here, for a name registered on Sepolia) or `mainnet`. `ENS_RPC_URL` is the RPC to ask; without it viem's public default. Set it on a server: the public default rate-limits by IP address (HTTP 429), and a hosted instance that reads on every page view meets that limit sooner than a laptop does. A read asks once more after a failure and gives up after 12 seconds at the latest; `/ens.json` then answers 502 and `/hackathon` says that the name could not be read, and the failure is served for 15 seconds before the RPC is asked again.
@@ -53,4 +55,4 @@ No `--api`: the endpoint is the name's `agent-endpoint[x402]`. The agent prints 
 - The PDFs do not name counterparties by ENS name: the documents are made by the published `@le-space/*` packages, which this event did not change. The names are in the agent's ledger (payers) and in the buyer's receipt (the seller).
 - `x402-accepts` and `x402-pay-to[…]` are not a standard. ENSIP-26 is a draft.
 - A payer whose Hedera account has no ECDSA key, or whose address has no primary name on the network ENS is read on, is shown by account number.
-- The name is on Sepolia while the payments are on Hedera testnet; nothing here writes to ENS.
+- Nothing here writes to ENS.

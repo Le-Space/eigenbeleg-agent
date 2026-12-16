@@ -65,10 +65,11 @@ export function hackathonCsp(videoUrl, film = null) {
  * @param {string} [o.ensError] why the name could not be read
  * @param {any} [o.ledger] the ledger (hedera-ledger.js read()); null: none kept
  * @param {string} [o.ledgerError]
+ * @param {string} [o.ledgerJson] where the test route's books are as JSON (/testnet/ledger.json beside a mainnet ledger)
  * @param {any[]} [o.offers] the test route's offers; none: the route is off
  * @param {Date} [o.now]
  */
-export function hackathonHtml({ base, source, videoUrl, film = null, ens = null, ensError, ledger = null, ledgerError, offers = [], now = new Date() }) {
+export function hackathonHtml({ base, source, videoUrl, film = null, ens = null, ensError, ledger = null, ledgerError, ledgerJson = '/ledger.json', offers = [], now = new Date() }) {
 	const video = httpsOnly(videoUrl);
 	const hedera = offers.filter((o) => String(o.network).startsWith('hedera:'));
 	const name = ens?.name ?? null;
@@ -118,7 +119,7 @@ npm run agent -- ${agentArgs}`;
 	const stat = (/** @type {string} */ value, /** @type {string} */ label) => `<div class="stat"><span class="v">${value}</span><span class="l">${label}</span></div>`;
 	const strip = ledger
 		? `<div class="strip" aria-label="Live from the ledger">${stat(esc(ledger.counts.revenue), 'sales')}${asset ? stat(`${esc(short(/** @type {any} */ (totals).revenue))} <small>${esc(asset)}</small>`, 'revenue') + stat(`${esc(short(/** @type {any} */ (totals).profit))} <small>${esc(asset)}</small>`, 'profit after its own costs') : ''}${stat(esc(purchases), 'inputs bought over x402')}${ledger.revenueEur ? stat(`${esc(short(ledger.revenueEur))} <small>EUR</small>`, 'revenue in euros, at the rate it bought') : ''}</div>
-<p class="muted small">Live from <a href="/ledger.json">its ledger</a>, read from the Hedera Mirror Node ${esc(String(ledger.source ?? '').replace(/^.*read /, 'at '))}.</p>`
+<p class="muted small">Live from <a href="${esc(ledgerJson)}">its ledger</a>, read from the Hedera Mirror Node ${esc(String(ledger.source ?? '').replace(/^.*read /, 'at '))}.</p>`
 		: `<p class="muted">${ledgerError ? `The ledger could not be read just now: ${esc(ledgerError)}.` : 'This instance keeps no ledger on Hedera.'}</p>`;
 
 	// The four steps, each with its proof.
@@ -291,7 +292,7 @@ ${ens
 ${ledger
 	? `<p>Account <a href="${esc(ledger.hashscan.account)}" rel="noopener">${esc(ledger.agent)}</a> on ${esc(ledger.network)}; every sale is an entry on the Hedera Consensus Service topic <a href="${esc(ledger.hashscan.topic)}" rel="noopener">${esc(ledger.topic)}</a>, whose fee the agent pays itself. Revenue is only a payment the account really received; what the operator put in counts for nothing.</p>
 <div class="wrap"><table><thead><tr><th>When (UTC)</th><th>Kind</th><th>What</th><th class="n">Amount</th><th>Proof</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="muted">Nothing yet.</td></tr>'}</tbody></table></div>
-<p><a href="/ledger"><strong>Full ledger →</strong></a> <span class="muted">every line with its link (<a href="/ledger.json">JSON</a>); ${esc(ledger.counts.revenue)} sale(s), ${esc(ledger.counts.cost)} cost(s) so far.</span></p>
+<p><a href="${esc(ledgerJson.replace(/\.json$/, ''))}"><strong>Full ledger →</strong></a> <span class="muted">every line with its link (<a href="${esc(ledgerJson)}">JSON</a>); ${esc(ledger.counts.revenue)} sale(s), ${esc(ledger.counts.cost)} cost(s) so far.</span></p>
 ${bought.length ? `<p><strong>It pays for an input, too.</strong> For each sale the agent buys the ECB's euro reference rate from a rate service it does not run, over x402, from a wallet of its own (test USDC on Base Sepolia), and values the sale in euros with it: ${bought.map(([a, s]) => `${esc(/** @type {any} */ (s).cost)} ${esc(a)} for ${esc(/** @type {any} */ (s).purchases)} rate(s)`).join('; ')}${ledger.revenueEur ? `; revenue so far ${esc(ledger.revenueEur)} EUR` : ''}. These costs are on Base Sepolia, not on the Hedera account; <a href="/ledger">the ledger</a> lists each with its BaseScan link and checks it there.</p>
 <p class="muted small">Said plainly: the ECB rate is free at its source; buying it here shows an agent paying another agent for an input. What this agent would really buy is crypto prices with their whole history (any coin, more than 365 days back, no rate limits, like CoinGecko's or CoinPaprika's) over x402. If you sell that, on a testnet too, we would like to hear from you.</p>` : ''}`
 	: `<p class="muted">${ledgerError ? `The ledger could not be read just now: ${esc(ledgerError)}.` : 'This instance keeps no ledger on Hedera.'} <a href="/ledger">/ledger</a></p>`}

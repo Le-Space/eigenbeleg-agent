@@ -59,6 +59,8 @@ const OG_PNG = readFileSync(new URL('../static/og.png', import.meta.url));
  * @param {number} [o.testnetMailsPerDay] the test route's mails per day, all callers together
  * @param {{ info: Record<string, unknown>, read: () => Promise<any> } | null} [o.ledger] the agent's revenue and cost ledger on
  *   Hedera (hedera-ledger.js): GET /ledger and /ledger.json; null: 404
+ * @param {{ info: Record<string, unknown>, read: () => Promise<any> } | null} [o.testnetLedger] the test route's books beside a
+ *   ledger on mainnet: shown on GET /ledger after the mainnet books, alone at GET /testnet/ledger(.json), and on GET /hackathon
  * @param {{ info: Record<string, unknown>, expected: Record<string, string>, read: () => Promise<any> } | null} [o.ens] this agent's ENS
  *   name (ens-card.js): GET /ens.json, and on GET /hackathon; null: 404
  * @param {string} [o.videoUrl] the demo video, linked on GET /hackathon
@@ -101,6 +103,7 @@ export function createApp({
 	testnetLimit = { max: 30, windowMs: 3_600_000 },
 	testnetMailsPerDay = TESTNET_MAILS_PER_DAY,
 	ledger = null,
+	testnetLedger = null,
 	ens = null,
 	videoUrl,
 	filmDir,
@@ -201,6 +204,7 @@ export function createApp({
 				? { ...testnet.info, what: TESTNET_WHAT, limits: testnetLimits(testnetLimit, testnetMailsPerDay) }
 				: 'not offered by this instance',
 			ledger: ledger ? { ...ledger.info, page: 'GET /ledger', json: 'GET /ledger.json', what: LEDGER_WHAT } : 'not kept by this instance',
+			...(testnetLedger ? { testnetLedger: { ...testnetLedger.info, page: 'GET /testnet/ledger', json: 'GET /testnet/ledger.json', what: LEDGER_WHAT } } : {}),
 			ens: ens ? { ...ens.info, json: 'GET /ens.json', what: ENS_WHAT } : 'no name set for this instance',
 			blocks: describeBlocks(blocks),
 			privacy: `Nothing is stored beyond the request; logs hold method, path, status and duration only. An e-mail address goes into that one mail and nowhere else.${logos ? ' A logo sent with the free preview is kept encrypted for 24 hours, then deleted.' : ''}${subs ? ' A subscription is the one exception: see subscription.privacy.' : ''}${coins.length ? ` Of a payment in ${coins.map((c) => c.asset).join(', ')} the transaction id, amount and time and a SHA-256 hash of the request are kept, so that it is redeemed once; the paying address is public on the chain.` : ''}`,
@@ -268,7 +272,7 @@ POST ${base}/eigenbeleg also takes ${perDoc(c)}${c.perOrder ? '' : ` to ${c.payT
   3. The answer is 202 with the txid, an explorer link, the confirmations so far and \`Retry-After\`. Repeat the same request (the same header, or payload { "txid": "…" }) until it is 200 with the files and \`PAYMENT-RESPONSE\`; the documents are built after ${c.confirmations} confirmation(s).
   The payment belongs to this one request (the same body, byte for byte in its values) and stays redeemable for it for ${c.redeemableDays} days, also when reading the chain failed in between (502) or the same files are wanted again. A 402 on a repeat names the reason in the header's \`error\` (replaced, dropped, too small, another request). Not for subscriptions yet.${c.perOrder ? `
   From a wallet (a QR code) instead: send the request with the header \`${c.orderHeader}\`. The 402's offer then has a \`payTo\` that is this request's alone, the payment URI in \`extra.uri\` and \`extra.payBefore\` (${c.orderHours} hours). Let the person pay it, then send the same request, with that header, with \`PAYMENT-SIGNATURE\` and payload {} until it is 200: the payment is found at the address, no txid needed. Use the offer of that 402, unchanged, as \`accepted\`.` : ' Not from a wallet by itself: the transaction has to come through this server.'} Kept of the payment: txid, amount, time and a SHA-256 hash of the request${c.perOrder ? ' (and of an order its address, that hash and its time)' : ''}; the paying address is public on ${c.name}. Asked about it: ${c.servers.join(', ')} (ElectrumX; they see the transaction and this server's IP address, never the request).
-`).join('')}${testnet ? `\n## Test (testnet)\n\n- POST ${base}/testnet/eigenbeleg: ${TESTNET_WHAT}. GET ${base}/testnet/blocks as well, so a client takes ${base}/testnet as its API base (this repository's agent: --api ${base}/testnet --network testnet). Paid like POST /eigenbeleg (x402 exact), with testnet money: ${testnetPrice(testnet)}.${testnetHedera(testnet)} ${testnetLimits(testnetLimit, testnetMailsPerDay)}. For developing and testing clients; no contract, no invoice, no value.\n` : ''}${ens ? `\n## The agent's ENS name\n\n- ${ens.info.name} (resolved on ${ens.info.resolvedOn}). GET ${base}/ens.json: ${ENS_WHAT}. This repository's agent takes it instead of a URL: --ens ${ens.info.name}.\n` : ''}${ledger ? `\n## The agent's ledger (Hedera)\n\n- GET ${base}/ledger (a page) and GET ${base}/ledger.json: ${LEDGER_WHAT}. Account ${ledger.info.account}, topic ${ledger.info.topic} on ${ledger.info.network}.\n` : ''}
+`).join('')}${testnet ? `\n## Test (testnet)\n\n- POST ${base}/testnet/eigenbeleg: ${TESTNET_WHAT}. GET ${base}/testnet/blocks as well, so a client takes ${base}/testnet as its API base (this repository's agent: --api ${base}/testnet --network testnet). Paid like POST /eigenbeleg (x402 exact), with testnet money: ${testnetPrice(testnet)}.${testnetHedera(testnet)} ${testnetLimits(testnetLimit, testnetMailsPerDay)}. For developing and testing clients; no contract, no invoice, no value.\n` : ''}${ens ? `\n## The agent's ENS name\n\n- ${ens.info.name} (resolved on ${ens.info.resolvedOn}). GET ${base}/ens.json: ${ENS_WHAT}. This repository's agent takes it instead of a URL: --ens ${ens.info.name}.\n` : ''}${ledger ? `\n## The agent's ledger (Hedera)\n\n- GET ${base}/ledger (a page) and GET ${base}/ledger.json: ${LEDGER_WHAT}. Account ${ledger.info.account}, topic ${ledger.info.topic} on ${ledger.info.network}.${testnetLedger ? ` The test route's books, on ${testnetLedger.info.network}: GET ${base}/testnet/ledger and GET ${base}/testnet/ledger.json (account ${testnetLedger.info.account}, topic ${testnetLedger.info.topic}); GET ${base}/ledger shows both.` : ''}\n` : ''}
 The same for tools: GET ${base}/openapi.json (OpenAPI 3.1); every 402 of POST /eigenbeleg also carries the body's JSON Schema and an example (the x402 bazaar extension).
 
 ## Body
@@ -325,21 +329,36 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 	});
 	// The agent's books on Hedera (hedera-ledger.js): its account's transactions and its topic's entries,
 	// read from the public Mirror Node. Public on purpose: everything on it is public on Hedera.
-	const ledgerRead = async (/** @type {import('express').Response} */ res, /** @type {(l: any) => void} */ answer) => {
-		if (!ledger) return void res.status(404).json({ error: 'this instance keeps no ledger on Hedera' });
+	// With a ledger on mainnet, the test route's books are kept beside it (testnetLedger): GET /ledger shows
+	// both, the mainnet books first; /ledger.json is the mainnet books and names the others under `testnet`.
+	const testBooks = ledger?.info.network === 'hedera:testnet' ? ledger : testnetLedger;
+	const settle = (/** @type {{ read: () => Promise<any> }} */ l) => l.read().then((v) => ({ v }), (/** @type {Error} */ e) => ({ e: e.message }));
+	const ledgerRead = async (/** @type {any} */ books, /** @type {import('express').Response} */ res, /** @type {(l: any) => void} */ answer) => {
+		if (!books) return void res.status(404).json({ error: 'this instance keeps no ledger on Hedera' });
 		try {
-			answer(await ledger.read());
+			answer(await books.read());
 		} catch (e) {
 			res.status(502).json({ error: `the ledger could not be read: ${/** @type {Error} */ (e).message}` });
 		}
 	};
-	app.get('/ledger.json', (_req, res) => ledgerRead(res, (l) => res.json({ what: LEDGER_WHAT, ...l })));
-	app.get('/ledger', (_req, res) =>
-		ledgerRead(res, (l) => {
-			res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
-			res.type('html').send(ledgerHtml(l));
-		})
-	);
+	const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+	app.get('/ledger.json', async (_req, res) => {
+		const other = testnetLedger ? await settle(testnetLedger) : null;
+		ledgerRead(ledger, res, (l) => res.json({ what: LEDGER_WHAT, ...l, ...(other ? { testnet: other.v ? { json: '/testnet/ledger.json', ...other.v } : { json: '/testnet/ledger.json', error: `the ledger could not be read: ${other.e}` } } : {}) }));
+	});
+	app.get('/ledger', async (_req, res) => {
+		if (!testnetLedger) return ledgerRead(ledger, res, (l) => res.set('Content-Security-Policy', PAGE_CSP).type('html').send(ledgerHtml(l)));
+		if (!ledger) return void res.status(404).json({ error: 'this instance keeps no ledger on Hedera' });
+		const [main, test] = await Promise.all([settle(ledger), settle(testnetLedger)]);
+		if (!main.v && !test.v) return void res.status(502).json({ error: `the ledger could not be read: ${main.e}` });
+		const part = (/** @type {any} */ r, /** @type {any} */ l, /** @type {string} */ json) => ({ ledger: r.v ?? null, error: r.e, network: l.info.network, json });
+		res.setHeader('Content-Security-Policy', PAGE_CSP);
+		res.type('html').send(ledgerHtml([part(main, ledger, '/ledger.json'), part(test, testnetLedger, '/testnet/ledger.json')]));
+	});
+	if (testnetLedger) {
+		app.get('/testnet/ledger.json', (_req, res) => ledgerRead(testnetLedger, res, (l) => res.json({ what: LEDGER_WHAT, ...l })));
+		app.get('/testnet/ledger', (_req, res) => ledgerRead(testnetLedger, res, (l) => res.set('Content-Security-Policy', PAGE_CSP).type('html').send(ledgerHtml([{ ledger: l, network: l.network, json: '/testnet/ledger.json' }]))));
+	}
 	// The agent's ENS name (ens-card.js), read live: what it states, against this instance's settings.
 	app.get('/ens.json', async (_req, res) => {
 		if (!ens) return void res.status(404).json({ error: 'this instance has no ENS name set' });
@@ -367,10 +386,10 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 	}
 	// One page for the hackathon (hackathon-page.js): the name, the books, how to pay, video, source.
 	app.get('/hackathon', async (req, res) => {
-		const [card, books] = await Promise.all([ens ? ens.read().then((v) => ({ v }), (/** @type {Error} */ e) => ({ e: e.message })) : null, ledger ? ledger.read().then((v) => ({ v }), (/** @type {Error} */ e) => ({ e: e.message })) : null]);
+		const [card, books] = await Promise.all([ens ? ens.read().then((v) => ({ v }), (/** @type {Error} */ e) => ({ e: e.message })) : null, testBooks ? settle(testBooks) : null]);
 		const film = filmOf();
 		res.setHeader('Content-Security-Policy', hackathonCsp(videoUrl, film));
-		res.type('html').send(hackathonHtml({ base: origin(req, publicUrl), source, videoUrl, film, ens: /** @type {any} */ (card)?.v ?? null, ensError: /** @type {any} */ (card)?.e, ledger: /** @type {any} */ (books)?.v ?? null, ledgerError: /** @type {any} */ (books)?.e, offers: /** @type {any[]} */ (testnet?.info.accepts ?? []) }));
+		res.type('html').send(hackathonHtml({ base: origin(req, publicUrl), source, videoUrl, film, ens: /** @type {any} */ (card)?.v ?? null, ensError: /** @type {any} */ (card)?.e, ledger: /** @type {any} */ (books)?.v ?? null, ledgerError: /** @type {any} */ (books)?.e, ledgerJson: testnetLedger ? '/testnet/ledger.json' : '/ledger.json', offers: /** @type {any[]} */ (testnet?.info.accepts ?? []) }));
 	});
 	// Also under /testnet/ when the test route is on, so a client takes https://…/testnet as its API base.
 	const under = (/** @type {string} */ path) => (testnet ? [path, `/testnet${path}`] : path);

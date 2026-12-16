@@ -45,11 +45,18 @@ if (network !== 'mainnet' && network !== 'sepolia') fail(`ENS_NETWORK ${network}
 // The offers of the route the name states, as the paywalls make them from the same settings: a name on
 // mainnet states the main route (USDC on each network of PAY_NETWORKS), one on Sepolia the test route.
 const route = ensRoute(network);
+const FAMILY_ORDER = ['hedera:', 'near:', 'eip155:'];
 /** @param {string} n */
 const mainPayTo = (n) => (n.startsWith('near:') ? env.PAY_TO : n.startsWith('eip155:') ? env.PAY_TO_EVM : n.startsWith('hedera:') ? env.HEDERA_PAY_TO : undefined);
 const offers =
 	route === 'main'
-		? (env.PAY_NETWORKS ?? '').split(',').map((n) => n.trim()).filter(Boolean).map((n) => ({ network: n, asset: 'USDC', payTo: mainPayTo(n) ?? '' }))
+		? (env.PAY_NETWORKS ?? '')
+				.split(',')
+				.map((n) => n.trim())
+				.filter(Boolean)
+				// In the order the main paywall offers them (paywall.js): Hedera, then NEAR, then the EVM networks.
+				.sort((x, y) => FAMILY_ORDER.findIndex((f) => x.startsWith(f)) - FAMILY_ORDER.findIndex((f) => y.startsWith(f)))
+				.map((n) => ({ network: n, asset: 'USDC', payTo: mainPayTo(n) ?? '' }))
 		: [
 				...(env.TESTNET_PAY_TO ? [{ network: 'near:testnet', asset: 'USDC', payTo: env.TESTNET_PAY_TO }] : []),
 				...(env.TESTNET_HEDERA_PAY_TO ? [{ network: 'hedera:testnet', asset: 'USDC', payTo: env.TESTNET_HEDERA_PAY_TO }] : []),

@@ -105,24 +105,35 @@ const paywall = await createPaywall({
 // written to the topic, at the account's cost. HEDERA_LEDGER_NETWORK says which: testnet (the default)
 // is the books of the account the test route is paid to; mainnet those of HEDERA_PAY_TO on the main
 // route, whose entries never name the payer (customers are businesses; their account is not ours to publish).
+// Beside a ledger on mainnet, the test route keeps its own books with TESTNET_HEDERA_AGENT_ACCOUNT_ID,
+// TESTNET_HEDERA_LEDGER_TOPIC_ID and TESTNET_HEDERA_AGENT_KEY: GET /ledger shows both.
 let ledger = null;
+let testnetLedger = null;
 const ledgerNetwork = `hedera:${env.HEDERA_LEDGER_NETWORK || 'testnet'}`;
+// Inputs bought on Base Sepolia are checked there, against the wallet that paid (rateInput, below).
+const checkInput = (/** @type {any} */ i) => (rateInput ? onChain({ ...i, from: rateInput.info.wallet }, { rpcUrl: env.BASE_SEPOLIA_RPC_URL || undefined }) : Promise.resolve(null));
+// With an ENS name set, the testnet books also name a payer by its verified ENS name where it has one.
+const testnetNames = () => (env.ENS_NAME ? hederaEnsNames({ mirrorUrl: 'https://testnet.mirrornode.hedera.com', network: /** @type {any} */ (env.ENS_NETWORK || 'sepolia'), rpcUrl: env.ENS_RPC_URL || undefined }) : undefined);
 try {
 	if (env.HEDERA_AGENT_ACCOUNT_ID || env.HEDERA_LEDGER_TOPIC_ID) {
 		if (ledgerNetwork !== 'hedera:testnet' && ledgerNetwork !== 'hedera:mainnet') throw new Error(`HEDERA_LEDGER_NETWORK is testnet or mainnet, not ${env.HEDERA_LEDGER_NETWORK}`);
 		if (production && ledgerNetwork === 'hedera:testnet' && env.HEDERA_PAY_TO) throw new Error('a ledger on testnet beside Hedera mainnet payments: set HEDERA_LEDGER_NETWORK=mainnet, so real sales are booked where they are paid');
 		const paid = ledgerNetwork === 'hedera:mainnet' ? ['HEDERA_PAY_TO', env.HEDERA_PAY_TO] : ['TESTNET_HEDERA_PAY_TO', env.TESTNET_HEDERA_PAY_TO];
 		if (paid[1] && paid[1] !== env.HEDERA_AGENT_ACCOUNT_ID) throw new Error(`the ledger is the books of the account that is paid: ${paid[0]} and HEDERA_AGENT_ACCOUNT_ID must be the same account`);
-		// With an ENS name set, the testnet ledger also names a payer by its verified ENS name where it has one.
-		const nameOf = env.ENS_NAME && ledgerNetwork === 'hedera:testnet' ? hederaEnsNames({ mirrorUrl: 'https://testnet.mirrornode.hedera.com', network: /** @type {any} */ (env.ENS_NETWORK || 'sepolia'), rpcUrl: env.ENS_RPC_URL || undefined }) : undefined;
-		// Inputs bought on Base Sepolia are checked there, against the wallet that paid (rateInput, below).
-		const checkInput = (/** @type {any} */ i) => (rateInput ? onChain({ ...i, from: rateInput.info.wallet }, { rpcUrl: env.BASE_SEPOLIA_RPC_URL || undefined }) : Promise.resolve(null));
+		const nameOf = ledgerNetwork === 'hedera:testnet' ? testnetNames() : undefined;
 		ledger = createHederaLedger({ network: /** @type {any} */ (ledgerNetwork), accountId: env.HEDERA_AGENT_ACCOUNT_ID ?? '', topicId: env.HEDERA_LEDGER_TOPIC_ID ?? '', key: env.HEDERA_AGENT_KEY || undefined, keyType: env.HEDERA_AGENT_KEY_TYPE, nameOf, checkInput: /** @type {any} */ (checkInput) });
+	}
+	if (env.TESTNET_HEDERA_AGENT_ACCOUNT_ID || env.TESTNET_HEDERA_LEDGER_TOPIC_ID) {
+		if (!ledger || ledgerNetwork !== 'hedera:mainnet') throw new Error('TESTNET_HEDERA_AGENT_ACCOUNT_ID and TESTNET_HEDERA_LEDGER_TOPIC_ID keep the test route\'s books beside a ledger on mainnet (HEDERA_LEDGER_NETWORK=mainnet); without one, the test route\'s books are HEDERA_AGENT_ACCOUNT_ID\'s');
+		if (env.TESTNET_HEDERA_PAY_TO && env.TESTNET_HEDERA_PAY_TO !== env.TESTNET_HEDERA_AGENT_ACCOUNT_ID) throw new Error('the ledger is the books of the account that is paid: TESTNET_HEDERA_PAY_TO and TESTNET_HEDERA_AGENT_ACCOUNT_ID must be the same account');
+		testnetLedger = createHederaLedger({ network: 'hedera:testnet', accountId: env.TESTNET_HEDERA_AGENT_ACCOUNT_ID ?? '', topicId: env.TESTNET_HEDERA_LEDGER_TOPIC_ID ?? '', key: env.TESTNET_HEDERA_AGENT_KEY || undefined, keyType: env.TESTNET_HEDERA_AGENT_KEY_TYPE, nameOf: testnetNames(), checkInput: /** @type {any} */ (checkInput) });
 	}
 } catch (e) {
 	console.error(`eigenbeleg API not started: ${/** @type {Error} */ (e).message}`);
 	process.exit(1);
 }
+// The test route's books: the ledger itself on testnet, else those kept beside the mainnet ledger.
+const testBooks = ledgerNetwork === 'hedera:testnet' ? ledger : testnetLedger;
 // The agent's paid input (rate-input.js): with INPUT_RATE_SOURCES and TESTNET_EVM_KEY, each sale on the
 // test route buys the ECB's EUR/USD over x402 in test USDC on Base Sepolia; the ledger values the sale
 // in euros with it and books the purchase as a cost. Needs the ledger, whose entries it writes.
@@ -130,9 +141,8 @@ let rateInput = null;
 try {
 	const sources = (env.INPUT_RATE_SOURCES ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 	if (sources.length) {
-		if (!ledger) throw new Error('INPUT_RATE_SOURCES needs the ledger (HEDERA_AGENT_ACCOUNT_ID, HEDERA_LEDGER_TOPIC_ID, HEDERA_AGENT_KEY): the purchase is booked there');
 		// The input is paid in test USDC: it belongs to the testnet books, never to real ones.
-		if (ledgerNetwork !== 'hedera:testnet') throw new Error('INPUT_RATE_SOURCES buys with test USDC on Base Sepolia: only beside the ledger on testnet');
+		if (!testBooks) throw new Error('INPUT_RATE_SOURCES buys with test USDC on Base Sepolia and books the purchase in the test route\'s books: a ledger on testnet (HEDERA_AGENT_ACCOUNT_ID, HEDERA_LEDGER_TOPIC_ID, HEDERA_AGENT_KEY), or beside one on mainnet TESTNET_HEDERA_AGENT_ACCOUNT_ID, TESTNET_HEDERA_LEDGER_TOPIC_ID, TESTNET_HEDERA_AGENT_KEY');
 		rateInput = await createRateInput({ key: env.TESTNET_EVM_KEY ?? '', sources, maxUsd: env.INPUT_MAX_USD || undefined, maxPerDay: env.INPUT_MAX_PER_DAY ? Number(env.INPUT_MAX_PER_DAY) : undefined, rpcUrl: env.BASE_SEPOLIA_RPC_URL || undefined });
 	}
 } catch (e) {
@@ -147,7 +157,7 @@ const testnet = await createTestnetPaywall({
 	relayerId: env.TESTNET_RELAYER_ACCOUNT_ID,
 	relayerKey: env.TESTNET_RELAYER_SECRET_KEY,
 	rpcUrl: env.TESTNET_NEAR_RPC_URL,
-	hedera: { payTo: env.TESTNET_HEDERA_PAY_TO || undefined, facilitatorUrl: env.TESTNET_HEDERA_FACILITATOR_URL || undefined, hbarPerUsd: env.TESTNET_HEDERA_HBAR_PER_USD || undefined, onSettled: ledger && ledgerNetwork === 'hedera:testnet' ? (sale) => recordSale(/** @type {any} */ (ledger), rateInput, sale) : undefined },
+	hedera: { payTo: env.TESTNET_HEDERA_PAY_TO || undefined, facilitatorUrl: env.TESTNET_HEDERA_FACILITATOR_URL || undefined, hbarPerUsd: env.TESTNET_HEDERA_HBAR_PER_USD || undefined, onSettled: testBooks ? (sale) => recordSale(/** @type {any} */ (testBooks), rateInput, sale) : undefined },
 	timeoutSeconds: env.PAY_TIMEOUT_SECONDS ? Number(env.PAY_TIMEOUT_SECONDS) : undefined
 }).catch((/** @type {Error} */ e) => {
 	console.error(`eigenbeleg API not started: ${e.message}`);
@@ -175,14 +185,14 @@ try {
 	console.error(`eigenbeleg API not started: ${/** @type {Error} */ (e).message}`);
 	process.exit(1);
 }
-const app = createApp({ paywall, testnet, ledger, ens, videoUrl: env.HACKATHON_VIDEO_URL || undefined, filmDir: env.HACKATHON_FILM_DIR || undefined, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos });
+const app = createApp({ paywall, testnet, ledger, testnetLedger, ens, videoUrl: env.HACKATHON_VIDEO_URL || undefined, filmDir: env.HACKATHON_FILM_DIR || undefined, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos });
 // Behind a reverse proxy (Caddy): trust its X-Forwarded-Proto, so the x402
 // resource URL says https. Express's syntax: e.g. "uniquelocal" or a subnet.
 if (env.TRUST_PROXY) app.set('trust proxy', env.TRUST_PROXY);
 const host = env.HOST ?? '127.0.0.1';
 const port = Number(env.PORT ?? 4402);
 app.listen(port, host, () => {
-	console.log(`eigenbeleg API on http://${host}:${port} – ${production ? 'production (mainnet payments only)' : 'development'}, paywall: ${JSON.stringify(paywall.info)}, DOI payments: ${doi.on ? 'on' : redeemDoi && pending ? `off; still redeemed: ${pending.payments} payment(s) (${pending.unredeemed} not yet delivered) and ${pending.orders} open order(s), until ${pending.until}; restart after that, or unset DOI_XPUB/DOI_PAY_TO` : 'off'}, mail: ${mailer ? 'on' : 'off'}, subscriptions: ${subscriptions ? 'on' : 'off'}, preview logos: ${logos ? 'kept 24 hours' : 'not kept'}, test route: ${testnet ? JSON.stringify(testnet.info.accepts) : 'off'}, Hedera ledger: ${ledger ? JSON.stringify(ledger.info) : 'off'}, ENS name: ${ens ? `${ens.info.name} (${ens.info.resolvedOn})` : 'none'}`);
+	console.log(`eigenbeleg API on http://${host}:${port} – ${production ? 'production (mainnet payments only)' : 'development'}, paywall: ${JSON.stringify(paywall.info)}, DOI payments: ${doi.on ? 'on' : redeemDoi && pending ? `off; still redeemed: ${pending.payments} payment(s) (${pending.unredeemed} not yet delivered) and ${pending.orders} open order(s), until ${pending.until}; restart after that, or unset DOI_XPUB/DOI_PAY_TO` : 'off'}, mail: ${mailer ? 'on' : 'off'}, subscriptions: ${subscriptions ? 'on' : 'off'}, preview logos: ${logos ? 'kept 24 hours' : 'not kept'}, test route: ${testnet ? JSON.stringify(testnet.info.accepts) : 'off'}, Hedera ledger: ${ledger ? JSON.stringify(ledger.info) : 'off'}${testnetLedger ? `, test route's books beside it: ${JSON.stringify(testnetLedger.info)}` : ''}, ENS name: ${ens ? `${ens.info.name} (${ens.info.resolvedOn})` : 'none'}`);
 	if (logos) startLogoSweep({ store: logos, log: (l) => console.log(l) });
 	if (subscriptions && mailer) startScheduler({ store: subscriptions, deps: { ...deps, blocks: blocksFor(deps) }, mailer, log: (l) => console.log(l), source: env.SOURCE_URL });
 });

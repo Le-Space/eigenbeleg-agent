@@ -330,15 +330,48 @@ export function createHederaLedger({ accountId, topicId, key, keyType, network =
 
 const esc = (/** @type {unknown} */ s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 
+/** What a set of books is, by its network: the heading of its part of the page. */
+const BOOKS_OF = /** @type {Record<string, string>} */ ({
+	'hedera:mainnet': 'Hedera mainnet: the main route\'s books',
+	'hedera:testnet': 'Hedera testnet: the test route\'s books (testnet money, no value)'
+});
+
 /**
- * The ledger as a page: the summary, then every entry with its HashScan link, newest first.
+ * One set of books: the summary, then every entry with its HashScan link, newest first.
  * @param {any} l what read() gives
+ * @param {string} json where the same is as JSON
+ * @param {string} h the tag of its headings (h2 alone, h3 beside other books)
  */
-export function ledgerHtml(l) {
+function booksHtml(l, json, h) {
 	const rows = [...l.entries].reverse().map((/** @type {any} */ e) => `<tr class="${esc(e.kind)}"><td>${esc(e.at.replace('T', ' ').slice(0, 19))}</td><td>${esc(e.kind)}</td><td>${esc(e.what)}${e.counterparty ? ` <span class="muted">(${e.counterpartyEns ? `${esc(e.counterpartyEns)}, ENS name verified; ` : ''}${esc(e.counterparty)})</span>` : ''}</td><td class="n">${esc(e.amount)} ${esc(e.asset)}${e.eur && e.fx ? `<br><span class="muted">${esc(e.usd ?? '')} USD = ${esc(e.eur)} EUR at ${esc(e.fx.usdPerEur)} USD/EUR (ECB, ${esc(e.fx.date)})</span>` : ''}</td><td class="n">${esc(e.balance)} ${esc(e.asset)}</td><td><a href="${esc(e.hashscan)}" rel="noopener">HashScan</a></td></tr>`);
 	const inputs = [...(l.inputs ?? [])].reverse().map((/** @type {any} */ i) => `<tr class="cost"><td>${esc(i.at.replace('T', ' ').slice(0, 19))}</td><td>${esc(i.what)}${i.counterparty ? ` <span class="muted">(paid to ${esc(i.counterparty)})</span>` : ''}</td><td class="n">−${esc(i.amount)} ${esc(i.asset)}</td><td><a href="${esc(i.explorer)}" rel="noopener">${esc(i.transaction.slice(0, 10))}…</a></td><td>${i.onChain === true ? 'on the chain, as said' : i.onChain === false ? '<strong>not found as said</strong>' : 'not checked'}</td></tr>`);
 	const inputsSummary = Object.entries(l.inputsSummary ?? {}).map(([asset, s]) => `${esc(/** @type {any} */ (s).cost)} ${esc(asset)} for ${esc(/** @type {any} */ (s).purchases)} purchase(s)`);
 	const summary = Object.entries(l.summary).map(([asset, s]) => `<tr><td>${esc(asset)}</td><td class="n">${esc(/** @type {any} */ (s).revenue)}</td><td class="n">${esc(/** @type {any} */ (s).cost)}</td><td class="n"><strong>${esc(/** @type {any} */ (s).profit)}</strong></td><td class="n">${esc(/** @type {any} */ (s).balance)}</td></tr>`);
+	return `<p>Account <a href="${esc(l.hashscan.account)}" rel="noopener">${esc(l.agent)}</a> on ${esc(l.network)}. Every sale is an entry on the Hedera Consensus Service topic <a href="${esc(l.hashscan.topic)}" rel="noopener">${esc(l.topic)}</a>; the fee of each entry is paid from this account and is a cost. This page reads the account's transactions and the topic from the public Mirror Node and puts them together.${l.network === 'hedera:mainnet' ? ' Its entries name the transaction, asset and amount of a sale, never who paid: the customers are businesses.' : ''} <a href="${esc(json)}">The same as JSON</a>.</p>
+<${h}>Revenue, cost, profit</${h}>
+<div class="wrap"><table><thead><tr><th>Asset</th><th class="n">Revenue</th><th class="n">Cost</th><th class="n">Profit</th><th class="n">Account balance since the first entry</th></tr></thead><tbody>${summary.join('') || '<tr><td colspan="5" class="muted">Nothing yet.</td></tr>'}</tbody></table></div>
+${l.revenueEur ? `<p>Revenue in euros, each sale at the ECB rate bought for it: <strong>${esc(l.revenueEur)} EUR</strong>.</p>` : ''}
+<p class="muted">${esc(l.counts.revenue)} sale(s), ${esc(l.counts.cost)} cost(s). Revenue is only a payment that a ledger entry names and the account received. What the operator or a faucet put in is listed as funding and is no revenue; what was taken out is no cost.</p>
+<${h}>Entries, newest first</${h}>
+<div class="wrap"><table><thead><tr><th>Time (UTC)</th><th>Kind</th><th>What</th><th class="n">Amount</th><th class="n">Balance</th><th>Transaction</th></tr></thead><tbody>${rows.join('') || '<tr><td colspan="6" class="muted">Nothing yet.</td></tr>'}</tbody></table></div>
+${inputs.length ? `<${h}>Inputs bought on another chain</${h}>
+<p>For each sale the agent buys the ECB's euro reference rate from a rate service over x402, from a wallet of its own, in test USDC on Base Sepolia, so that its books can say what the sale was worth in euros. These costs are not on the Hedera account above, so they are summed apart: ${inputsSummary.join('; ')}. Each is checked on its own chain where this server can read it.</p>
+<div class="wrap"><table><thead><tr><th>Time (UTC)</th><th>What</th><th class="n">Amount</th><th>Transaction</th><th>Checked</th></tr></thead><tbody>${inputs.join('')}</tbody></table></div>` : ''}
+${l.unconfirmed.length ? `<${h}>Unconfirmed</${h}><ul>${l.unconfirmed.map((/** @type {any} */ u) => `<li>${esc(u.kind)}: <a href="${esc(u.hashscan)}" rel="noopener">${esc(u.transaction)}</a> – ${esc(u.note)}</li>`).join('')}</ul>` : ''}
+<p class="muted">Source: ${esc(l.source)}.${l.note ? ` <strong>${esc(l.note)}.</strong>` : ''}</p>`;
+}
+
+/**
+ * The ledger as a page. One set of books, or several (mainnet and testnet), each in its part of the page.
+ * @param {any} input what read() gives; or a list of { ledger, error, network, json }: the books, or why they could not be read
+ */
+export function ledgerHtml(input) {
+	const books = Array.isArray(input) ? input : [{ ledger: input, network: input.network, json: '/ledger.json' }];
+	const one = books.length === 1;
+	const parts = books.map((/** @type {any} */ b) => {
+		const inner = b.ledger ? booksHtml(b.ledger, b.json, one ? 'h2' : 'h3') : `<p class="muted">These books could not be read just now: ${esc(b.error)}. <a href="${esc(b.json)}">JSON</a></p>`;
+		return one ? inner : `<section>\n<h2>${esc(BOOKS_OF[b.network] ?? b.network)}</h2>\n${inner}\n</section>`;
+	});
 	return `<!doctype html>
 <html lang="en">
 <head>
@@ -352,6 +385,8 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 syste
 main { max-width: 64rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
 h1 { font-size: 1.6rem; margin: 0.5rem 0 0.25rem; }
 h2 { font-size: 1.15rem; margin: 1.75rem 0 0.4rem; }
+h3 { font-size: 1.02rem; margin: 1.25rem 0 0.35rem; }
+section + section { margin-top: 2.5rem; border-top: 2px solid var(--line); }
 a { color: var(--link); }
 .muted { color: var(--muted); font-size: 0.9rem; }
 table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
@@ -365,18 +400,7 @@ tr.cost td:nth-child(2) { color: var(--minus); font-weight: 600; }
 <body>
 <main>
 <h1>The agent's ledger on Hedera</h1>
-<p>Account <a href="${esc(l.hashscan.account)}" rel="noopener">${esc(l.agent)}</a> on ${esc(l.network)}. Every sale is an entry on the Hedera Consensus Service topic <a href="${esc(l.hashscan.topic)}" rel="noopener">${esc(l.topic)}</a>; the fee of each entry is paid from this account and is a cost. This page reads the account's transactions and the topic from the public Mirror Node and puts them together. <a href="/ledger.json">The same as JSON</a>.</p>
-<h2>Revenue, cost, profit</h2>
-<div class="wrap"><table><thead><tr><th>Asset</th><th class="n">Revenue</th><th class="n">Cost</th><th class="n">Profit</th><th class="n">Account balance since the first entry</th></tr></thead><tbody>${summary.join('') || '<tr><td colspan="5" class="muted">Nothing yet.</td></tr>'}</tbody></table></div>
-${l.revenueEur ? `<p>Revenue in euros, each sale at the ECB rate bought for it: <strong>${esc(l.revenueEur)} EUR</strong>.</p>` : ''}
-<p class="muted">${esc(l.counts.revenue)} sale(s), ${esc(l.counts.cost)} cost(s). Revenue is only a payment that a ledger entry names and the account received. What the operator or a faucet put in is listed as funding and is no revenue; what was taken out is no cost.</p>
-<h2>Entries, newest first</h2>
-<div class="wrap"><table><thead><tr><th>Time (UTC)</th><th>Kind</th><th>What</th><th class="n">Amount</th><th class="n">Balance</th><th>Transaction</th></tr></thead><tbody>${rows.join('') || '<tr><td colspan="6" class="muted">Nothing yet.</td></tr>'}</tbody></table></div>
-${inputs.length ? `<h2>Inputs bought on another chain</h2>
-<p>For each sale the agent buys the ECB's euro reference rate from a rate service over x402, from a wallet of its own, in test USDC on Base Sepolia, so that its books can say what the sale was worth in euros. These costs are not on the Hedera account above, so they are summed apart: ${inputsSummary.join('; ')}. Each is checked on its own chain where this server can read it.</p>
-<div class="wrap"><table><thead><tr><th>Time (UTC)</th><th>What</th><th class="n">Amount</th><th>Transaction</th><th>Checked</th></tr></thead><tbody>${inputs.join('')}</tbody></table></div>` : ''}
-${l.unconfirmed.length ? `<h2>Unconfirmed</h2><ul>${l.unconfirmed.map((/** @type {any} */ u) => `<li>${esc(u.kind)}: <a href="${esc(u.hashscan)}" rel="noopener">${esc(u.transaction)}</a> – ${esc(u.note)}</li>`).join('')}</ul>` : ''}
-<p class="muted">Source: ${esc(l.source)}.${l.note ? ` <strong>${esc(l.note)}.</strong>` : ''}</p>
+${parts.join('\n')}
 </main>
 </body>
 </html>

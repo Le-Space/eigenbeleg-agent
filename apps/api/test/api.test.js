@@ -949,6 +949,52 @@ test('the agent\'s ledger on Hedera: a page and JSON where the instance keeps on
 	}
 });
 
+test('the agent\'s ledger on mainnet with the test route\'s books beside it: /ledger shows both, mainnet first; /testnet/ledger the test books alone', async () => {
+	/** @param {'mainnet' | 'testnet'} net @param {string} account @param {string} topic @param {any} entry */
+	const books = (net, account, topic, entry, fail = () => false) => {
+		const info = { network: `hedera:${net}`, account, topic, written: true, hashscan: { account: `https://hashscan.io/${net}/account/${account}`, topic: `https://hashscan.io/${net}/topic/${topic}` } };
+		return { info, read: async () => (fail() ? Promise.reject(new Error('the Mirror Node answered 503')) : { agent: account, network: info.network, topic, hashscan: info.hashscan, source: 'test', entries: [entry], unconfirmed: [], summary: { [entry.asset]: { assetId: entry.assetId, revenue: entry.amount, cost: '0', profit: entry.amount, balance: entry.amount } }, counts: { revenue: 1, cost: 0 } }) };
+	};
+	let testDown = false;
+	const mainnet = books('mainnet', '0.0.1111', '0.0.2222', { at: '2026-12-16T10:00:00.000Z', kind: 'revenue', what: 'sold: documents', asset: 'USDC', assetId: '0.0.456858', amount: '0.005', balance: '0.005', transaction: '0.0.9-1796472000-000000001', hashscan: 'https://hashscan.io/mainnet/transaction/0.0.9%401796472000.000000001' });
+	const testnetLedger = books('testnet', '0.0.3333', '0.0.4444', { at: '2026-12-05T10:00:03.000Z', kind: 'revenue', what: 'sold: documents', asset: 'HBAR', assetId: '0.0.0', amount: '0.05', balance: '0.05', transaction: '0.0.8-1796472000-000000001', hashscan: 'https://hashscan.io/testnet/transaction/0.0.8%401796472000.000000001', counterparty: '0.0.5678' }, () => testDown);
+	const paywall = { middleware: null, info: { mode: 'none' } };
+	const { base, close } = await serve(createApp({ paywall, ledger: mainnet, testnetLedger, deps, log: () => {} }));
+	try {
+		const json = await (await globalThis.fetch(base + '/ledger.json')).json();
+		assert.deepEqual([json.agent, json.network, json.testnet.agent, json.testnet.network, json.testnet.json], ['0.0.1111', 'hedera:mainnet', '0.0.3333', 'hedera:testnet', '/testnet/ledger.json']);
+		const page = await globalThis.fetch(base + '/ledger');
+		assert.match(page.headers.get('content-security-policy') ?? '', /default-src 'none'/);
+		const html = await page.text();
+		const [m, t] = [html.indexOf('Hedera mainnet: the main route'), html.indexOf('Hedera testnet: the test route')];
+		assert.ok(m > 0 && t > m, 'the mainnet books come first, then the testnet books');
+		assert.match(html, /0\.005 USDC/);
+		assert.match(html, /0\.05 HBAR/);
+		assert.match(html, /never who paid/);
+		assert.match(html, /href="\/testnet\/ledger\.json"/);
+		const alone = await (await globalThis.fetch(base + '/testnet/ledger.json')).json();
+		assert.deepEqual([alone.agent, alone.testnet], ['0.0.3333', undefined]);
+		assert.doesNotMatch(await (await globalThis.fetch(base + '/testnet/ledger')).text(), /0\.005 USDC/);
+		const home = await (await globalThis.fetch(base + '/', { headers: { accept: 'application/json' } })).json();
+		assert.deepEqual([home.ledger.network, home.testnetLedger.network, home.testnetLedger.page], ['hedera:mainnet', 'hedera:testnet', 'GET /testnet/ledger']);
+		assert.match(await (await globalThis.fetch(base + '/llms.txt')).text(), /The test route's books, on hedera:testnet: GET http:\/\/127\.0\.0\.1:\d+\/testnet\/ledger /);
+		const hackathon = await (await globalThis.fetch(base + '/hackathon')).text();
+		assert.match(hackathon, /href="\/testnet\/ledger\.json"/);
+		assert.match(hackathon, /0\.0\.3333/);
+		// One set of books down: the page shows the other and says why the first is missing.
+		testDown = true;
+		const partly = await globalThis.fetch(base + '/ledger');
+		assert.equal(partly.status, 200);
+		const text = await partly.text();
+		assert.match(text, /0\.005 USDC/);
+		assert.match(text, /could not be read just now: the Mirror Node answered 503/);
+		assert.match((await (await globalThis.fetch(base + '/ledger.json')).json()).testnet.error, /could not be read: the Mirror Node answered 503/);
+		assert.equal((await globalThis.fetch(base + '/testnet/ledger.json')).status, 502);
+	} finally {
+		close();
+	}
+});
+
 test('the agent\'s ENS name: /ens.json reads it live against this instance\'s settings; /hackathon shows name, books and how to pay', async () => {
 	const { createEnsCard, expectedRecords } = await import('../src/ens-card.js');
 	const offers = [

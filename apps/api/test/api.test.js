@@ -995,6 +995,36 @@ test('the agent\'s ledger on mainnet with the test route\'s books beside it: /le
 	}
 });
 
+test('a name on Ethereum mainnet states the main route (real USDC), never the test route; the hackathon page then finds the test route by URL', async () => {
+	const { createEnsCard, ensRoute, expectedRecords } = await import('../src/ens-card.js');
+	assert.deepEqual([ensRoute('mainnet'), ensRoute('sepolia')], ['main', 'testnet']);
+	const main = [
+		{ network: 'near:mainnet', asset: 'USDC (NEP-141)', payTo: 'wolkenfabrik.near' },
+		{ network: 'hedera:mainnet', asset: 'USDC (HTS token 0.0.456858)', payTo: '0.0.1111' }
+	];
+	const expected = expectedRecords({ publicUrl: 'https://books.example.org/', offers: main, ledger: true, route: 'main' });
+	assert.equal(expected['agent-endpoint[x402]'], 'https://books.example.org');
+	assert.equal(expected['x402-accepts'], 'near:mainnet/USDC hedera:mainnet/USDC');
+	assert.deepEqual([expected['x402-pay-to[hedera:mainnet]'], expected['x402-pay-to[near:mainnet]']], ['0.0.1111', 'wolkenfabrik.near']);
+	assert.match(expected['agent-context'], /POST https:\/\/books\.example\.org\/eigenbeleg answers 402/);
+	assert.ok(!Object.values(expected).some((v) => /testnet/.test(v)), 'nothing of the test route');
+	const read = async (/** @type {string} */ name) => ({ name, network: 'mainnet', address: null, records: expected, endpoint: expected['agent-endpoint[x402]'], accepts: [], payTo: {}, readAt: '2026-12-16T12:00:00.000Z' });
+	const ens = createEnsCard({ name: 'books.example.eth', network: 'mainnet', expected, read: /** @type {any} */ (read), cacheMs: 0 });
+	assert.equal(ens.info.resolvedOn, 'Ethereum mainnet');
+	const offers = [{ network: 'hedera:testnet', payTo: '0.0.1234', asset: 'HBAR (testnet, asset 0.0.0; amounts in tinybars)', price: '0.05 HBAR', prices: { kontoauszug: '1 HBAR' } }];
+	const testnet = /** @type {any} */ ({ middleware: (/** @type {any} */ _q, /** @type {any} */ _s, /** @type {any} */ next) => next(), info: { mode: 'x402', testnet: true, accepts: offers } });
+	const { base, close } = await serve(createApp({ paywall: { middleware: null, info: { mode: 'none' } }, testnet, ens, deps, log: () => {} }));
+	try {
+		assert.equal((await (await globalThis.fetch(base + '/ens.json')).json()).matchesThisInstance, true);
+		const html = await (await globalThis.fetch(base + '/hackathon')).text();
+		assert.match(html, /Its name: books\.example\.eth/);
+		assert.match(html, new RegExp(`npm run agent -- --api ${base.replace(/[.]/g, '\\.')}/testnet --chain hedera --network testnet`));
+		assert.ok(!html.includes('--ens books.example.eth'), 'the testnet steps do not start from a mainnet name');
+	} finally {
+		close();
+	}
+});
+
 test('the agent\'s ENS name: /ens.json reads it live against this instance\'s settings; /hackathon shows name, books and how to pay', async () => {
 	const { createEnsCard, expectedRecords } = await import('../src/ens-card.js');
 	const offers = [

@@ -9,27 +9,35 @@ import { agentRecords, compareRecords, ensAppUrl, ensName, readAgent, verifiedNa
 export const ENS_DESCRIPTION = 'Bookkeeping for agents: account statements and self-issued receipts for blockchain accounts, from public chain data, as PDF/A and CSV. Paid per request with x402.';
 
 /**
- * The records this instance's name should carry.
+ * The records this instance's name should carry. A name on Ethereum mainnet states the main route
+ * (POST /eigenbeleg, real USDC); a name on Sepolia the test route (POST /testnet/eigenbeleg). So a buyer
+ * that starts from a mainnet name never pays testnet money, and one from a test name never real money.
  *
  * @param {object} o
  * @param {string} o.publicUrl this instance's public origin
- * @param {{ network: string, asset: string, payTo: string }[]} o.offers the test route's offers (paywall.js, info.accepts)
+ * @param {{ network: string, asset: string, payTo: string }[]} o.offers that route's offers (paywall.js, info.accepts)
  * @param {boolean} [o.ledger] whether the instance keeps its books on Hedera
+ * @param {'main' | 'testnet'} [o.route] which route the name states: main for a name on mainnet
  */
-export function expectedRecords({ publicUrl, offers, ledger = false }) {
+export function expectedRecords({ publicUrl, offers, ledger = false, route = 'testnet' }) {
 	const base = publicUrl.replace(/\/+$/, '');
+	const endpoint = route === 'main' ? base : `${base}/testnet`;
 	// What the name says it takes, HBAR first: a buyer on Hedera needs no token association for it.
+	// The main route takes USDC only, in the order the instance offers its networks.
 	const accepts = offers
 		.map((o) => ({ network: o.network, asset: /^HBAR\b/.test(o.asset) ? 'HBAR' : 'USDC', payTo: o.payTo }))
 		.sort((a, b) => Number(b.asset === 'HBAR') - Number(a.asset === 'HBAR'));
 	return agentRecords({
 		description: ENS_DESCRIPTION,
 		url: base,
-		endpoint: `${base}/testnet`,
-		context: `Read ${base}/llms.txt first. POST ${base}/testnet/eigenbeleg answers 402 with the price; pay with x402 (scheme exact) to the account this name states and nowhere else.${ledger ? ` This agent's own books, checkable before you deal with it: ${base}/ledger.json` : ''}`,
+		endpoint,
+		context: `Read ${base}/llms.txt first. POST ${endpoint}/eigenbeleg answers 402 with the price; pay with x402 (scheme exact) to the account this name states and nowhere else.${ledger ? ` This agent's own books, checkable before you deal with it: ${base}/ledger.json` : ''}`,
 		accepts
 	});
 }
+
+/** Which route a name on this ENS network states (expectedRecords). @param {string} network */
+export const ensRoute = (network) => (network === 'mainnet' ? 'main' : 'testnet');
 
 /**
  * @param {object} o

@@ -9,7 +9,7 @@ import { createOrderStore, createPaymentStore, pendingPayments } from './onchain
 import { createPaywall, createTestnetPaywall } from './paywall.js';
 import { createHederaLedger } from './hedera-ledger.js';
 import { createRateInput, onChain, recordSale } from './rate-input.js';
-import { createEnsCard, expectedRecords, hederaEnsNames } from './ens-card.js';
+import { createEnsCard, ensRoute, expectedRecords, hederaEnsNames } from './ens-card.js';
 import { DEV_TESTNET_FLAG, isProduction } from './release.js';
 import { join } from 'node:path';
 import { createLogoStore, startLogoSweep } from './logos.js';
@@ -179,7 +179,12 @@ let ens = null;
 try {
 	if (env.ENS_NAME) {
 		if (!env.PUBLIC_URL) throw new Error('ENS_NAME needs PUBLIC_URL: the name\'s records state this instance\'s public address');
-		ens = createEnsCard({ name: env.ENS_NAME, network: /** @type {any} */ (env.ENS_NETWORK || 'sepolia'), rpcUrl: env.ENS_RPC_URL || undefined, expected: expectedRecords({ publicUrl: env.PUBLIC_URL, offers: /** @type {any[]} */ (testnet?.info.accepts ?? []), ledger: Boolean(ledger) }) });
+		// A name on mainnet states the main route and its offers; one on Sepolia the test route's.
+		const ensNetwork = env.ENS_NETWORK || 'sepolia';
+		const route = ensRoute(ensNetwork);
+		const offers = /** @type {any[]} */ ((route === 'main' ? paywall.info.accepts : testnet?.info.accepts) ?? []);
+		if (route === 'main' && !offers.length) throw new Error('ENS_NETWORK=mainnet: the name states the main route, which offers nothing to pay with x402 here (PAYWALL=x402 and PAY_NETWORKS)');
+		ens = createEnsCard({ name: env.ENS_NAME, network: /** @type {any} */ (ensNetwork), rpcUrl: env.ENS_RPC_URL || undefined, expected: expectedRecords({ publicUrl: env.PUBLIC_URL, offers, ledger: Boolean(ledger), route }) });
 	}
 } catch (e) {
 	console.error(`eigenbeleg API not started: ${/** @type {Error} */ (e).message}`);

@@ -326,6 +326,14 @@ test('GET /ui/ serves the built PWA with the build\'s CSP; no UI, no route', asy
 		assert.equal(browser.status, 302);
 		assert.equal(browser.headers.get('location'), '/ui/');
 		assert.match(browser.headers.get('vary') ?? '', /Accept/);
+		// The page's own parameters come along (#162): /?lang=en stays English, a chain link keeps its chain;
+		// anything else, or an odd value, is left behind.
+		const to = async (/** @type {string} */ q) => (await globalThis.fetch(base + '/' + q, { redirect: 'manual', headers: { accept: 'text/html' } })).headers.get('location');
+		assert.equal(await to('?lang=en'), '/ui/?lang=en');
+		assert.equal(await to('?lang=en&chain=filecoin-pay'), '/ui/?lang=en&chain=filecoin-pay');
+		assert.equal(await to('?chain=akash&utm_source=x'), '/ui/?chain=akash');
+		assert.equal(await to('?lang=fr&chain=%3Cscript%3E'), '/ui/');
+		assert.equal(await to('?chain=a&chain=b'), '/ui/');
 		for (const accept of ['application/json', '*/*', '']) {
 			const r = await globalThis.fetch(base + '/', { redirect: 'manual', headers: accept ? { accept } : {} });
 			assert.equal(r.status, 200, accept || '(none)');

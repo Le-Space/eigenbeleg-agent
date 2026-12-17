@@ -29,6 +29,15 @@ For people, free: the page does **everything in your browser**. It reads the cha
 
 Which hosts your browser asks, and the keys of your own for Ethereum, Base and NearBlocks: [privacy.md](privacy.md#what-your-browser-asks).
 
+### A link per chain
+
+`?chain=<id>` opens the page with that chain chosen and the choice folded into one line, *Blockchain Filecoin Pay – choose another chain* ([#162](https://github.com/Le-Space/eigenbeleg-agent/issues/162)), e.g. for a chain's docs or community:
+
+- https://eigenbeleg.le-space.de/ui/?chain=filecoin-pay (German)
+- https://eigenbeleg.le-space.de/ui/?lang=en&chain=filecoin-pay (English)
+
+The id is the building block's, the chain select's value, in lower case: `near`, `akash`, `nyx`, `filecoin`, `filecoin-pay`, `aleph`, `doichain`, `bitcoin`, `hedera`, `solana`, `monero`, `ethereum`, `base`. No tickers: `FIL` would be Filecoin (FIL and USDFC transfers) or Filecoin Pay (USDFC in the payment contract). An id the page does not know is ignored and every chain is offered. The link's chain wins over the one this device remembers; that chain's remembered addresses are filled in. Choosing another chain writes it into the address, and DE | EN keep it. `https://eigenbeleg.le-space.de/?lang=en&chain=…` arrives at `/ui/` with both (`uiQuery` in `apps/api/src/app.js`; other parameters are dropped). The parameter is a query, not a hash, because the hash belongs to `#agb`, `#datenschutz` and the jump bar; a static host or an IPFS gateway serves it without a rewrite. The server learns only which chain was linked, and logs no query.
+
 For development, `npm run web:dev` serves the page with hot reload. Build settings: `VITE_AKASH_INDEXER` (the Akash proxy's URL), `VITE_PUBLIC_URL` (for the share cards on a static host).
 
 ## Goal
@@ -159,6 +168,9 @@ says so.
 - `apps/web/test/web.test.js`: the form becomes the request the API would check;
   no wallet, no x402, no call to an API route in the page's code; German and
   English have the same texts.
+- `apps/web/test/chain-link.test.js`: a link per chain in Chromium: chosen and
+  folded, another chain choosable, the address and DE | EN following it, a
+  ticker or unknown id ignored, the remembered chain overridden.
 - `deploy/akash-proxy/test/worker.test.js`: the proxy's paths, origins and
   rate limit.
 

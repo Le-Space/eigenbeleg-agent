@@ -88,6 +88,19 @@ export const SUPPORT = Object.freeze({
 /** Where the terms of business are: a folded section of the web UI. */
 export const TERMS_PATH = '/ui/#agb';
 
+/**
+ * What a browser's visit to / keeps on its way to /ui/: the page's own parameters, `lang` (de, en)
+ * and `chain` (a building block's id, #162), each only in its plain form; everything else is dropped.
+ * @param {Record<string, unknown>} query Express's parsed query
+ */
+export function uiQuery(query) {
+	const params = new URLSearchParams();
+	if (query.lang === 'de' || query.lang === 'en') params.set('lang', query.lang);
+	if (typeof query.chain === 'string' && /^[a-z0-9-]{1,32}$/.test(query.chain)) params.set('chain', query.chain);
+	const q = params.toString();
+	return q ? `?${q}` : '';
+}
+
 export function createApp({
 	paywall,
 	deps: given = {},
@@ -150,7 +163,7 @@ export function createApp({
 	app.get('/', (req, res) => {
 		res.vary('Accept');
 		if (hasUi && req.accepts(['json', 'html']) === 'html') {
-			res.redirect(302, '/ui/');
+			res.redirect(302, `/ui/${uiQuery(req.query)}`);
 			return;
 		}
 		res.json({

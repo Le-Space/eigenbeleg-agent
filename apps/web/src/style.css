@@ -94,6 +94,8 @@ fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 1rem 0; p
 legend { padding: 0 0.3rem; color: var(--muted); font-size: 0.9rem; }
 .row { display: flex; gap: 1rem; flex-wrap: wrap; }
 .row > label { flex: 1 1 12rem; }
+/* A link that names the chain (#162): the chain as a line in place of its select, beside the network. */
+.row > .chain-linked { flex: 1 1 12rem; margin: 0; align-self: center; }
 
 button, a.button {
 	display: inline-block; padding: 0.6rem 1.2rem; font: inherit; font-weight: 600; border-radius: 999px; cursor: pointer;

@@ -87,7 +87,9 @@
 				<form id="form" novalidate>
 					<div data-step="1">
 					<div class="row">
-						<label><span data-i18n="chain">Blockchain</span> <select name="chain" id="chain" required></select></label>
+						<label id="chain-pick"><span data-i18n="chain">Blockchain</span> <select name="chain" id="chain" required></select></label>
+						<!-- A link that names the chain (?chain=…, src/chain-link.js) folds the choice into this line. -->
+						<p id="chain-linked" class="chain-linked" hidden><span data-i18n="chain">Blockchain</span> <strong id="chain-linked-name"></strong> <button type="button" class="link" id="chain-change" data-i18n="chainChange">andere Chain wählen</button></p>
 						<label><span data-i18n="network">Netz der Zahlungen</span> <select name="network" id="network" required></select></label>
 					</div>
 					<label

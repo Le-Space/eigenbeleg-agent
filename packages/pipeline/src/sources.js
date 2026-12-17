@@ -8,6 +8,7 @@
 import { DOICHAIN } from '@le-space/chains/doichain-chain';
 import { NETWORKS as HEDERA } from '@le-space/chains/hedera';
 import { NETWORKS as SOLANA } from '@le-space/chains/solana';
+import { NYX_CHAIN } from '@le-space/chains/cosmos-chains';
 
 /**
  * @typedef {object} Source
@@ -32,6 +33,10 @@ export function dataSources({ akashIndexer = 'https://console-api.akash.network'
 		{ origin: 'https://akash-rpc.publicnode.com', chain: 'akash', learns: 'addresses', what: 'Akash transactions (PublicNode RPC)' },
 		{ origin: 'https://akash-rest.publicnode.com', chain: 'akash', learns: 'addresses', what: 'Akash balances and deployments (PublicNode REST)' },
 		...(akashIndexer ? [{ origin: new URL(akashIndexer).origin, chain: 'akash', learns: /** @type {const} */ ('addresses'), what: 'older Akash history and block times (Akash Console indexer)' }] : []),
+		{ origin: new URL(NYX_CHAIN.endpoints.rpc).origin, chain: 'nyx', learns: 'addresses', what: "Nym's Nyx transactions (Nym's own RPC node, pruned)" },
+		{ origin: new URL(NYX_CHAIN.endpoints.rest).origin, chain: 'nyx', learns: 'addresses', what: "Nym's Nyx balances (Nym's own REST API)" },
+		{ origin: new URL(NYX_CHAIN.alternatives.rpc[0]).origin, chain: 'nyx', learns: 'addresses', what: "Nym's Nyx transactions older than Nym's own node keeps (Nodes Guru's RPC, the whole chain); asked only for such a period" },
+		{ origin: new URL(NYX_CHAIN.alternatives.rest[0]).origin, chain: 'nyx', learns: 'addresses', what: "Nym's Nyx balances, when the transactions come from Nodes Guru (its REST API)" },
 		{ origin: 'https://filfox.info', chain: 'filecoin', learns: 'addresses', what: 'Filecoin messages and balances; asked for Filecoin Pay too when Blockscout does not answer (Filfox)' },
 		{ origin: 'https://api.goldsky.com', chain: 'filecoin-pay', learns: 'addresses', what: "Filecoin Pay settlements and balance (the makers' index, a subgraph at Goldsky)" },
 		{ origin: 'https://filecoin.blockscout.com', chain: 'filecoin-pay', learns: 'addresses', what: 'Filecoin Pay: what was paid in and taken out (the contract\'s events at Blockscout)' },

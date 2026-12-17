@@ -5,7 +5,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import * as near from '@le-space/chains/near';
-import { AKASH_CHAIN } from '@le-space/chains/cosmos-chains';
+import { AKASH_CHAIN, NYX_CHAIN } from '@le-space/chains/cosmos-chains';
 import { FILECOIN } from '@le-space/chains/filecoin-chain';
 import { ALEPH_API, ALEPH_EXPLORER } from '@le-space/chains/aleph';
 import { FILECOIN_PAY } from '@le-space/chains/filecoin-pay';
@@ -59,7 +59,12 @@ test('dataSources names every host the readers and the rates ask, and only those
 		new URL(HEDERA.mainnet.api).origin,
 		new URL(HEDERA.testnet.api).origin,
 		// Solana's public node of mainnet; Solana Explorer is only printed
-		new URL(SOLANA.mainnet.rpc).origin
+		new URL(SOLANA.mainnet.rpc).origin,
+		// Nym's own Nyx nodes, and Nodes Guru's with the whole chain for an older period; its explorer is only printed
+		new URL(NYX_CHAIN.endpoints.rpc).origin,
+		new URL(NYX_CHAIN.endpoints.rest).origin,
+		new URL(NYX_CHAIN.alternatives.rpc[0]).origin,
+		new URL(NYX_CHAIN.alternatives.rest[0]).origin
 	]);
 	// And nothing in this repository's own packages asks anywhere else.
 	const root = new URL('../../', import.meta.url).pathname;

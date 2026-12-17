@@ -8,6 +8,7 @@
 
 import * as near from '@le-space/chains/near';
 import * as akash from '@le-space/chains/akash';
+import * as nyx from '@le-space/chains/nyx';
 import * as filecoin from '@le-space/chains/filecoin';
 import * as doichain from '@le-space/chains/doichain';
 import * as bitcoin from '@le-space/chains/bitcoin-address';
@@ -19,7 +20,7 @@ import * as monero from './readers/monero.js';
 import { akashUsage } from './readers/akash-usage.js';
 
 /** The version of @le-space/chains the blocks are built on (a test holds it against the installed package). */
-export const CHAINS_VERSION = '0.16.0';
+export const CHAINS_VERSION = '0.17.0';
 
 /**
  * @typedef {object} Block
@@ -99,6 +100,21 @@ export const BLOCKS = {
 		statement: akash.statementAkash,
 		probe: akash.probe,
 		isAddress: akash.isAddress
+	},
+	nyx: {
+		name: '@le-space/chains/nyx',
+		chain: 'nyx',
+		networks: ['mainnet'],
+		// Nym's Nyx chain: NYM, the token Nym is paid and staked in, and NYX, its own staking token (not traded: no rate).
+		assets: ['NYM', 'NYX'],
+		// The fee of every transaction the address paid for, as an entry of its own; rewards and delegations as such.
+		kinds: ['fee', 'transfer'],
+		source: "Nym's Nyx RPC and REST (rpc.nymtech.net, api.nymtech.net); a period before Nym's pruned window from Nodes Guru (rpc.nyx.nodes.guru, api.nyx.nodes.guru), which has the whole chain. EUR at the day's NYM rate; NYX has none",
+		version: CHAINS_VERSION,
+		read: nyx.readNyx,
+		statement: nyx.statementNyx,
+		probe: nyx.probe,
+		isAddress: nyx.isAddress
 	},
 	filecoin: {
 		name: '@le-space/chains/filecoin',

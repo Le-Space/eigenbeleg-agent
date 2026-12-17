@@ -5,7 +5,7 @@ agent that reads `SKILL.md`. An **Eigenbeleg** is a self-issued German proof of
 payment for a payment nobody sends an invoice for: a network fee, a storage
 deposit, a payment to a peer-to-peer network. The skills get them, with the
 **Kontoauszug** (account statement) per address and a CSV, for a person's own
-addresses on NEAR, Akash, Filecoin, Doichain, Bitcoin, Filecoin Pay and Aleph Cloud
+addresses on NEAR, Akash, Nym, Filecoin, Doichain, Bitcoin, Hedera, Solana, Filecoin Pay and Aleph Cloud
 (Ethereum and Base with an Alchemy key).
 
 - **eigenbeleg-api** buys the documents from the Eigenbeleg API at

@@ -511,3 +511,24 @@ test('the English page says self-issued receipt; Eigenbeleg only in brackets, th
 	assert.equal(TEXTS.en.title, 'Self-issued receipts for blockchain payments');
 	assert.equal(TEXTS.en.dlEigenbelege, 'Self-issued receipts (PDF/A, {n})');
 });
+
+test('Nym (Nyx): its name on the page, and the privacy policy names every Nyx host the browser asks, in both languages', async () => {
+	const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+	const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+	const { TEXTS } = await import('../src/i18n.js');
+	const { dataSources } = await import('@eigenbeleg/pipeline');
+	assert.match(main, /nyx: 'Nym \(NYM, NYX\)'/);
+	assert.match(TEXTS.de.forWhom, /Solana oder Nym bezahlen/);
+	assert.match(TEXTS.en.forWhom, /Solana or Nym \(/);
+	const hosts = dataSources().filter((s) => s.chain === 'nyx').map((s) => new URL(s.origin).host);
+	assert.deepEqual(hosts, ['rpc.nymtech.net', 'api.nymtech.net', 'rpc.nyx.nodes.guru', 'api.nyx.nodes.guru']);
+	const de = html.slice(html.indexOf('<h3>4. Dienste, die Ihr Browser fragt</h3>'), html.indexOf('<h3>5. Speicherung in Ihrem Browser</h3>'));
+	const en = html.slice(html.indexOf('<h3>4. Services your browser asks</h3>'), html.indexOf('<h3>5. Storage in your browser</h3>'));
+	for (const part of [de, en]) {
+		assert.ok(part.length > 100);
+		for (const h of hosts) assert.ok(part.includes(h), h);
+		assert.match(part, /IP-Adresse|IP address/);
+	}
+	assert.match(de, /nur für einen Zeitraum, den der Knoten von Nym nicht mehr vorhält/);
+	assert.match(en, /only for a period Nym's node no longer keeps/);
+});

@@ -117,6 +117,8 @@ The API calls these hosts (HTTPS only):
 | `mempool.space` | Bitcoin history and balance, the Esplora API (`@le-space/chains/bitcoin-address`) |
 | `mainnet.mirrornode.hedera.com`, `testnet.mirrornode.hedera.com` | Hedera history and balance of the accounts read, the public Mirror Node (`@le-space/chains/hedera`) |
 | `api.mainnet-beta.solana.com` | Solana history, balance and token accounts of the wallets read, the public JSON-RPC node (`@le-space/chains/solana`) |
+| `rpc.nymtech.net`, `api.nymtech.net` | Nym's Nyx history and balance of the addresses read, Nym's own nodes (`@le-space/chains/nyx`) |
+| `rpc.nyx.nodes.guru`, `api.nyx.nodes.guru` | Nym's Nyx, only for a period older than Nym's pruned node keeps: Nodes Guru's nodes with the whole chain |
 | `data-api.ecb.europa.eu` | EUR per USD, for Aleph credits; the euro in the document's currency when it is not EUR (`currency`) |
 | `www.cbr.ru` | only for documents in RUB: the Bank of Russia's official EUR/RUB rate of the day |
 | `eth-mainnet.g.alchemy.com`, `base-mainnet.g.alchemy.com` | only with `ALCHEMY_KEY`: Ethereum and Base history and balances (`@le-space/chains/evm`) |

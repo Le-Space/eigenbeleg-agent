@@ -23,6 +23,7 @@ import { fileName, isNearblocksKey, splitAddresses, keptAddresses, rememberAccou
 import { AKASH_INDEXER } from './config.js';
 import { registerServiceWorker } from './pwa.js';
 import { langHref, linkedChain, withChain } from './chain-link.js';
+import { offersEigenbelege } from './result.js';
 import { SOURCE_URL, localStamp, parseBuild, utcStamp } from './build.js';
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -428,12 +429,12 @@ function showResult() {
 			return [dt, dd];
 		})
 	);
-	say('result-note', s.positions > 0 || out.statements.length ? '' : t('nothing'));
+	say('result-note', offersEigenbelege(s, which) || out.statements.length ? '' : t('nothing'));
 	for (const u of blobUrls) URL.revokeObjectURL(u);
 	blobUrls = [];
 	const links = [];
 	const first = fileName(s.eigenbelege[0] ?? s.number);
-	if (out.pdf && which !== 'kontoauszug' && s.positions > 0) links.push(download(t('dlEigenbelege', { n: s.eigenbelege.length }), out.pdf, 'application/pdf', `${first}.pdf`));
+	if (out.pdf && offersEigenbelege(s, which)) links.push(download(t('dlEigenbelege', { n: s.eigenbelege.length }), out.pdf, 'application/pdf', `${first}.pdf`));
 	for (const k of out.statements) links.push(download(t('dlStatement', { account: k.account }), k.pdf, 'application/pdf', `${fileName(k.number)}.pdf`));
 	if (out.csv) links.push(download(t('dlCsv'), out.csv, 'text/csv;charset=utf-8', `${which === 'kontoauszug' ? fileName(out.statements[0]?.number ?? first) : first}.csv`));
 	// Every file in one ZIP, HINWEIS.txt (NOTICE.txt) first: the test phase's notice goes with the files when they are passed on.

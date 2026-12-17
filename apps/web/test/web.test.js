@@ -480,9 +480,13 @@ test('the test phase: the band says it, the form asks for it before creating, th
 	assert.match(html, /<h3>9a\. Kostenlose Seite und Vorschau \(Pilotbetrieb\)<\/h3>/);
 	assert.match(html, /<h3>9a\. Free page and preview \(pilot\)<\/h3>/);
 	assert.match(html, /für sie gilt nur Ziffer 9a\./);
-	// The terms and the privacy policy, in force (both since 25 Nov 2026: payments in DOI switched off).
-	assert.equal((html.match(/<p>Stand: 25\. November 2026<\/p>/g) ?? []).length, 2, 'the terms and the privacy policy, in force');
-	assert.equal((html.match(/<p>Last updated: 25 November 2026<\/p>/g) ?? []).length, 2);
+	// The terms in force since 25 Nov 2026 (payments in DOI switched off); the privacy policy since
+	// 17 Dec 2026 (Nym's nodes and Nodes Guru among the services the browser asks).
+	assert.equal((html.match(/<p>Stand: 25\. November 2026<\/p>/g) ?? []).length, 1, 'the terms, in force');
+	assert.equal((html.match(/<p>Last updated: 25 November 2026<\/p>/g) ?? []).length, 1);
+	assert.equal((html.match(/<p>Stand: 17\. Dezember 2026<\/p>/g) ?? []).length, 1, 'the privacy policy, in force');
+	assert.equal((html.match(/<p>Last updated: 17 December 2026<\/p>/g) ?? []).length, 1);
+	assert.ok(html.indexOf('Stand: 17. Dezember 2026') > html.indexOf('5. Speicherung in Ihrem Browser'), 'the date is the privacy policy’s');
 	assert.doesNotMatch(html, /5a\. Zahlung in DOI|5a\. Payment in DOI|Ziffer 5a|section 5a/);
 	assert.match(html, /Der Preis richtet sich nach der angefragten Dokumentart: Eigenbelege, Kontoauszug oder beide; beide zusammen kosten die Summe der beiden Preise\./);
 	assert.match(html, /The price depends on the kind of document asked for: the self-issued receipts, the account statement, or both; both together cost the sum of the two prices\./);

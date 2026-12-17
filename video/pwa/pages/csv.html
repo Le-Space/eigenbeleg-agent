@@ -1,0 +1,75 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- The CSV the page made, as a spreadsheet would show it: a grid with column letters and row numbers.
+     ?csv=<path under out/> (served by record.mjs). Every cell is set as text. -->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>CSV</title>
+<style>
+	html, body { margin: 0; background: #0b0e15; color: #1d2433; font-family: system-ui, sans-serif; }
+	.sheet { margin: 60px auto; width: 1760px; background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 20px 60px #0008; }
+	.bar { background: #1f7a4d; color: #fff; padding: 12px 20px; font-size: 20px; font-weight: 600; }
+	table { border-collapse: collapse; font-size: 17px; width: 100%; table-layout: fixed; }
+	th, td { border: 1px solid #dfe3ea; padding: 6px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	thead th, tbody th { background: #f2f4f8; color: #6b7385; font-weight: 500; text-align: center; }
+	tbody th { width: 46px; }
+	tr.head td { font-weight: 700; background: #fafbfd; }
+	td.num { text-align: right; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div class="sheet"><div class="bar" id="name"></div><table><thead id="cols"></thead><tbody id="rows"></tbody></table></div>
+<script>
+	/** One CSV line into cells: quotes, doubled quotes, the separator the file uses. */
+	function cells(line, sep) {
+		const out = [];
+		let cur = '', q = false;
+		for (let i = 0; i < line.length; i++) {
+			const c = line[i];
+			if (q) {
+				if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+				else if (c === '"') q = false;
+				else cur += c;
+			} else if (c === '"') q = true;
+			else if (c === sep) { out.push(cur); cur = ''; }
+			else cur += c;
+		}
+		out.push(cur);
+		return out;
+	}
+	window.ready = (async () => {
+		const path = new URLSearchParams(location.search).get('csv') ?? '';
+		if (!/^\/out\/[\w./-]+\.csv$/.test(path)) return;
+		const text = (await (await fetch(path)).text()).replace(/^﻿/, '');
+		document.getElementById('name').textContent = path.split('/').pop();
+		const lines = text.split(/\r?\n/).filter(Boolean).slice(0, 26);
+		const sep = (lines[0].match(/;/g) ?? []).length > (lines[0].match(/,/g) ?? []).length ? ';' : ',';
+		const rows = lines.map((l) => cells(l, sep));
+		const n = Math.min(Math.max(...rows.map((r) => r.length)), 12);
+		const head = document.createElement('tr');
+		head.append(document.createElement('th'));
+		for (let i = 0; i < n; i++) {
+			const th = document.createElement('th');
+			th.textContent = String.fromCharCode(65 + i);
+			head.append(th);
+		}
+		document.getElementById('cols').append(head);
+		rows.forEach((r, i) => {
+			const tr = document.createElement('tr');
+			if (i === 0) tr.className = 'head';
+			const th = document.createElement('th');
+			th.textContent = String(i + 1);
+			tr.append(th);
+			for (let j = 0; j < n; j++) {
+				const td = document.createElement('td');
+				td.textContent = r[j] ?? '';
+				if (i > 0 && /^-?[\d.,]+$/.test(r[j] ?? '')) td.className = 'num';
+				tr.append(td);
+			}
+			document.getElementById('rows').append(tr);
+		});
+	})();
+</script>
+</body>
+</html>

@@ -8,3 +8,6 @@ out/
 apps/web/dist/
 # the production marker; only the image writes it (Dockerfile)
 apps/api/production
+
+# The payers a chain film shows (video/pwa/README.md): kept on the machine that records.
+video/pwa/demo.local.json

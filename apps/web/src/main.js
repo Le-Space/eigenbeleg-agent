@@ -22,6 +22,7 @@ import { setupDonate } from './donate.js';
 import { fileName, isNearblocksKey, splitAddresses, keptAddresses, rememberAccounts, rememberKey, rememberNearblocksKey, rememberPayer, rememberedAccounts, rememberedKey, rememberedNearblocksKey, rememberedPayer, requestBody, referenceEur } from './request.js';
 import { AKASH_INDEXER } from './config.js';
 import { registerServiceWorker } from './pwa.js';
+import { langHref, linkedChain, withChain } from './chain-link.js';
 import { SOURCE_URL, localStamp, parseBuild, utcStamp } from './build.js';
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -175,6 +176,23 @@ function fillChains() {
 /** The chains' names in the chosen language; a keyed one says it is read with the person's own key. */
 function labelChains() {
 	for (const o of chainSel.options) o.textContent = (CHAIN_NAMES[o.value] ?? o.value) + (blocks.find((b) => b.chain === o.value)?.needs ? t('withKey') : '');
+	$('chain-linked-name').textContent = chainSel.selectedOptions[0]?.textContent ?? '';
+}
+
+/**
+ * A link that names the chain (#162) shows it as one line with a button to choose another, in place of
+ * the select; the select stays in the form, so the request is the same.
+ * @param {boolean} fold
+ */
+function foldChain(fold) {
+	$('chain-pick').hidden = fold;
+	$('chain-linked').hidden = !fold;
+	labelChains();
+}
+
+/** DE | EN link to the same address in the other language: what the address names besides (the chain) stays. */
+function langLinks() {
+	for (const a of document.querySelectorAll('.lang a')) a.setAttribute('href', langHref(location.search, /** @type {HTMLElement} */ (a).dataset.to === 'en' ? 'en' : 'de'));
 }
 
 /**
@@ -498,6 +516,7 @@ function applyLang() {
 		if (/** @type {HTMLElement} */ (a).dataset.to === l) a.setAttribute('aria-current', 'true');
 		else a.removeAttribute('aria-current');
 	}
+	langLinks();
 	for (const btn of document.querySelectorAll('button[data-copy]')) btn.setAttribute('aria-label', t('copy'));
 	// Labels that are only read out (and shown on hover where the element has a title).
 	for (const el of document.querySelectorAll('[data-i18n-aria]')) {
@@ -650,17 +669,35 @@ rememberNbBox.addEventListener('change', () => rememberNearblocksKey(rememberNbB
 fillCurrencies();
 fillChains();
 chainSel.addEventListener('change', fillNetworks);
+// An address that names the chain names the one on screen, so a link copied from here opens it.
+chainSel.addEventListener('change', () => {
+	labelChains();
+	if (!new URLSearchParams(location.search).has('chain')) return;
+	history.replaceState(null, '', withChain(location.href, chainSel.value));
+	langLinks();
+});
 networkSel.addEventListener('change', swapAddresses);
+// A link that names a chain (#162): that chain, even when this device remembers another.
+const linked = linkedChain(location.search, [...chainSel.options].map((o) => o.value));
 // What this device keeps (an older single list comes back as the list of the chain it was saved with).
 const savedAccounts = rememberedAccounts();
 if (savedAccounts) {
-	if ([...chainSel.options].some((o) => o.value === savedAccounts.chain)) chainSel.value = savedAccounts.chain;
+	const chain = linked ?? savedAccounts.chain;
+	if ([...chainSel.options].some((o) => o.value === chain)) chainSel.value = chain;
 	fillNetworks();
 	if ([...networkSel.options].some((o) => o.value === savedAccounts.network)) networkSel.value = savedAccounts.network;
 	listShown = { chain: chainSel.value, network: networkSel.value };
 	addressesBox.value = keptAddresses(savedAccounts, chainSel.value, networkSel.value);
 	rememberAcc.checked = true;
+} else if (linked) {
+	chainSel.value = linked;
+	fillNetworks();
 }
+foldChain(Boolean(linked));
+$('chain-change').addEventListener('click', () => {
+	foldChain(false);
+	chainSel.focus();
+});
 // Ticked: this chain's list is kept beside the others. Unticked: every list on this device is forgotten,
 // not only this chain's, as the note under the box says.
 rememberAcc.addEventListener('change', () => {

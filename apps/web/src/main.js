@@ -28,6 +28,10 @@ import { SOURCE_URL, localStamp, parseBuild, utcStamp } from './build.js';
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const form = /** @type {HTMLFormElement} */ ($('form'));
 const chainSel = /** @type {HTMLSelectElement} */ ($('chain'));
+// The instance that takes USDFC (#166) serves the badge unhidden (apps/api/src/app.js); it stands beside a Filecoin chain only.
+const usdfcBadge = $('usdfc-badge');
+const usdfcOffered = !usdfcBadge.hidden;
+const FILECOIN_CHAINS = new Set(['filecoin', 'filecoin-pay']);
 const networkSel = /** @type {HTMLSelectElement} */ ($('network'));
 const remember = /** @type {HTMLInputElement} */ ($('remember'));
 const rememberAcc = /** @type {HTMLInputElement} */ ($('remember-accounts'));
@@ -177,6 +181,7 @@ function fillChains() {
 function labelChains() {
 	for (const o of chainSel.options) o.textContent = (CHAIN_NAMES[o.value] ?? o.value) + (blocks.find((b) => b.chain === o.value)?.needs ? t('withKey') : '');
 	$('chain-linked-name').textContent = chainSel.selectedOptions[0]?.textContent ?? '';
+	usdfcBadge.hidden = !(usdfcOffered && FILECOIN_CHAINS.has(chainSel.value));
 }
 
 /**

@@ -295,7 +295,7 @@ test('GET /ui/ serves the built PWA with the build\'s CSP; no UI, no route', asy
 	const { tmpdir } = await import('node:os');
 	const dir = await mkdtemp(`${tmpdir()}/eb-web-`);
 	await mkdir(`${dir}/assets`);
-	await writeFile(`${dir}/index.html`, '<script type="module" src="./assets/app.js"></script><tr data-pay-doi hidden><td>Doichain</td></tr>');
+	await writeFile(`${dir}/index.html`, '<script type="module" src="./assets/app.js"></script><p id="usdfc-badge" data-pay-usdfc hidden>USDFC</p><tr data-pay-doi hidden><td>Doichain</td></tr>');
 	await writeFile(`${dir}/assets/app.js`, 'export {};');
 	await writeFile(`${dir}/sw.js`, '// sw');
 	await writeFile(`${dir}/csp.txt`, "default-src 'self'; connect-src 'self' https://api.nearblocks.io\n");
@@ -310,6 +310,16 @@ test('GET /ui/ serves the built PWA with the build\'s CSP; no UI, no route', asy
 			assert.match(await (await globalThis.fetch(doi.base + '/ui/')).text(), /<tr data-pay-doi><td>Doichain/);
 		} finally {
 			doi.close();
+		}
+		// USDFC on Filecoin (#166): its badge and row show only where PAY_NETWORKS names eip155:314.
+		assert.match(await a.clone().text(), /<p id="usdfc-badge" data-pay-usdfc hidden>/);
+		const fil = await serve(createApp({ paywall: { middleware: null, info: { mode: 'x402', accepts: [{ network: 'eip155:314' }] } }, deps, log: () => {}, web: dir }));
+		try {
+			const page = await (await globalThis.fetch(fil.base + '/ui/')).text();
+			assert.match(page, /<p id="usdfc-badge" data-pay-usdfc>/);
+			assert.match(page, /<tr data-pay-doi hidden>/, 'DOI stays as it is');
+		} finally {
+			fil.close();
 		}
 		assert.equal(a.status, 200);
 		assert.equal(a.headers.get('content-security-policy'), "default-src 'self'; connect-src 'self' https://api.nearblocks.io; frame-ancestors 'none'");

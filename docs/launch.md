@@ -32,11 +32,11 @@ The image is a production build: it refuses to start with a testnet payment netw
 
 ### 2. Payment settings on the host (Nico)
 
-Decide which networks to take: NEAR (`near:mainnet`), Base (`eip155:8453`), Ethereum (`eip155:1`).
+Decide which networks to take: NEAR (`near:mainnet`), Base (`eip155:8453`), Ethereum (`eip155:1`), Filecoin (`eip155:314`, USDFC; the EVM relayer needs a little FIL).
 Each needs its recipient and a relayer that pays the gas. Then, in `.env` on the host:
 
 - [ ] `PAYWALL=x402`
-- [ ] `PAY_NETWORKS=near:mainnet,eip155:8453` (and `eip155:1` if Ethereum is wanted)
+- [ ] `PAY_NETWORKS=near:mainnet,eip155:8453` (and `eip155:1` if Ethereum is wanted, `eip155:314` for USDFC on Filecoin)
 - [ ] no `PRICE`, `PRICE_*`, `PRICE_SUBSCRIPTION*` lines (or exactly the published values); no `EIGENBELEG_DEV_TESTNET`; no `NEAR_RPC_URL` / `EVM_RPC_*` pointing at a testnet
 - [ ] **NEAR:** `PAY_TO` = the mainnet account that receives the USDC; it is registered with the USDC contract `17208628f84f5d6ad33f0da3bbbeb27ffcb398eac501a31bd6ad2011e36133a1` (`storage_deposit`)
 - [ ] **NEAR:** `RELAYER_ACCOUNT_ID` = a mainnet account with a little NEAR for gas (a few NEAR last for many payments); its key as `RELAYER_SECRET_KEY` in `.env`, or its near-cli key file mounted read-only (`compose.yaml`, `NEAR_CREDENTIALS_DIR`). Relayer and recipient may be one account; two is safer (the hot key then holds no income)

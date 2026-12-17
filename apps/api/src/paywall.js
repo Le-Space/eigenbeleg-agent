@@ -12,6 +12,10 @@
 //           server's EVM relayer (EVM_RELAYER_KEY) submits it and pays the
 //           gas, so the payer needs no ETH. Ethereum's gas costs more than a
 //           cheap document, so each network may have its own price.
+//         - eip155:314 (Filecoin, #166): the same with USDFC, Filecoin's
+//           dollar stablecoin, which implements EIP-3009 too; the relayer
+//           pays the gas in FIL. x402 knows no default asset there, so the
+//           dollar price is turned into USDFC here (18 decimals, 1:1).
 //         - hedera:mainnet: USDC (HTS token 0.0.456858) only. The client signs a
 //           TransferTransaction whose fee payer is the facilitator's account;
 //           a hosted facilitator (HEDERA_FACILITATOR_URL, default Blocky402's
@@ -77,7 +81,22 @@ const DOCS = /** @type {const} */ (['eigenbelege', 'kontoauszug', 'beide']);
  */
 export const documentIn = (context, fallback) => documentOf(context?.adapter?.getBody?.(), fallback);
 
-/** The networks this server can take USDC on, and what the 402 and GET / call them. */
+/** USDFC on Filecoin mainnet (eip155:314): the token and its EIP-712 domain, for x402's EIP-3009 transfer. */
+export const USDFC = Object.freeze({ address: '0x80B98d3aa09ffff255c3ba4A241111Ff1262F045', decimals: 18, name: 'USD for Filecoin Community', version: '1' });
+
+/**
+ * A dollar amount ("0.005") in a token's smallest units, exactly: "5000000000000000" for 18 decimals.
+ * @param {string} amount decimal, as x402 hands it to a money parser
+ * @param {number} decimals
+ */
+export function toUnits(amount, decimals) {
+	if (!/^\d+(\.\d+)?$/.test(amount)) throw new Error(`not a decimal amount: ${amount}`);
+	const [whole, frac = ''] = amount.split('.');
+	if (frac.length > decimals) throw new Error(`${amount} has more than ${decimals} decimals`);
+	return BigInt(whole + frac.padEnd(decimals, '0')).toString();
+}
+
+/** The networks this server can take USDC (on Filecoin USDFC) on, and what the 402 and GET / call them. */
 export const NETWORKS = {
 	'near:mainnet': { name: 'NEAR', asset: 'USDC (NEP-141)', family: 'near' },
 	// In PAY_NETWORKS: development and tests only (EIGENBELEG_DEV_TESTNET=1; a production build refuses it, release.js).
@@ -85,6 +104,9 @@ export const NETWORKS = {
 	'near:testnet': { name: 'NEAR testnet', asset: 'USDC (NEP-141, testnet)', family: 'near', testnet: true },
 	'eip155:8453': { name: 'Base', asset: 'USDC (ERC-20, EIP-3009)', family: 'evm', chain: 'base', alchemy: 'base-mainnet' },
 	'eip155:1': { name: 'Ethereum', asset: 'USDC (ERC-20, EIP-3009)', family: 'evm', chain: 'mainnet', alchemy: 'eth-mainnet' },
+	// USDFC on the Filecoin EVM (#166). Its EIP-712 domain as the contract computes it (domainSeparator(),
+	// checked on chain 2026-12-17); RPC: EVM_RPC_EIP155_314, else viem's public Filecoin RPC (Glif).
+	'eip155:314': { name: 'Filecoin', asset: 'USDFC (FEVM ERC-20, EIP-3009)', family: 'evm', chain: 'filecoin', token: USDFC },
 	// USDC only: HBAR would need a market rate at the moment of payment (prices.js has USD prices).
 	'hedera:mainnet': { name: 'Hedera', asset: 'USDC (HTS token 0.0.456858)', family: 'hedera' }
 };
@@ -265,18 +287,22 @@ export async function createPaywall(c) {
 
 	const evm = networks.filter((n) => NETWORKS[/** @type {keyof typeof NETWORKS} */ (n)].family === 'evm');
 	if (evm.length) {
-		if (!c.payToEvm || !/^0x[0-9a-fA-F]{40}$/.test(c.payToEvm)) throw new Error(`${evm.join(', ')} need PAY_TO_EVM (the 0x address that receives the USDC)`);
+		if (!c.payToEvm || !/^0x[0-9a-fA-F]{40}$/.test(c.payToEvm)) throw new Error(`${evm.join(', ')} need PAY_TO_EVM (the 0x address that receives the USDC, on Filecoin the USDFC)`);
 		if (!c.evmRelayerKey || !/^0x[0-9a-fA-F]{64}$/.test(c.evmRelayerKey)) throw new Error(`${evm.join(', ')} need EVM_RELAYER_KEY (0x private key of the account that pays the gas)`);
 		const [{ createWalletClient, http, publicActions }, chains, { privateKeyToAccount }] = await Promise.all([import('viem'), import('viem/chains'), import('viem/accounts')]);
 		const account = privateKeyToAccount(/** @type {`0x${string}`} */ (c.evmRelayerKey));
 		for (const network of evm) {
-			const meta = NETWORKS[/** @type {'eip155:8453' | 'eip155:1'} */ (network)];
+			const meta = /** @type {{ chain: 'base' | 'mainnet' | 'filecoin', alchemy?: string, token?: typeof USDFC }} */ (NETWORKS[/** @type {'eip155:8453' | 'eip155:1' | 'eip155:314'} */ (network)]);
 			const chain = chains[meta.chain];
-			const rpc = c.evmRpcUrls?.[network] ?? (c.alchemyKey ? `https://${meta.alchemy}.g.alchemy.com/v2/${c.alchemyKey}` : undefined);
+			const rpc = c.evmRpcUrls?.[network] ?? (c.alchemyKey && meta.alchemy ? `https://${meta.alchemy}.g.alchemy.com/v2/${c.alchemyKey}` : undefined);
 			const client = createWalletClient({ account, chain, transport: http(rpc) }).extend(publicActions);
 			const signer = toFacilitatorEvmSigner(/** @type {any} */ (client));
 			facilitator.register(/** @type {any} */ (network), new EvmFacilitatorScheme(signer));
-			server.register(/** @type {any} */ (network), new EvmServerScheme());
+			const scheme = new EvmServerScheme();
+			// A network whose dollar is another token than x402's default USDC (Filecoin: USDFC, 1:1).
+			const token = meta.token;
+			if (token) scheme.registerMoneyParser(async (amount, n) => (n === network ? { amount: toUnits(String(amount), token.decimals), asset: token.address, extra: { name: token.name, version: token.version } } : null));
+			server.register(/** @type {any} */ (network), scheme);
 			offers.push({ network, payTo: c.payToEvm });
 			relayers[network] = account.address;
 		}

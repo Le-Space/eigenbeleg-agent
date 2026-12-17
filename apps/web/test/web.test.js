@@ -292,8 +292,13 @@ test('the page shows the published prices and pays on mainnet only', async () =>
 	assert.equal(doiParts.length, 2, 'the line in agentsText and the row of the table');
 	for (const m of doiParts) assert.match(m[0], / data-pay-doi hidden/);
 	assert.match(html, /<tr data-pay-doi hidden><td>Doichain/);
+	// USDFC on Filecoin (#166): the badge beside the chain and the row of the table, hidden until the API takes it.
+	const usdfcParts = [...html.matchAll(/<(\w+)([^>]*)data-pay-usdfc([^>]*)>/g)];
+	assert.equal(usdfcParts.length, 2, 'the badge and the row of the table');
+	for (const m of usdfcParts) assert.match(m[0], / data-pay-usdfc hidden/);
+	assert.equal(TEXTS.de.payUsdfcPrice, `${usdc(priceFor('eip155:314'), 'de').replace('USDC', 'USDFC')} (${eurGuide(priceFor('eip155:314'), 'de')})`);
 	const unescape = (/** @type {string} */ s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-	for (const key of ['payNearPrice', 'payBasePrice', 'payEthPrice', 'payDoiPrice', 'payDoiHow', 'payNote', 'businessOnly', 'subscriptionNote', 'agentsPrompt', 'prompt', 'agentsText', 'agentsDoi']) {
+	for (const key of ['payNearPrice', 'payBasePrice', 'payEthPrice', 'payDoiPrice', 'payDoiHow', 'payUsdfcPrice', 'payUsdfcStatement', 'payUsdfcHow', 'usdfcBadge', 'usdfcBadgeLink', 'payNote', 'businessOnly', 'subscriptionNote', 'agentsPrompt', 'prompt', 'agentsText', 'agentsDoi']) {
 		const m = new RegExp(`data-i18n="${key}">([^<]*)<`).exec(html);
 		assert.ok(m, key);
 		assert.equal(unescape(m[1]), TEXTS.de[/** @type {keyof typeof TEXTS.de} */ (key)], key);

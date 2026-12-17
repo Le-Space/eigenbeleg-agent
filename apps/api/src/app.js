@@ -227,7 +227,8 @@ export function createApp({
 		});
 	});
 	const hasUi = Boolean(web && existsSync(`${web}/index.html`));
-	if (hasUi) mountUi(app, /** @type {string} */ (web), publicUrl, { doi: coins.some((c) => c.asset === 'DOI') });
+	const usdfc = /** @type {any[]} */ (/** @type {any} */ (paywall.info).accepts ?? []).some((a) => a.network === 'eip155:314');
+	if (hasUi) mountUi(app, /** @type {string} */ (web), publicUrl, { doi: coins.some((c) => c.asset === 'DOI'), usdfc });
 	// For tools and agents that read a description instead of prose (describe.js).
 	app.get('/openapi.json', (req, res) => {
 		res.setHeader('Cache-Control', 'public, max-age=3600');
@@ -774,13 +775,20 @@ export const WEB_DIST = fileURLToPath(new URL('../../web/dist', import.meta.url)
  * @param {import('express').Express} app
  * @param {string} dir
  * @param {string} [publicUrl]
- * @param {{ doi?: boolean }} [o]
+ * The same for USDFC on Filecoin ([data-pay-usdfc]: the badge beside a Filecoin chain and the row in
+ * the table), where PAY_NETWORKS names eip155:314 (#166).
+ *
+ * @param {{ doi?: boolean, usdfc?: boolean }} [o]
  */
-function mountUi(app, dir, publicUrl, { doi = false } = {}) {
+function mountUi(app, dir, publicUrl, { doi = false, usdfc = false } = {}) {
 	const html = readFileSync(`${dir}/index.html`, 'utf8');
 	// Each language under its own address, for search engines and shared links (apps/web/seo.js):
 	// /ui/ is German, ?lang=en the English markup. ?lang=de is the German page, its canonical /ui/.
-	const shown = (/** @type {string} */ h) => (doi ? h.replaceAll(' data-pay-doi hidden', ' data-pay-doi') : h);
+	const shown = (/** @type {string} */ h) => {
+		let out = doi ? h.replaceAll(' data-pay-doi hidden', ' data-pay-doi') : h;
+		if (usdfc) out = out.replaceAll(' data-pay-usdfc hidden', ' data-pay-usdfc');
+		return out;
+	};
 	const page = shown(html);
 	const english = existsSync(`${dir}/index.en.html`) ? shown(readFileSync(`${dir}/index.en.html`, 'utf8')) : page;
 	const csp = existsSync(`${dir}/csp.txt`) ? readFileSync(`${dir}/csp.txt`, 'utf8').trim() : "default-src 'self'";

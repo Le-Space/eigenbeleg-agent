@@ -55,7 +55,7 @@ export function tinybars(hbar) {
 }
 
 /** The EVM networks the agent can pay on with one key. */
-export const EVM_NETWORKS = ['eip155:8453', 'eip155:1'];
+export const EVM_NETWORKS = ['eip155:8453', 'eip155:1', 'eip155:314'];
 
 /**
  * @param {object} o
@@ -103,7 +103,7 @@ export async function createPayer({ accountId, secretKey, network = 'near:testne
 	if (evmKey) {
 		const [{ privateKeyToAccount }, { createPublicClient, http }, chains] = await Promise.all([import('viem/accounts'), import('viem'), import('viem/chains')]);
 		const account = privateKeyToAccount(/** @type {`0x${string}`} */ (evmKey));
-		for (const [n, chain] of [['eip155:8453', chains.base], ['eip155:1', chains.mainnet]]) {
+		for (const [n, chain] of [['eip155:8453', chains.base], ['eip155:1', chains.mainnet], ['eip155:314', chains.filecoin]]) {
 			// The signer is the account (it signs the EIP-3009 authorization); a wallet client has no
 			// `address` of its own, so x402 would sign for "undefined". The public client reads the token.
 			const reader = createPublicClient({ chain: /** @type {any} */ (chain), transport: http() });

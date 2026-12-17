@@ -18,6 +18,10 @@ const ETH = priceFor('eip155:1');
 const NEAR_KA = priceFor('near:mainnet', 'kontoauszug');
 const BASE_KA = priceFor('eip155:8453', 'kontoauszug');
 const ETH_KA = priceFor('eip155:1', 'kontoauszug');
+const FIL = priceFor('eip155:314');
+const FIL_KA = priceFor('eip155:314', 'kontoauszug');
+/** "0,005 USDFC (rund 0,005 €)": USDFC is a dollar too, so the same price and guide. */
+const usdfc = (/** @type {string} */ p, /** @type {'de' | 'en'} */ l) => priced(p, l).replace('USDC', 'USDFC');
 const HEDERA = priceFor('hedera:mainnet');
 const HEDERA_KA = priceFor('hedera:mainnet', 'kontoauszug');
 /** The subscription's year (a Kontoauszug by default): on NEAR and Base, and on Ethereum. */
@@ -72,6 +76,12 @@ const de = {
 	payDoiHow: 'Eine signierte Doichain-Transaktion oder per QR-Code aus der Wallet; die Dokumente nach 1 Bestätigung (rund 10 Minuten)',
 	payEthHow: 'Wie Base; teurer, weil das Gas auf Ethereum ein Vielfaches kostet; nur wo angeboten',
 	payHederaHow: 'Eine signierte TransferTransaction; der Facilitator trägt die Gebühr; nur wo angeboten',
+	// Shown only where the API takes USDFC (eip155:314 in PAY_NETWORKS; apps/api/src/app.js unhides [data-pay-usdfc]), the badge beside a Filecoin chain only.
+	usdfcBadge: 'Agenten bezahlen die API auch in USDFC auf Filecoin, per x402.',
+	usdfcBadgeLink: 'Wie?',
+	payUsdfcHow: 'Wie Base, in USDFC; unser Relayer trägt das Gas in FIL; nur wo angeboten',
+	payUsdfcPrice: usdfc(FIL, 'de'),
+	payUsdfcStatement: usdfc(FIL_KA, 'de'),
 	payHederaPrice: priced(HEDERA, 'de'),
 	payHederaStatement: priced(HEDERA_KA, 'de'),
 	payNearPrice: priced(NEAR, 'de'),
@@ -304,6 +314,11 @@ const en = {
 	payDoiHow: 'A signed Doichain transaction, or from a wallet by QR code; the documents after 1 confirmation (about 10 minutes)',
 	payEthHow: 'As on Base; dearer, because gas on Ethereum costs many times more; only where offered',
 	payHederaHow: 'One signed TransferTransaction; the facilitator pays the fee; only where offered',
+	usdfcBadge: 'Agents can also pay the API in USDFC on Filecoin, over x402.',
+	usdfcBadgeLink: 'How?',
+	payUsdfcHow: 'Like Base, in USDFC; our relayer pays the gas in FIL; only where offered',
+	payUsdfcPrice: usdfc(FIL, 'en'),
+	payUsdfcStatement: usdfc(FIL_KA, 'en'),
 	payHederaPrice: priced(HEDERA, 'en'),
 	payHederaStatement: priced(HEDERA_KA, 'en'),
 	payNearPrice: priced(NEAR, 'en'),

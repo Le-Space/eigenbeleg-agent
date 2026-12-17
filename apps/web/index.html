@@ -92,6 +92,8 @@
 						<p id="chain-linked" class="chain-linked" hidden><span data-i18n="chain">Blockchain</span> <strong id="chain-linked-name"></strong> <button type="button" class="link" id="chain-change" data-i18n="chainChange">andere Chain wählen</button></p>
 						<label><span data-i18n="network">Netz der Zahlungen</span> <select name="network" id="network" required></select></label>
 					</div>
+					<!-- Where this instance takes USDFC (#166; apps/api/src/app.js unhides it), and only beside a Filecoin chain (main.js). -->
+					<p id="usdfc-badge" class="usdfc-badge" data-pay-usdfc hidden><span class="pill">USDFC</span> <span data-i18n="usdfcBadge">Agenten bezahlen die API auch in USDFC auf Filecoin, per x402.</span> <a href="#agents" data-i18n="usdfcBadgeLink">Wie?</a></p>
 					<label
 						><span data-i18n="addresses">Eigene Adressen (eine pro Zeile, bis zu zehn)</span>
 						<textarea name="addresses" id="addresses" rows="3" required spellcheck="false" autocomplete="off" placeholder="wolkenfabrik.near"></textarea>
@@ -267,6 +269,7 @@
 						<tr><td>NEAR <code>near:mainnet</code></td><td>USDC (NEP-141)</td><td data-i18n="payNearHow">Eine signierte Delegate-Action; unser Relayer trägt das Gas</td><td data-i18n="payNearPrice">0,005 USDC (rund 0,005 €)</td><td data-i18n="payNearStatement">0,10 USDC (rund 0,09 €)</td></tr>
 						<tr data-pay-doi hidden><td>Doichain <code>bip122:000006fd…</code></td><td>DOI</td><td data-i18n="payDoiHow">Eine signierte Doichain-Transaktion oder per QR-Code aus der Wallet; die Dokumente nach 1 Bestätigung (rund 10 Minuten)</td><td data-i18n="payDoiPrice">0,25 DOI</td><td data-i18n="payDoiStatement">5 DOI</td></tr>
 						<tr><td>Base <code>eip155:8453</code></td><td>USDC</td><td data-i18n="payEvmHow">Eine signierte EIP-3009-Überweisung; unser Relayer trägt das Gas; nur wo angeboten</td><td data-i18n="payBasePrice">0,005 USDC (rund 0,005 €)</td><td data-i18n="payBaseStatement">0,10 USDC (rund 0,09 €)</td></tr>
+						<tr data-pay-usdfc hidden><td>Filecoin <code>eip155:314</code></td><td>USDFC</td><td data-i18n="payUsdfcHow">Wie Base, in USDFC; unser Relayer trägt das Gas in FIL; nur wo angeboten</td><td data-i18n="payUsdfcPrice">0,005 USDFC (rund 0,005 €)</td><td data-i18n="payUsdfcStatement">0,10 USDFC (rund 0,09 €)</td></tr>
 						<tr><td>Hedera <code>hedera:mainnet</code></td><td>USDC (HTS 0.0.456858)</td><td data-i18n="payHederaHow">Eine signierte TransferTransaction; der Facilitator trägt die Gebühr; nur wo angeboten</td><td data-i18n="payHederaPrice">0,005 USDC (rund 0,005 €)</td><td data-i18n="payHederaStatement">0,10 USDC (rund 0,09 €)</td></tr>
 						<tr><td>Ethereum <code>eip155:1</code></td><td>USDC</td><td data-i18n="payEthHow">Wie Base; teurer, weil das Gas auf Ethereum ein Vielfaches kostet; nur wo angeboten</td><td data-i18n="payEthPrice">0,10 USDC (rund 0,09 €)</td><td data-i18n="payEthStatement">1,00 USDC (rund 0,91 €)</td></tr>
 					</tbody>

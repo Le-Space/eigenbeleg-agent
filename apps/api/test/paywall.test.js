@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 
-import { createPaywall, NETWORKS } from '../src/paywall.js';
+import { createPaywall, NETWORKS, toUnits, USDFC } from '../src/paywall.js';
 
 test('x402 on Base and Ethereum: the 402 offers USDC on each, with its own price; this server is the facilitator', async () => {
 	const key = generatePrivateKey();
@@ -59,13 +59,40 @@ test('x402 on Base and Ethereum: the 402 offers USDC on each, with its own price
 	}
 });
 
+test('USDFC on Filecoin (#166): the 402 asks USDFC by EIP-3009, its 18 decimals and EIP-712 domain, at the dollar price', async () => {
+	const payTo = '0x1111111111111111111111111111111111111111';
+	const pw = await createPaywall({ mode: 'x402', networks: ['eip155:314', 'eip155:8453'], payToEvm: payTo, evmRelayerKey: generatePrivateKey() });
+	assert.deepEqual(/** @type {any[]} */ (pw.info.accepts).map((a) => [a.network, a.name, a.asset, a.price]), [
+		['eip155:314', 'Filecoin', 'USDFC (FEVM ERC-20, EIP-3009)', '$0.005'],
+		['eip155:8453', 'Base', 'USDC (ERC-20, EIP-3009)', '$0.005']
+	]);
+	const app = express();
+	app.post(['/eigenbeleg', '/eigenbeleg/subscribe', '/eigenbeleg/subscribe/:months'], express.json(), /** @type {any} */ (pw.middleware), (_req, res) => res.json({ ok: true }));
+	const server = app.listen(0, '127.0.0.1');
+	await new Promise((r) => server.once('listening', r));
+	try {
+		const { port } = /** @type {any} */ (server.address());
+		const r = await fetch(`http://127.0.0.1:${port}/eigenbeleg`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ document: 'beide' }) });
+		assert.equal(r.status, 402);
+		const [fil, base] = JSON.parse(Buffer.from(r.headers.get('payment-required') ?? '', 'base64').toString()).accepts;
+		assert.deepEqual([fil.scheme, fil.network, fil.asset, fil.amount, fil.payTo, fil.extra.name, fil.extra.version], ['exact', 'eip155:314', USDFC.address, '105000000000000000', payTo, 'USD for Filecoin Community', '1']);
+		// Base keeps x402's own USDC.
+		assert.deepEqual([base.asset, base.amount], ['0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', '105000']);
+	} finally {
+		server.close();
+	}
+	assert.equal(toUnits('0.005', 18), '5000000000000000');
+	assert.equal(toUnits('12', 6), '12000000');
+	assert.throws(() => toUnits('1e-3', 18), /not a decimal/);
+});
+
 test('settings are checked before anything listens', async () => {
 	await assert.rejects(createPaywall({ mode: 'x402', networks: ['eip155:10'] }), /unknown network eip155:10/);
 	await assert.rejects(createPaywall({ mode: 'x402', networks: ['eip155:8453'] }), /PAY_TO_EVM/);
 	await assert.rejects(createPaywall({ mode: 'x402', networks: ['eip155:8453'], payToEvm: '0x1111111111111111111111111111111111111111', evmRelayerKey: 'abc' }), /EVM_RELAYER_KEY/);
 	await assert.rejects(createPaywall({ mode: 'near', networks: ['near:mainnet'] }), /PAY_TO/);
 	await assert.rejects(createPaywall({ mode: /** @type {any} */ ('stripe') }), /unknown PAYWALL/);
-	assert.deepEqual(Object.keys(NETWORKS), ['near:mainnet', 'near:testnet', 'eip155:8453', 'eip155:1', 'hedera:mainnet']);
+	assert.deepEqual(Object.keys(NETWORKS), ['near:mainnet', 'near:testnet', 'eip155:8453', 'eip155:1', 'eip155:314', 'hedera:mainnet']);
 	await assert.rejects(createPaywall({ mode: 'x402', networks: ['hedera:mainnet'] }), /HEDERA_PAY_TO/);
 	await assert.rejects(createPaywall({ mode: 'x402', networks: ['hedera:mainnet'], hedera: { payTo: '0.0.1234', facilitatorUrl: 'https://api.testnet.blocky402.com' } }), /mainnet facilitator/);
 	await assert.rejects(createPaywall({ mode: 'x402', networks: ['hedera:mainnet'], hedera: { payTo: '0.0.1234', facilitatorUrl: 'http://facilitator.example.com' } }), /mainnet facilitator/);

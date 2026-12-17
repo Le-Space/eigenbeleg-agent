@@ -9,7 +9,7 @@ A public instance runs at **https://eigenbeleg.le-space.de** (mainnet payments o
 ```bash
 curl -s https://eigenbeleg.le-space.de/
 ```
-You should see the service, its prices per payment network with the recipients, the building blocks (`near`, `akash`, `filecoin`, `doichain`, `bitcoin`, `filecoin-pay`, `aleph`; `ethereum` and `base` where it has an Alchemy key), the licence and the source link.
+You should see the service, its prices per payment network with the recipients, the building blocks (`near`, `akash`, `nyx`, `filecoin`, `doichain`, `bitcoin`, `hedera`, `solana`, `filecoin-pay`, `aleph`; `ethereum` and `base` where it has an Alchemy key), the licence and the source link.
 
 ```bash
 curl -s https://eigenbeleg.le-space.de/blocks/near/check

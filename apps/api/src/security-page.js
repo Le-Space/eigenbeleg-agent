@@ -76,7 +76,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2.5rem 0; }
 <li>der Quellcode von Eigenbeleg: Web-Oberfläche, API mit Bezahlschranke, Facilitator und Relayern, die Leser der Chains, der Agent und die Skills,</li>
 <li>Build und Auslieferung von eigenbeleg.le-space.de.</li>
 </ul>
-<p>Nicht dazu gehören: die Dienste Dritter, die Eigenbeleg liest (NearBlocks, FastNEAR, Alchemy, CoinGecko, Kraken, Aleph Cloud, Akash), die Blockchains und ihre Contracts, die x402-Bibliotheken selbst (bitte an deren Projekte melden; sagen Sie uns, ob Eigenbeleg betroffen ist), le-space.de und die anderen Projekte von Le Space (jedes hat seine eigene Sicherheitsseite).</p>
+<p>Nicht dazu gehören: die Dienste Dritter, die Eigenbeleg liest (NearBlocks, FastNEAR, Alchemy, CoinGecko, Kraken, Aleph Cloud, Akash, Nym, Nodes Guru), die Blockchains und ihre Contracts, die x402-Bibliotheken selbst (bitte an deren Projekte melden; sagen Sie uns, ob Eigenbeleg betroffen ist), le-space.de und die anderen Projekte von Le Space (jedes hat seine eigene Sicherheitsseite).</p>
 
 <h2>Kein Bounty</h2>
 <p>Es gibt kein Bug-Bounty: Le Space zahlt kein Geld für Meldungen. Was wir bieten können, ist unser Dank im Sicherheitshinweis.</p>
@@ -131,7 +131,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2.5rem 0; }
 <li>Eigenbeleg's source code: the web UI, the API with its paywall, facilitator and relayers, the chain readers, the agent and the skills,</li>
 <li>the build and delivery of eigenbeleg.le-space.de.</li>
 </ul>
-<p>Not in scope: the third-party services Eigenbeleg reads (NearBlocks, FastNEAR, Alchemy, CoinGecko, Kraken, Aleph Cloud, Akash), the blockchains and their contracts, the x402 libraries themselves (report to their projects; tell us if Eigenbeleg is affected), le-space.de and the other Le Space projects (each has its own security page).</p>
+<p>Not in scope: the third-party services Eigenbeleg reads (NearBlocks, FastNEAR, Alchemy, CoinGecko, Kraken, Aleph Cloud, Akash, Nym, Nodes Guru), the blockchains and their contracts, the x402 libraries themselves (report to their projects; tell us if Eigenbeleg is affected), le-space.de and the other Le Space projects (each has its own security page).</p>
 
 <h2>No bounty</h2>
 <p>There is no bug bounty: Le Space pays no money for reports. What we can offer is our thanks in the advisory.</p>

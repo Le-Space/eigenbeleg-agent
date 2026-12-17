@@ -480,9 +480,13 @@ test('the test phase: the band says it, the form asks for it before creating, th
 	assert.match(html, /<h3>9a\. Kostenlose Seite und Vorschau \(Pilotbetrieb\)<\/h3>/);
 	assert.match(html, /<h3>9a\. Free page and preview \(pilot\)<\/h3>/);
 	assert.match(html, /für sie gilt nur Ziffer 9a\./);
-	// The terms and the privacy policy, in force (both since 25 Nov 2026: payments in DOI switched off).
-	assert.equal((html.match(/<p>Stand: 25\. November 2026<\/p>/g) ?? []).length, 2, 'the terms and the privacy policy, in force');
-	assert.equal((html.match(/<p>Last updated: 25 November 2026<\/p>/g) ?? []).length, 2);
+	// The terms in force since 25 Nov 2026 (payments in DOI switched off); the privacy policy since
+	// 17 Dec 2026 (Nym's nodes and Nodes Guru among the services the browser asks).
+	assert.equal((html.match(/<p>Stand: 25\. November 2026<\/p>/g) ?? []).length, 1, 'the terms, in force');
+	assert.equal((html.match(/<p>Last updated: 25 November 2026<\/p>/g) ?? []).length, 1);
+	assert.equal((html.match(/<p>Stand: 17\. Dezember 2026<\/p>/g) ?? []).length, 1, 'the privacy policy, in force');
+	assert.equal((html.match(/<p>Last updated: 17 December 2026<\/p>/g) ?? []).length, 1);
+	assert.ok(html.indexOf('Stand: 17. Dezember 2026') > html.indexOf('5. Speicherung in Ihrem Browser'), 'the date is the privacy policy’s');
 	assert.doesNotMatch(html, /5a\. Zahlung in DOI|5a\. Payment in DOI|Ziffer 5a|section 5a/);
 	assert.match(html, /Der Preis richtet sich nach der angefragten Dokumentart: Eigenbelege, Kontoauszug oder beide; beide zusammen kosten die Summe der beiden Preise\./);
 	assert.match(html, /The price depends on the kind of document asked for: the self-issued receipts, the account statement, or both; both together cost the sum of the two prices\./);
@@ -510,4 +514,25 @@ test('the English page says self-issued receipt; Eigenbeleg only in brackets, th
 	for (const { v, at } of german) assert.equal(v[at - 1], '(', v.slice(0, 80));
 	assert.equal(TEXTS.en.title, 'Self-issued receipts for blockchain payments');
 	assert.equal(TEXTS.en.dlEigenbelege, 'Self-issued receipts (PDF/A, {n})');
+});
+
+test('Nym (Nyx): its name on the page, and the privacy policy names every Nyx host the browser asks, in both languages', async () => {
+	const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+	const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+	const { TEXTS } = await import('../src/i18n.js');
+	const { dataSources } = await import('@eigenbeleg/pipeline');
+	assert.match(main, /nyx: 'Nym \(NYM, NYX\)'/);
+	assert.match(TEXTS.de.forWhom, /Solana oder Nym bezahlen/);
+	assert.match(TEXTS.en.forWhom, /Solana or Nym \(/);
+	const hosts = dataSources().filter((s) => s.chain === 'nyx').map((s) => new URL(s.origin).host);
+	assert.deepEqual(hosts, ['rpc.nymtech.net', 'api.nymtech.net', 'rpc.nyx.nodes.guru', 'api.nyx.nodes.guru']);
+	const de = html.slice(html.indexOf('<h3>4. Dienste, die Ihr Browser fragt</h3>'), html.indexOf('<h3>5. Speicherung in Ihrem Browser</h3>'));
+	const en = html.slice(html.indexOf('<h3>4. Services your browser asks</h3>'), html.indexOf('<h3>5. Storage in your browser</h3>'));
+	for (const part of [de, en]) {
+		assert.ok(part.length > 100);
+		for (const h of hosts) assert.ok(part.includes(h), h);
+		assert.match(part, /IP-Adresse|IP address/);
+	}
+	assert.match(de, /nur für einen Zeitraum, den der Knoten von Nym nicht mehr vorhält/);
+	assert.match(en, /only for a period Nym's node no longer keeps/);
 });

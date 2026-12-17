@@ -37,7 +37,8 @@ the device. It sends nothing to the API, has no wallet and pays nothing.
 ```
 Browser (UI at /ui/, a PWA)
  ├─ same origin ─────────────▶ only the page's own files (HTML, JS, fonts, icons)
- ├─ chain readers ───────────▶ NearBlocks API, FastNEAR archival RPC, PublicNode (Akash), Filfox, Aleph API
+ ├─ chain readers ───────────▶ NearBlocks API, FastNEAR archival RPC, PublicNode (Akash), Filfox, Aleph API,
+ │                             rpc/api.nymtech.net (Nym; older periods: rpc/api.nyx.nodes.guru)
  │                          └▶ Cloudflare Worker (deploy/akash-proxy) ─▶ console-api.akash.network
  └─ rates ───────────────────▶ api.kraken.com, api.coingecko.com, data-api.ecb.europa.eu, www.cbr.ru (RUB documents)
 
@@ -51,6 +52,7 @@ Our API process
  ├─ chain reader NEAR ───────▶ NearBlocks API (api.nearblocks.io / api-testnet.nearblocks.io): transactions
  │                          └▶ archival RPC (archival-rpc.<network>.fastnear.com): balances for the Kontoauszug
  ├─ chain reader Akash ──────▶ akash-rpc/akash-rest.publicnode.com, console-api.akash.network
+ ├─ chain reader Nym (Nyx) ──▶ rpc/api.nymtech.net; for older periods rpc/api.nyx.nodes.guru
  ├─ chain reader Filecoin ───▶ filfox.info
  ├─ Aleph Cloud credits ─────▶ api2.aleph.im
  ├─ Ethereum, Base ──────────▶ eth-mainnet/base-mainnet.g.alchemy.com (only with ALCHEMY_KEY)

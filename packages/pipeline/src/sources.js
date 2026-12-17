@@ -47,7 +47,7 @@ export function dataSources({ akashIndexer = 'https://console-api.akash.network'
 		{ origin: new URL(HEDERA.mainnet.api).origin, chain: 'hedera', learns: 'addresses', what: 'Hedera mainnet transactions and balances (the public Mirror Node)' },
 		{ origin: new URL(HEDERA.testnet.api).origin, chain: 'hedera', learns: 'addresses', what: 'Hedera testnet transactions and balances (the public Mirror Node)' },
 		{ origin: new URL(SOLANA.mainnet.rpc).origin, chain: 'solana', learns: 'addresses', what: 'Solana transactions, balances and token accounts (the public JSON-RPC node of mainnet)' },
-		{ origin: 'https://api.kraken.com', chain: 'rates', learns: 'assets', what: 'EUR rates where CoinGecko has none (Kraken, the day\'s open)' },
+		{ origin: 'https://api.kraken.com', chain: 'rates', learns: 'assets', what: 'EUR rates where CoinGecko has none (Kraken, the day\'s volume-weighted average price, VWAP)' },
 		{ origin: 'https://api.coingecko.com', chain: 'rates', learns: 'assets', what: 'EUR rates (CoinGecko, the price at 00:00 UTC)' },
 		{ origin: 'https://data-api.ecb.europa.eu', chain: 'rates', learns: 'assets', what: 'EUR per USD, for Aleph credits, and the euro in the documents\' currency when it is not EUR (ECB reference rate)' },
 		// Only for documents in RUB: the ruble's rate is the Bank of Russia's, on every day.

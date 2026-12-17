@@ -73,8 +73,9 @@ two pull requests, and nothing is written twice:
    what it learns (`addresses` or `assets`): the page shows this list and builds
    its Content-Security-Policy from it, and a test holds it against the
    readers' endpoints.
-4. **Rates.** The day's EUR rate comes from `@le-space/rates` (the price at
-   00:00 UTC: CoinGecko, else Kraken). A new asset needs its CoinGecko id or
+4. **Rates.** The day's EUR rate comes from `@le-space/rates`: CoinGecko's
+   price at 00:00 UTC, else the VWAP of Kraken's daily candle (a day older than
+   Kraken's candles: its first trade at or after 00:00 UTC). A new asset needs its CoinGecko id or
    Kraken pair in that package's `RATE_SOURCES`; `priceAs` on the entry says
    which asset an entry is valued as.
 5. **Name the chain for people** in `apps/web/src/main.js` (`CHAIN_NAMES`), and

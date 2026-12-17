@@ -14,8 +14,19 @@ One self-issued receipt per transaction, as Belege writes them (`EB-2026-007`, `
 | The transaction: date and time (UTC), the **full hash**, **Von** (your address) and **An** (the full recipient address), the explorer link and a **QR code** of it | Anyone can check it from paper. |
 | **Every movement** of the transaction (payment, gas; what is not on the self-issued receipt greyed, with the reason), quantity with all decimals, EUR rate, EUR value | Nothing of the transaction is left out. |
 | Amount in EUR (rounded to cents; the exact value below it), "Was wurde bezahlt", "Warum kein Fremdbeleg" | The amount to book and the reason. |
-| **Rate source** (the price at 00:00 UTC of the day: CoinGecko, else Kraken's daily open; `@le-space/rates`, the same rule as Le Space Belege) | The rate can be looked up again. |
+| **Rate source** (CoinGecko's price at 00:00 UTC of the day, named `CoinGecko, Kurs <day> 00:00 UTC`; else the volume-weighted average price of Kraken's daily candle, `Kraken, VWAP <day> UTC`; a day older than Kraken's candles, its first trade at or after 00:00 UTC, `Kraken, Kurs <day> 00:00 UTC`; `@le-space/rates`, the same rule as Le Space Belege, see below) | The rate can be looked up again. |
 | "Dies ist keine Rechnung …" and a signature line | It is your document, not ours. |
+
+### Which rate of the day
+
+The rule is the one of `@le-space/rates`, the package Le Space Belege values its payments with, so both give a day the same rate. Since `@le-space/rates` 0.13.0 (December 2026):
+
+- **CoinGecko** (asked first): its daily snapshot at 00:00 UTC, as before.
+- **Kraken** (where CoinGecko has no rate, e.g. a day older than its 365 days): the **volume-weighted average price (VWAP)** of Kraken's daily candle of that UTC day; before, the candle's open. The document names it `Kraken, VWAP <day> UTC` instead of `Kraken, Kurs <day> 00:00 UTC`.
+- A day **older than Kraken's 720 daily candles**: Kraken's first trade at or after 00:00 UTC of that day, as before, still named `Kraken, Kurs <day> 00:00 UTC`.
+- A source that is **not reached** (an HTTP 429 or 5xx, Kraken's "Temporary lockout" or "EService:Unavailable", no answer within 20 s) is told apart from a day without a rate: the ECB and Kraken are asked again after a pause, the other source is still tried, and at most four requests go to one host at a time. Where no source gives the day, the movement stays without a value, as before.
+
+Documents made from now on may therefore show a slightly different EUR value for a day valued from Kraken. Documents made earlier are not changed: each states its rate and the rate's source, which stays true for it.
 
 ### Another currency than EUR
 

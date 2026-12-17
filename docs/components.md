@@ -17,7 +17,7 @@ not separate services:
 | Facilitator (in-process) | `@x402/near` `exact` facilitator | checks the signed delegate (signature, one `ft_transfer`, token, recipient, amount, nonce, expiry, USDC balance); on settle hands it to the relayer |
 | Relayer | `createFacilitatorNearSigner` with `RELAYER_ACCOUNT_ID` and its key | wraps the payer's signed delegate into its own NEAR transaction, signs it with its key, pays the gas, waits for the `ft_transfer` receipt |
 | Chain readers | `@le-space/chains` (npm, from Le-Space/belege), wired by `packages/pipeline/src/blocks.js` | read the payments of the addresses on the Eigenbeleg, and the balances for the Kontoauszug |
-| Rates | `@le-space/rates` (npm), named by `packages/pipeline/src/rates.js` | EUR per asset and day: the price at 00:00 UTC |
+| Rates | `@le-space/rates` (npm), named by `packages/pipeline/src/rates.js` | EUR per asset and day: CoinGecko's price at 00:00 UTC, else the VWAP of Kraken's daily candle |
 | Documents | `@le-space/eigenbeleg` and `@le-space/pdf` (npm, from Le-Space/belege) | Eigenbelege and Kontoauszug as PDF/A-2b, CSV |
 | On-chain payment | `packages/onchain-pay` | a plain payment on a Bitcoin-like chain through ElectrumX: its URI, a signed transaction from a key, sending it, recognising it at the recipient, the connection to a server on the valid chain; the network (Doichain, Bitcoin) is a parameter. For paying in DOI, [#61](https://github.com/Le-Space/eigenbeleg-agent/issues/61) |
 | Payment in a chain's own coin | `apps/api/src/onchain.js` | DOI beside USDC on `POST /eigenbeleg`: switched off until further notice, on only with `PAY_DOI=on` ([doi-payments.md](doi-payments.md)) |

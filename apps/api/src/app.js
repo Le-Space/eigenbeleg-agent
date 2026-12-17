@@ -208,7 +208,7 @@ export function createApp({
 			ens: ens ? { ...ens.info, json: 'GET /ens.json', what: ENS_WHAT } : 'no name set for this instance',
 			blocks: describeBlocks(blocks),
 			privacy: `Nothing is stored beyond the request; logs hold method, path, status and duration only. An e-mail address goes into that one mail and nowhere else.${logos ? ' A logo sent with the free preview is kept encrypted for 24 hours, then deleted.' : ''}${subs ? ' A subscription is the one exception: see subscription.privacy.' : ''}${coins.length ? ` Of a payment in ${coins.map((c) => c.asset).join(', ')} the transaction id, amount and time and a SHA-256 hash of the request are kept, so that it is redeemed once; the paying address is public on the chain.` : ''}`,
-			data: 'Powered by NearBlocks.io APIs; EUR rates: the price at 00:00 UTC from CoinGecko, else Kraken (@le-space/rates).',
+			data: 'Powered by NearBlocks.io APIs; EUR rates: the price at 00:00 UTC from CoinGecko, else the day\'s VWAP from Kraken (@le-space/rates).',
 			license: 'AGPL-3.0-or-later',
 			source
 		});

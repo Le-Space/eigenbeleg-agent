@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The rate of a payment's day, from @le-space/rates (shared with Le Space
-// Belege): the euro price at 00:00 UTC of the day – CoinGecko's daily
-// snapshot, else Kraken's daily open (NEAR and USDT too, both are in
-// RATE_SOURCES); for USD (Aleph credits are priced in it) the ECB reference
+// Belege): the euro price of the day – CoinGecko's daily snapshot at 00:00
+// UTC, else the volume-weighted average price (VWAP) of Kraken's daily
+// candle, the default of @le-space/rates since 0.13.0 as in Belege; a day
+// older than Kraken's candles, Kraken's first trade at or after 00:00 UTC
+// (NEAR and USDT too, both are in RATE_SOURCES); for USD (Aleph credits are priced in it) the ECB reference
 // rate. A document in another currency (`currency`, DOCUMENT_CURRENCIES of
 // @le-space/eigenbeleg) gets that euro rate times the currency's units per
 // euro of the day: the ECB reference rate, for RUB the Bank of Russia's
@@ -22,10 +24,13 @@
 import { RateError, createDexRates, createRateService, multiplyRates } from '@le-space/rates';
 import { withReferenceRates } from '@le-space/rates/reference-rate';
 
-/** How the euro leg's source is named on the document. @type {Record<string, (date: string, r: { asset: string, at: string }) => string>} */
+/** How the euro leg's source is named on the document. @type {Record<string, (date: string, r: { asset: string, at: string, ref?: string }) => string>} */
 const SOURCE_TEXT = {
 	coingecko: (d) => `CoinGecko, Kurs ${d} 00:00 UTC`,
-	kraken: (d) => `Kraken, Kurs ${d} 00:00 UTC`,
+	// Kraken's daily candle: its VWAP over the UTC day (`ref: kraken-ohlc:vwap`); a day older than the candles is its
+	// first trade at or after 00:00 UTC (`ref: kraken-trade:<id>`). "VWAP" reads the same in German and English, so
+	// @le-space/eigenbeleg needs no rule to localize it; without the day (sourceName) a document says "Kraken, VWAP".
+	kraken: (d, r) => (r.ref === 'kraken-ohlc:vwap' ? `Kraken, VWAP ${d} UTC` : `Kraken, Kurs ${d} 00:00 UTC`),
 	// A currency (USD, for Aleph credits): the ECB's reference rate of the day, or the last one before it.
 	ecb: (_d, r) => `EZB-Referenzkurs ${r.asset}/EUR vom ${String(r.at).slice(0, 10)}`
 };
@@ -41,7 +46,7 @@ const FX_TEXT = {
  * What a rate's answer is called on the document: the euro leg, and the leg into the document's currency where there is one.
  *
  * @param {string} date YYYY-MM-DD
- * @param {{ asset: string, at: string, source: string, currency?: string, fx?: { currency: string, source: string, at: string } }} r
+ * @param {{ asset: string, at: string, source: string, ref?: string, currency?: string, fx?: { currency: string, source: string, at: string } }} r
  */
 export function sourceText(date, r) {
 	const currency = r.currency ?? 'EUR';

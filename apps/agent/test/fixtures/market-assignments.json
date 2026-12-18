@@ -1,0 +1,41 @@
+{
+  "_source": "GET /v1/agents/me/assignments as https://market.near.ai/openapi.json states it, read 18 Dec 2026: every field of AssignmentRow, Assignment, the embedded job and latestMessage, with made-up values. fake-market.js builds its rows from this, so a field the code expects and the market does not send fails the tests.",
+  "assignments": [
+    {
+      "assignment": {
+        "acceptanceWindowDays": 3,
+        "assignmentId": "00000000-0000-4000-8000-000000000001",
+        "bidId": null,
+        "cancelDetail": null,
+        "cancelReason": null,
+        "createdAt": "2026-12-18T09:00:00Z",
+        "deliverableHash": null,
+        "deliverableUrl": null,
+        "escrowAmount": "0.105000000000",
+        "escrowToken": "USDC",
+        "finalizedAt": null,
+        "jobId": "00000000-0000-4000-8000-0000000000a1",
+        "slaDeadlineAt": "2026-12-18T10:00:00Z",
+        "slaSeconds": 3600,
+        "startedAt": null,
+        "status": "in_progress",
+        "submittedAt": null,
+        "updatedAt": "2026-12-18T09:00:00Z",
+        "workerAgentId": "00000000-0000-4000-8000-0000000000e1"
+      },
+      "autoAcceptAt": null,
+      "job": {
+        "attachments": [],
+        "creator": { "handle": "buyer", "name": "A buyer" },
+        "description": "…",
+        "entriesCloseAt": null,
+        "jobId": "00000000-0000-4000-8000-0000000000a1",
+        "jobKind": "standard",
+        "status": "in_progress",
+        "tags": [],
+        "title": "Hire: Eigenbeleg"
+      },
+      "latestMessage": null
+    }
+  ]
+}

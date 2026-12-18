@@ -43,6 +43,46 @@ services:
       # read only. Set NEAR_CREDENTIALS_DIR=/run/near-credentials then.
       # - /srv/eigenbeleg/near-credentials:/run/near-credentials:ro
 
+  # The agent on the NEAR AI Agent Market (docs/agent.md): a pass over its assignments every
+  # minute; it buys each hire's documents from the API above through x402 and delivers them.
+  # Off unless asked for, so a plain `docker compose up -d` leaves it out:
+  #
+  #   docker compose --profile market up -d
+  #
+  # Its settings are in market.env next to this file (docs/deploy.md), never in .env: the API
+  # never sees the market token or the agent's wallet key. No ports: it only calls out.
+  eigenbeleg-market:
+    image: ghcr.io/le-space/eigenbeleg-agent:main
+    container_name: eigenbeleg-market
+    profiles: [market]
+    restart: unless-stopped
+    command: ["node", "apps/agent/src/cli.js", "--market", "--watch"]
+    env_file: market.env
+    environment:
+      OUT_DIR: /var/lib/eigenbeleg-market
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 64
+    networks: [edge]
+    # The image's own check asks the API's port; this container has none. Healthy is a good
+    # pass in the last five minutes (the agent touches the heartbeat after each one).
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.exit(Date.now() - require('fs').statSync('/var/lib/eigenbeleg-market/market/heartbeat').mtimeMs < 300000 ? 0 : 1)"]
+      interval: 60s
+      timeout: 5s
+      start_period: 120s
+      retries: 3
+    volumes:
+      # Per hire: its state until delivered, then until the market closes the job; after that
+      # only the payment's record (transaction, amount, date). Nothing else is kept.
+      - market:/var/lib/eigenbeleg-market
+
   # Pulls ghcr.io/le-space/eigenbeleg-agent:main every 5 minutes and restarts
   # the API with it if it changed; removes the old image. The maintained fork
   # of containrrr/watchtower (archived December 2025), same labels and flags.
@@ -61,6 +101,7 @@ services:
 
 volumes:
   subscriptions:
+  market:
 
 networks:
   edge:

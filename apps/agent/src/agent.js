@@ -134,7 +134,7 @@ export async function runJob({ job, api, fetch, paidFetch, outDir, say = console
 		checks,
 		passed,
 		files,
-		summary: { eigenbelege: body.eigenbelege, positions: body.positions, notOnIt: body.notOnIt, totalEur: body.totalEur, currency: body.currency ?? 'EUR', quantities: body.quantities, kontoauszuege: body.kontoauszuege },
+		summary: { eigenbelege: body.eigenbelege, positions: body.positions, notOnIt: body.notOnIt, totalEur: body.totalEur, currency: body.currency ?? 'EUR', quantities: body.quantities, kontoauszuege: body.kontoauszuege, ...(body.noEigenbeleg ? { noEigenbeleg: body.noEigenbeleg } : {}) },
 		at: new Date().toISOString()
 	};
 	await writeFile(join(outDir, `${base}.receipt.json`), JSON.stringify(receipt, null, 2) + '\n');

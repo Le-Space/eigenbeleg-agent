@@ -19,9 +19,10 @@
 // rate of the day (@le-space/chains 0.5.2). With the paying transaction's
 // hash and its explorer link on Ethereum or Base. The credits bought stay
 // the `received` row, with the same hash, so the Eigenbeleg shows both
-// sides. Opening and closing balance: the balance now less what came and
-// went since the month began or ended (Aleph's summary), so `method:
-// 'derived'`.
+// sides. A purchase whose value is far from the list price is booked at the
+// list price and marked (plausibility.js, #64). Opening and closing balance:
+// the balance now less what came and went since the month began or ended
+// (Aleph's summary), so `method: 'derived'`.
 
 import { sortEntries } from '@le-space/ledger';
 import { ALEPH_API, alephEntries, createAlephClient, purchaseEntries } from '@le-space/chains/aleph';

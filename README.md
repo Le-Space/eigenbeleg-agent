@@ -104,6 +104,8 @@ The payer's name and address live only for the request: no database, no request 
 
 What is not read yet on NEAR, how exact the EUR rate is, and how testnet receipts are valued: [docs/limits.md](docs/limits.md)
 
+Amounts are checked where a source can be wrong: an Aleph credit purchase whose value is far from the list price is booked at the list price and marked. Aleph documents made before the fixes of [#64](https://github.com/Le-Space/eigenbeleg-agent/issues/64) can be too high and should be made again: [which ones](docs/documents.md#every-token-on-ethereum-and-base).
+
 ## Help, support and security
 
 - Help with the page, the API or a document: eigenbeleg@le-space.de; payments, invoices and credits: support@le-space.de. What to send (and what never) is on the page: [Hilfe & Support](https://eigenbeleg.le-space.de/ui/#hilfe).

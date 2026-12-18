@@ -329,9 +329,9 @@ test('the paid API is for businesses only; the terms are on the page in both lan
 	assert.match(TEXTS.de.payNote, new RegExp(`inkl. ${VAT} % USt`));
 	assert.match(TEXTS.en.payNote, new RegExp(`${VAT}% German VAT`));
 	// Section 6 of the privacy policy names every payment network, not NEAR alone.
-	assert.match(html, /auf der gewählten Blockchain \(NEAR, Base, Ethereum oder Hedera\)/);
+	assert.match(html, /auf der gewählten Blockchain \(NEAR, Base, Ethereum, Filecoin oder Hedera\)/);
 	assert.match(html, /Hedera-Journal geführt wird, steht dort je Zahlung Transaktion, Asset und Betrag, nie das zahlende Konto/);
-	assert.match(html, /on the chosen blockchain \(NEAR, Base, Ethereum or Hedera\)/);
+	assert.match(html, /on the chosen blockchain \(NEAR, Base, Ethereum, Filecoin or Hedera\)/);
 });
 
 test('help and support: the addresses, what to send, never a secret, and the private way for weaknesses, in both languages', async () => {
@@ -485,13 +485,12 @@ test('the test phase: the band says it, the form asks for it before creating, th
 	assert.match(html, /<h3>9a\. Kostenlose Seite und Vorschau \(Pilotbetrieb\)<\/h3>/);
 	assert.match(html, /<h3>9a\. Free page and preview \(pilot\)<\/h3>/);
 	assert.match(html, /für sie gilt nur Ziffer 9a\./);
-	// The terms in force since 25 Nov 2026 (payments in DOI switched off); the privacy policy since
-	// 17 Dec 2026 (Nym's nodes and Nodes Guru among the services the browser asks).
-	assert.equal((html.match(/<p>Stand: 25\. November 2026<\/p>/g) ?? []).length, 1, 'the terms, in force');
-	assert.equal((html.match(/<p>Last updated: 25 November 2026<\/p>/g) ?? []).length, 1);
-	assert.equal((html.match(/<p>Stand: 17\. Dezember 2026<\/p>/g) ?? []).length, 1, 'the privacy policy, in force');
-	assert.equal((html.match(/<p>Last updated: 17 December 2026<\/p>/g) ?? []).length, 1);
-	assert.ok(html.indexOf('Stand: 17. Dezember 2026') > html.indexOf('5. Speicherung in Ihrem Browser'), 'the date is the privacy policy’s');
+	// The terms and the privacy policy in force since 18 Dec 2026 (payment in USDFC on Filecoin, its node).
+	assert.equal((html.match(/<p>Stand: 18\. Dezember 2026<\/p>/g) ?? []).length, 2, 'the terms and the privacy policy, in force');
+	assert.equal((html.match(/<p>Last updated: 18 December 2026<\/p>/g) ?? []).length, 2);
+	assert.match(html, /Filecoin: Glif, api\.node\.glif\.io/);
+	assert.match(html, /auf Filecoin in USDFC/);
+	assert.ok(html.lastIndexOf('Stand: 18. Dezember 2026') > html.indexOf('5. Speicherung in Ihrem Browser'), 'the date is the privacy policy’s');
 	assert.doesNotMatch(html, /5a\. Zahlung in DOI|5a\. Payment in DOI|Ziffer 5a|section 5a/);
 	assert.match(html, /Der Preis richtet sich nach der angefragten Dokumentart: Eigenbelege, Kontoauszug oder beide; beide zusammen kosten die Summe der beiden Preise\./);
 	assert.match(html, /The price depends on the kind of document asked for: the self-issued receipts, the account statement, or both; both together cost the sum of the two prices\./);

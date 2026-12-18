@@ -4,11 +4,12 @@
 //   npm run agent -- --chain near --network testnet --address me.testnet --month 2026-10 \
 //     --name "Wolkenfabrik Hosting GmbH" --postal "Musterstraße 1, 12345 Beispielstadt"
 //   npm run agent -- --job job.json
+//   npm run agent -- --market --watch      the agent on the NEAR AI Agent Market, as the server runs it
 //
 // Settings from the environment (.env): API_URL, AGENT_ACCOUNT_ID, AGENT_SECRET_KEY
 // (or the near-cli keychain), AGENT_BUDGET (per payment, default $0.25), OUT_DIR.
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 
@@ -16,7 +17,7 @@ import { runJob, subscribe } from './agent.js';
 import { createPayer } from './payer.js';
 import { createDoiPayer } from './doi-payer.js';
 import { doiKey } from './keys.js';
-import { marketPass } from './market.js';
+import { marketPass, marketSweep, watchMarket } from './market.js';
 import { KEYS, readAgent } from '@eigenbeleg/ens';
 
 try {
@@ -34,6 +35,8 @@ const HELP = `The Eigenbeleg agent: buys Eigenbelege and Kontoauszüge from the 
     --name "Wolkenfabrik Hosting GmbH" --postal "Musterstraße 1, 12345 Beispielstadt"
   npm run agent -- --job job.json          the request body from a file
   npm run agent -- --market                one pass over the NEAR AI Agent Market (MARKET_TOKEN)
+  npm run agent -- --market --watch        a pass every MARKET_POLL_SECONDS (60) until stopped: the daemon the
+                                           server runs; at most MARKET_MAX_PAYMENTS_PER_DAY (50) payments a day
   npm run agent -- --subscribe --chain near --address me.near --name … --postal … --email belege@example.org
                                            a subscription: twelve monthly Kontoauszüge by mail, paid once (no period);
                                            --months 3 buys 1 to 12 months in advance at months × the price
@@ -70,6 +73,7 @@ const { values: v } = parseArgs({
 		help: { type: 'boolean', short: 'h', default: false },
 		job: { type: 'string' },
 		market: { type: 'boolean', default: false },
+		watch: { type: 'boolean', default: false },
 		subscribe: { type: 'boolean', default: false },
 		months: { type: 'string' },
 		chain: { type: 'string', default: 'near' },
@@ -118,6 +122,22 @@ const job = v.market ? null : v.job
 		};
 
 const env = process.env;
+if (v.watch && !v.market) throw new Error('--watch keeps the market pass running: use it with --market');
+// The production image (apps/api/production, see the Dockerfile) takes mainnet payments only; its
+// market agent pays the live API from a mainnet account, or it would start hires it cannot finish.
+if (v.market && existsSync(new URL('../../api/production', import.meta.url))) {
+	const wrong = [
+		!env.AGENT_ACCOUNT_ID && !env.AGENT_HEDERA_ACCOUNT_ID && 'no wallet is set (AGENT_ACCOUNT_ID or AGENT_HEDERA_ACCOUNT_ID)',
+		env.AGENT_ACCOUNT_ID && !String(env.PAY_NETWORK ?? 'near:testnet').endsWith(':mainnet') && `PAY_NETWORK is ${env.PAY_NETWORK ?? 'near:testnet (the default)'}, not near:mainnet`,
+		env.AGENT_HEDERA_ACCOUNT_ID && !String(env.AGENT_HEDERA_NETWORK ?? 'hedera:testnet').endsWith(':mainnet') && `AGENT_HEDERA_NETWORK is ${env.AGENT_HEDERA_NETWORK ?? 'hedera:testnet (the default)'}, not hedera:mainnet`,
+		!env.API_URL && !v.api && 'API_URL is not set',
+		/\/testnet\/?$/.test(env.API_URL ?? '') && `API_URL is the test route (${env.API_URL})`
+	].filter(Boolean);
+	if (wrong.length) {
+		console.error(`Agent stopped: a production image pays the live API on mainnet only, and in market.env ${wrong.join('; ')}.`);
+		process.exit(1);
+	}
+}
 /** @param {string} why @returns {never} */
 const stop = (why) => {
 	console.error(`Agent stopped: ${why}`);
@@ -172,8 +192,25 @@ if (v.pay) {
 const outDir = v.out ?? env.OUT_DIR ?? 'out';
 if (v.market) {
 	if (!env.MARKET_TOKEN) throw new Error('--market needs MARKET_TOKEN (the agent token from market.near.ai)');
-	const done = await marketPass({ token: env.MARKET_TOKEN, api, fetch, paidFetch, lastPayment, outDir });
-	console.log(`Market pass done: ${JSON.stringify(done)}`);
+	const intervalSeconds = Number(env.MARKET_POLL_SECONDS ?? 60);
+	const maxPaymentsPerDay = Number(env.MARKET_MAX_PAYMENTS_PER_DAY ?? 50);
+	if (!Number.isInteger(intervalSeconds) || intervalSeconds < 30 || intervalSeconds > 3600) throw new Error(`MARKET_POLL_SECONDS ${env.MARKET_POLL_SECONDS}: 30 to 3600 (the market asks for a poll every 30 to 60 s)`);
+	if (!Number.isInteger(maxPaymentsPerDay) || maxPaymentsPerDay < 0) throw new Error(`MARKET_MAX_PAYMENTS_PER_DAY ${env.MARKET_MAX_PAYMENTS_PER_DAY}: a whole number, 0 or more`);
+	const market = { token: env.MARKET_TOKEN, api, fetch, paidFetch, lastPayment, outDir, maxPaymentsPerDay };
+	if (v.watch) {
+		const stopping = new AbortController();
+		for (const signal of /** @type {const} */ (['SIGTERM', 'SIGINT']))
+			process.once(signal, () => {
+				console.log(`${signal}: stopping after this pass`);
+				stopping.abort();
+			});
+		console.log(`Market: a pass every ${intervalSeconds} s against ${api}, at most ${maxPaymentsPerDay} payments a day; state in ${outDir}/market`);
+		await watchMarket({ ...market, intervalSeconds, signal: stopping.signal });
+	} else {
+		const done = await marketPass(market);
+		await marketSweep(market);
+		console.log(`Market pass done: ${JSON.stringify(done)}`);
+	}
 } else if (v.subscribe) {
 	const result = await subscribe({ job: /** @type {any} */ (job), api, paidFetch, lastPayment, outDir, months: v.months ? Number(v.months) : undefined });
 	process.exitCode = result.status === 'subscribed' ? 0 : 1;

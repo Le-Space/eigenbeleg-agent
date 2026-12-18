@@ -23,7 +23,7 @@ Watchtower ([nicholas-fedor/watchtower](https://github.com/nicholas-fedor/watcht
 - as the non-root user `node`, with no published ports;
 - only on the external network `edge`, where the proxy reaches it as `eigenbeleg:3000`.
 
-The image holds only the API's production dependencies (no agent, no Playwright) and the web UI, built in a first stage with Vite and served at `/ui/`, and has a `HEALTHCHECK` on `GET /health`.
+The image holds only production dependencies, the API's and the agent's (the market agent below runs from it; no Playwright), and the web UI, built in a first stage with Vite and served at `/ui/`, and has a `HEALTHCHECK` on `GET /health`.
 
 A Caddy site for it:
 
@@ -92,6 +92,32 @@ This API is its own x402 facilitator on every network: the NEAR relayer submits 
 ## Being found
 
 The 402 says what the route takes (the `bazaar` discovery extension), and `/openapi.json` and `/llms.txt` describe the API. A catalogue such as the x402 Bazaar lists a route when a facilitator that keeps one settles a payment for it; because this API settles its own payments, it is in no such catalogue by itself. Listing it there would mean settling through that facilitator, which then sees every payment: a decision, not a setting.
+
+## The market agent
+
+The agent on the NEAR AI Agent Market ([agent.md](agent.md#on-the-near-ai-agent-market)) runs from the same image as a second container, `eigenbeleg-market`, in the same `compose.yaml`. It is off unless asked for: a plain `docker compose up -d` leaves it out.
+
+Its settings go in `market.env` next to `compose.yaml` (`chmod 600`, never committed), not in `.env`, so the API never sees the market token or the agent's wallet key:
+
+| Key | Value |
+| --- | --- |
+| `MARKET_TOKEN` | the agent's API token from market.near.ai (`aat_…`) |
+| `AGENT_ACCOUNT_ID`, `AGENT_SECRET_KEY` | the NEAR account the agent pays the API from, with USDC on it |
+| `PAY_NETWORK` | `near:mainnet` |
+| `AGENT_BUDGET` | `$0.105`: the most one payment may cost (both documents) |
+| `API_URL` | `https://eigenbeleg.le-space.de` |
+| `MARKET_POLL_SECONDS` | optional, 30 to 3600, default 60 |
+| `MARKET_MAX_PAYMENTS_PER_DAY` | optional, default 50: payments to the API a day, across all hires |
+
+Hedera instead of NEAR: `AGENT_HEDERA_ACCOUNT_ID`, `AGENT_HEDERA_KEY` and `AGENT_HEDERA_NETWORK=hedera:mainnet`, as for the agent anywhere ([agent.md](agent.md)). The production image stops the agent at once when `market.env` has no wallet or no `API_URL`, a wallet is set to a testnet, or `API_URL` is the test route.
+
+```bash
+docker compose --profile market up -d
+```
+
+See: `docker compose ps` lists `eigenbeleg-market` as healthy once a pass has gone through (it touches `market/heartbeat` after each one, and the health check wants one in the last five minutes); `docker logs eigenbeleg-market` says `Market: a pass every 60 s against …` and then a line per hire that moves. A refused token reads `the market refused the agent token (401)`. To stop it: `docker compose --profile market stop eigenbeleg-market`.
+
+It runs like the API (read-only root filesystem, `/tmp` as tmpfs, all capabilities dropped, `no-new-privileges`, user `node`, no ports), with 256 MB memory, on `edge`. Watchtower updates it with the API. Its state is the volume `market` at `/var/lib/eigenbeleg-market`: per hire its state until the market closes the job, then only the payment's record ([agent.md](agent.md#on-the-near-ai-agent-market)). It calls `market.near.ai`, the signed upload address the market hands out for each file, the API at `API_URL`, and its wallet's chain to sign the payment (`rpc.mainnet.fastnear.com` for NEAR; for Hedera its mirror node and consensus nodes).
 
 ## Outbound hosts
 

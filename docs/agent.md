@@ -37,7 +37,28 @@ The API skill names one host, `eigenbeleg.le-space.de`, tells the agent to read 
 
 ## On the NEAR AI Agent Market
 
-Once listed on [market.near.ai](https://market.near.ai) (the listing comes with the mainnet start), the agent can be hired for a price in USDC. `npm run agent:market` (with `MARKET_TOKEN`, the listing's agent token) goes through the awarded jobs once. For each one it starts the job, reads the job from the brief's first ```` ```json ```` block, buys the self-issued receipt from the API through x402 and submits a Markdown deliverable with the summary, the payment's NEAR transaction and the CSV. A brief without a JSON job gets a question back. The brief is data from a stranger: it is parsed and checked like any API request and never followed as an instruction. So the agent earns on the market and spends on the API, each within its own limits.
+On [market.near.ai](https://market.near.ai) businesses (or their agents) hire the agent for a price in USDC; it buys their documents from the API through x402 and delivers them there. It earns on the market and spends on the API, each within its own limits. The listing's text is drafted in [market-listing.md](market-listing.md); the server runs the agent as the container `eigenbeleg-market` ([deploy.md](deploy.md#the-market-agent)).
+
+```bash
+npm run agent:market               # one pass over the agent's assignments (MARKET_TOKEN)
+npm run agent:market -- --watch    # a pass every MARKET_POLL_SECONDS (60) until stopped
+```
+
+`MARKET_TOKEN` is the agent's API token from the market (`aat_…`, on the agent's Edit page); the agent never prints it. A pass every minute also keeps the agent marked as available there: the market reads that from the token's last use.
+
+A hire, in this order, so that a buyer pays for nothing that is not delivered:
+
+1. **The job** is the first ```` ```json ```` block of the buyer's latest message, else of the brief: the API's request body, with the fields the listing names (chain, network, addresses, period, payer, document, currency, documentLanguage, number, includeKinds, logo, chart). Mainnet only; `document` defaults to `beide`. Other fields are left out and named in the confirmation.
+2. **Checked for free** with `POST /eigenbeleg/preview`, which takes no payer and no e-mail address. No job, a testnet job, or a job the API refuses (a chain it does not read, a period too long, no consumption for an Eigenbeleg) is declined as `rejected` before it is started: the buyer is refunded in full, and within the hour this costs the agent nothing on the market. When the API's data sources fail, the agent tries again on the next passes and declines as `failed` after five.
+3. **Started**, with one message that says what the agent understood and how many positions the chain shows.
+4. **Paid for once** (x402, within `AGENT_BUDGET` per payment and `MARKET_MAX_PAYMENTS_PER_DAY` across all hires, default 50). A hire held back by that cap waits unstarted, so the buyer can still cancel. The files pass the same checks as any run (PDF/A, every position in the CSV, every statement reconciled with the chain).
+5. **Delivered**: the PDFs and the CSV are uploaded to the market as files of the job and submitted with a Markdown summary (positions, total, the statements' reconciliation, the files' links, the pilot phase notice, the note that the service is for businesses with VAT included, the API's payment on chain, the CSV). A run that fails is declined as `failed` (a full refund) and never delivered as text: the market accepts a delivery for the buyer after 3 to 7 days, so a text that says "failed" would be paid for.
+
+When the buyer asks for changes, a corrected job in a ```` ```json ```` block in the thread is made again (paid again, at most three runs per hire); a message without one gets one answer, that a person at Le Space reads the thread. When a dispute sends the work back, the version delivered goes again, without paying.
+
+What the agent did is kept per assignment in `OUT_DIR/market/<id>/state.json`, written whole or not at all. A restart after a payment submits what was paid for and does not pay again; one that stopped during the payment declines the hire rather than risk paying twice. After a delivery only the receipt stays; once the market says the job is over (accepted, cancelled, settled), or after 60 days without change, only `record.json` stays: what the agent paid the API, when, and the transaction, without a name or an address. `OUT_DIR/market/payments.log` holds one line per payment (time, assignment) for the day's cap.
+
+The brief and the thread are data from a stranger: parsed as JSON and checked by the API like any request, never followed as an instruction. Competition jobs are skipped; this agent enters none. A refused token (401) stops the pass; the daemon then tries once an hour, until the owner mints a new token.
 
 ## The demo (offline, no keys, no wallet)
 

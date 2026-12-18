@@ -10,6 +10,7 @@ import { buildDocument, buildStatement, eigenbelegCsv, eigenbelegPdf, statementP
 import { dayRates, referenceRates } from './rates.js';
 import { BLOCKS } from './blocks.js';
 import { withStatementReasons } from './reasons.js';
+import { checkAlephPurchases } from './plausibility.js';
 import { wholeMonths } from './request.js';
 
 // The whole months of a period: in request.js, which the page loads without this module.
@@ -79,7 +80,8 @@ export async function generate(req, deps = {}, { preview = false, onProgress } =
 	// read through Alchemy with the key the block reads with.
 	const priced = deps.rates ?? dayRates({ fetch: deps.fetch, currency, ...(block.needs === 'alchemyKey' && deps.alchemyKey ? { alchemyKey: deps.alchemyKey } : {}) });
 	const rates = block.referenceAssets?.length ? referenceRates(priced, Object.fromEntries(block.referenceAssets.map((a) => [a, req.reference?.[a] ?? []])), currency) : priced;
-	const all = await valueEntries(sortEntries([...entries, ...apart]), rates, { currency });
+	// A payment whose value cannot be right is not printed as if it were (#64, plausibility.js).
+	const { entries: all, checks: priceChecks } = await checkAlephPurchases(await valueEntries(sortEntries([...entries, ...apart]), rates, { currency }), rates, { currency });
 	const apartIds = new Set(apart.map((e) => e.id));
 	const valued = all.filter((e) => !apartIds.has(e.id));
 	const usageApart = all.filter((e) => apartIds.has(e.id));
@@ -134,6 +136,8 @@ export async function generate(req, deps = {}, { preview = false, onProgress } =
 		currency,
 		documentLanguage: doc.language,
 		quantities: doc.totals.quantities,
+		// Payments whose value was not believed, and what was booked instead (#64): empty when all were plausible.
+		priceChecks,
 		// Asked for both, with no kind and no consumption on an Eigenbeleg: the statement alone, and why (request.js).
 		...(req.noEigenbeleg ? { noEigenbeleg: req.noEigenbeleg } : {}),
 		// The monthly consumption Eigenbelege (#116): per account and month, in sums per resource, rail or deployment.

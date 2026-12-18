@@ -413,6 +413,8 @@ function showResult() {
 		[t('sumPeriod'), t('sumPeriodValue', { from: s.period.from, to: s.period.to })],
 		[t('sumPositions'), String(s.positions)],
 		[t('sumNotOnIt'), String(s.notOnIt)],
+		// A payment whose value was not believed (#64): booked at the list price, to be checked against its transaction.
+		...(s.priceChecks?.length ? [[t('sumPriceChecks'), t('priceChecksValue', { count: String(s.priceChecks.length) })]] : []),
 		[t('sumTotal'), money(s.totalEur, s.currency)],
 		...Object.entries(s.quantities ?? {}).map(([asset, q]) => [t('sumQuantity', { asset }), String(q)])
 	];

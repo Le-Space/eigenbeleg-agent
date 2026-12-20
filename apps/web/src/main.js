@@ -360,7 +360,7 @@ async function onCreate(e) {
 		const short = (a) => (a.length > 20 ? `${a.slice(0, 10)}…${a.slice(-6)}` : a);
 		const out = await generate(req, { endpoints, blocks: served, alchemyKey: key, nearblocksKey: nbKey }, {
 			onProgress: (p) => {
-				btn.textContent = p.step === 'read' ? t('progressRead', { account: short(p.account), n: String(p.index + 1), of: String(p.count) }) : p.step === 'rates' ? t('progressRates') : t('progressDraw');
+				btn.textContent = p.step === 'read' ? t('progressRead', { account: short(p.account), n: String(p.index + 1), of: String(p.count) }) : p.step === 'rates' ? t('progressRates') : p.step === 'draw' && p.rows ? t('progressDrawRows', { n: p.rows.toLocaleString(locale()), of: (p.of ?? 0).toLocaleString(locale()) }) : t('progressDraw');
 			}
 		});
 		// Asked for both with no kind on an Eigenbeleg, the statement alone comes out (req.document).

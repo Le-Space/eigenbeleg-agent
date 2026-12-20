@@ -26,8 +26,9 @@ export { wholeMonths };
 export const reconciled = (difference) => (difference === null ? null : /^-?0(\.0+)?$/.test(difference) || /^-?0\.0{12}\d*$/.test(difference));
 
 /**
- * @typedef {{ step: 'read', account: string, index: number, count: number } | { step: 'rates' } | { step: 'draw' }} Progress
- *   read: one account's chain history is being read (index of count); rates: the EUR rates of the days; draw: the PDFs
+ * @typedef {{ step: 'read', account: string, index: number, count: number } | { step: 'rates' } | { step: 'draw', rows?: number, of?: number }} Progress
+ *   read: one account's chain history is being read (index of count); rates: the EUR rates of the days; draw: the PDFs,
+ *   and while a statement is drawn, every few hundred of its bookings (rows of of; @le-space/eigenbeleg 0.18)
  */
 
 /**
@@ -167,7 +168,9 @@ export async function generate(req, deps = {}, { preview = false, onProgress } =
 	// `req.issuerLogo`: the issuer's own logo (a PNG or JPEG file's bytes), top right in the head of an Eigenbeleg; a statement carries none.
 	const pdf = req.format !== 'csv' && wantBelege ? await eigenbelegPdf(doc, { logo: req.logo, issuerLogo: req.issuerLogo }) : null;
 	const statementPdfs = [];
-	if (req.format !== 'csv') for (const s of statements) statementPdfs.push({ account: s.account, number: s.number, pdf: await statementPdf(s, { logo: req.logo, chart: req.chart }) });
+	// A month of tens of thousands of bookings (a large Filecoin Pay payer) takes a while: the statement tells
+	// its progress, and gives the page a moment between, so the page is not frozen (belege#1178).
+	if (req.format !== 'csv') for (const s of statements) statementPdfs.push({ account: s.account, number: s.number, pdf: await statementPdf(s, { logo: req.logo, chart: req.chart, ...(onProgress ? { onProgress: (/** @type {{ rows: number, of: number }} */ p) => onProgress({ step: 'draw', ...p }) } : {}) }) });
 	const csv = req.format === 'pdf' ? null : eigenbelegCsv(doc);
 	return { summary, pdf, statements: statementPdfs, csv };
 }

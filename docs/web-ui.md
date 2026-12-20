@@ -31,7 +31,7 @@ Which hosts your browser asks, and the keys of your own for Ethereum, Base and N
 
 ### The start page and the app
 
-The address without a hash is the start page: what the page makes in a sentence, a sample statement (made-up data), a button *App starten* (also in the header), a link per chain, and everything else folded: what an Eigenbeleg is, how it works, the part for agents, the terms and the privacy policy. Help and support stay open, so that "Le Space never asks for a secret" is read without a click.
+The address without a hash is the start page: what the page makes in a sentence, a sample statement (made-up data), a button *App starten* (also in the header), a link per chain, and everything else folded: what an Eigenbeleg is, how it works, the part for agents, help and support, the terms and the privacy policy. One sentence of the help stays out of its fold, so that it is read without a click: "Le Space never asks for a seed phrase, a passkey, a private key or a token".
 
 The app is the form and its result, at `#erstellen`. A link that names a chain (below) and the installed app open it directly; the signet in the header leads back to the start page (`#start`). A link to a folded part (`#agents`, `#agb`, `#datenschutz`, `#sources`, …) shows the start page with that part open. Both are one document; `view()` in `apps/web/src/main.js` shows one or the other, and the form keeps what was typed.
 

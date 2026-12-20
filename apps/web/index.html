@@ -321,8 +321,9 @@ claude plugin install eigenbeleg@le-space</pre>
 			<!-- Help and support: where to write, what to send (a diagnosis without secrets or real
 			     documents), that Le Space never asks for keys, and how to report a weakness privately. -->
 			<!-- Not folded: that Le Space never asks for a secret is to be read without a click. -->
-			<section id="hilfe" class="help landing">
-				<h2 data-i18n="hHelp">Hilfe &amp; Support</h2>
+			<section class="help landing">
+				<details id="hilfe" class="fold">
+				<summary><h2 data-i18n="hHelp">Hilfe &amp; Support</h2></summary>
 				<div data-lang="de">
 					<p>Fragen zur Seite, zur API oder zu einem Dokument: <a href="mailto:eigenbeleg@le-space.de">eigenbeleg@le-space.de</a>. Zu einer Zahlung, einer Rechnung oder zu Credits: <a href="mailto:support@le-space.de">support@le-space.de</a>.</p>
 					<p>Was hilft, wenn Sie mitschicken:</p>
@@ -333,7 +334,6 @@ claude plugin install eigenbeleg@le-space</pre>
 						<li>bei einer Zahlung den Transaktions-Hash (er ist ohnehin öffentlich).</li>
 					</ul>
 					<p>Bitte nicht mitschicken: Belege, Kontoauszüge oder CSV-Dateien, Namen und Anschriften, und nichts Geheimes. Hängt ein Fehler an einer bestimmten Adresse, beschreiben Sie ihn (etwa „ein Konto mit rund 300 Transaktionen im Oktober“); wenn wir mehr brauchen, fragen wir.</p>
-					<p class="warn"><strong>Le Space fragt nie nach Seed-Phrase, Passkey, privatem Schlüssel oder Token</strong>, weder per Mail noch im Chat noch in einem Issue. Wer danach fragt, ist nicht von uns.</p>
 					<p>Eine Sicherheitslücke melden Sie bitte nie öffentlich, sondern privat an <a href="mailto:security@le-space.de">security@le-space.de</a>, mit erfundenen Daten. Wie wir damit umgehen (Coordinated Disclosure, üblich 90 Tage, kein Bounty) und welche Regeln gelten, steht auf der Seite <a href="/security">Sicherheit</a>.</p>
 				</div>
 				<div data-lang="en" hidden>
@@ -346,9 +346,12 @@ claude plugin install eigenbeleg@le-space</pre>
 						<li>for a payment, the transaction hash (it is public anyway).</li>
 					</ul>
 					<p>Please do not send: documents, statements or CSV files, names and postal addresses, or anything secret. If an error depends on a particular address, describe it (say, "an account with about 300 transactions in October"); if we need more, we ask.</p>
-					<p class="warn"><strong>Le Space never asks for a seed phrase, a passkey, a private key or a token</strong>: not by mail, not in a chat, not in an issue. Anyone who does is not us.</p>
 					<p>Please report a security weakness privately, never in public, to <a href="mailto:security@le-space.de">security@le-space.de</a>, with made-up data. How we handle it (coordinated disclosure, usually 90 days, no bounty) and the rules are on the <a href="/security#en">security page</a>.</p>
 				</div>
+				</details>
+				<!-- Said without a click: the one sentence that protects a person from a false helper. -->
+				<p class="warn" data-lang="de"><strong>Le Space fragt nie nach Seed-Phrase, Passkey, privatem Schlüssel oder Token</strong>, weder per Mail noch im Chat noch in einem Issue. Wer danach fragt, ist nicht von uns.</p>
+				<p class="warn" data-lang="en" hidden><strong>Le Space never asks for a seed phrase, a passkey, a private key or a token</strong>: not by mail, not in a chat, not in an issue. Anyone who does is not us.</p>
 			</section>
 
 			<!-- Terms of business for the paid API, for businesses only (§ 14 BGB): consumers use this page,

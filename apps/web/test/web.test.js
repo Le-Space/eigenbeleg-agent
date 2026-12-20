@@ -214,7 +214,7 @@ test('German and English have the same texts and placeholders; German is the def
 	const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 	for (const m of html.matchAll(/data-i18n="(\w+)"/g)) assert.ok(m[1] in TEXTS.de, m[1]);
 	// The terms of business and the privacy policy are in the markup in both languages; the Impressum is le-space.de's.
-	assert.deepEqual([...html.matchAll(/data-lang="(\w+)"/g)].map((m) => m[1]), ['de', 'en', 'de', 'en', 'de', 'en']);
+	assert.deepEqual([...html.matchAll(/data-lang="(\w+)"/g)].map((m) => m[1]), ['de', 'en', 'de', 'en', 'de', 'en', 'de', 'en']);
 	assert.match(html, /href="https:\/\/le-space\.de\/#impressum"/);
 });
 
@@ -337,9 +337,13 @@ test('the paid API is for businesses only; the terms are on the page in both lan
 test('help and support: the addresses, what to send, never a secret, and the private way for weaknesses, in both languages', async () => {
 	const { TEXTS } = await import('../src/i18n.js');
 	const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
-	const start = html.indexOf('<section id="hilfe"');
-	assert.ok(start > 0, 'a visible section, not folded');
-	const help = html.slice(start, html.indexOf('</section>', start));
+	const start = html.indexOf('<details id="hilfe" class="fold">');
+	assert.ok(start > 0, 'folded, like the other parts of the start page');
+	const end = html.indexOf('</details>', start);
+	const help = html.slice(start, end);
+	// The warning is the one sentence said without a click: it stands after the folded part.
+	const shown = html.slice(end, html.indexOf('</section>', end));
+	assert.doesNotMatch(help, /class="warn"/);
 	const [de, en] = help.split('<div data-lang="en" hidden>');
 	for (const part of [de, en]) {
 		assert.match(part, /href="mailto:eigenbeleg@le-space\.de"/);
@@ -352,8 +356,8 @@ test('help and support: the addresses, what to send, never a secret, and the pri
 		// No answer time is promised.
 		assert.doesNotMatch(part, /\b(Stunden|Werktag|hours|business day|within)\b/i);
 	}
-	assert.match(de, /Le Space fragt nie nach Seed-Phrase, Passkey, privatem Schlüssel oder Token/);
-	assert.match(en, /Le Space never asks for a seed phrase, a passkey, a private key or a token/);
+	assert.match(shown, /<p class="warn" data-lang="de"><strong>Le Space fragt nie nach Seed-Phrase, Passkey, privatem Schlüssel oder Token/);
+	assert.match(shown, /<p class="warn" data-lang="en" hidden><strong>Le Space never asks for a seed phrase, a passkey, a private key or a token/);
 	assert.match(de, /Bitte nicht mitschicken: Belege/);
 	assert.match(en, /Please do not send: documents/);
 	assert.equal((html.match(/href="#hilfe" data-i18n="navHelp"/g) ?? []).length, 2, 'in the jump bar and the footer');

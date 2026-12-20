@@ -30,7 +30,7 @@
 		     the sections in the middle, language and source on the right; on a phone the sections fold into a menu. -->
 		<header class="site">
 			<div class="bar">
-				<span class="logo">
+				<a class="logo" href="#start" aria-label="Zur Startseite" data-i18n-aria="navStart">
 					<!-- The Le Space Belege signet: a coin (payment) and a receipt (document) interlocking. -->
 					<svg class="mark" viewBox="0 0 100 100" aria-hidden="true">
 						<circle class="coin" cx="36" cy="38" r="27" fill="none" stroke-width="17" />
@@ -40,14 +40,12 @@
 							d="M43 47h50a9 9 0 0 1 9 9v37a9 9 0 0 1-9 9H43a9 9 0 0 1-9-9V56a9 9 0 0 1 9-9zM58 60h20a6 6 0 0 1 6 6v17a6 6 0 0 1-6 6H58a6 6 0 0 1-6-6V66a6 6 0 0 1 6-6z"
 						/>
 					</svg>
-					<span class="words" aria-label="Le Space Eigenbeleg"><span class="prefix" aria-hidden="true">LE SPACE</span><span class="name" aria-hidden="true">eigenbeleg</span></span>
-				</span>
+					<span class="words" aria-hidden="true"><span class="prefix">LE SPACE</span><span class="name">eigenbeleg</span></span>
+				</a>
 				<nav class="jump" id="site-nav" aria-label="Abschnitte" data-i18n-aria="navSections">
-					<a href="#erstellen" data-i18n="navCreate">Erstellen</a>
 					<a href="#so-gehts" data-i18n="navHow">So geht's</a>
 					<a href="#agents" data-i18n="navAgents">Für Agenten</a>
 					<a href="#hilfe" data-i18n="navHelp">Hilfe</a>
-					<a href="#datenschutz" data-i18n="navPrivacy">Datenschutz</a>
 					<!-- On a phone the pill has no room beside the tools; it moves into the menu. -->
 					<button type="button" class="support-pill in-nav" data-donate data-i18n="supportShort">Unterstützen</button>
 				</nav>
@@ -61,6 +59,8 @@
 					<a class="round" href="https://github.com/Le-Space/eigenbeleg-agent" rel="noopener noreferrer" aria-label="Quellcode auf GitHub" title="Quellcode auf GitHub" data-i18n-aria="githubLabel">
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5a11 11 0 0 0-6 0C8 2 7 2 7 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 6 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" /><path d="M9 18c-4.51 2-5-2-7-2" /></svg>
 					</a>
+					<!-- The app itself, the form that makes the documents: one click from anywhere on the start page. -->
+					<a class="start-app" href="#erstellen" data-i18n="startApp">App starten</a>
 					<button type="button" class="menu" id="btn-menu" aria-expanded="false" aria-controls="site-nav" aria-label="Menü öffnen" data-i18n-aria="navMenu">
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path class="open" d="M4 7h16M4 12h16M4 17h16" /><path class="close" d="M6 6l12 12M18 6L6 18" /></svg>
 					</button>
@@ -68,13 +68,33 @@
 			</div>
 		</header>
 		<main>
-			<div class="intro">
-				<h1 data-i18n="title">Eigenbeleg für Blockchain-Zahlungen</h1>
-				<p class="tagline" data-i18n="tagline">Kostenlos und quelloffen. Alles in Ihrem Browser, nichts auf unseren Servern.</p>
-				<p class="lead">
-					<span data-i18n="lead1">Ein Eigenbeleg ist ein Beleg, den Sie selbst für Ihre eigenen Zahlungen ausstellen, wenn niemand eine Rechnung schickt: für Leistungen, die Sie verbraucht haben, etwa Speicher oder Rechenzeit aus Peer-to-Peer-Netzwerken (Netzwerkgebühren, Erträge, Depots und Tausch belegt der Kontoauszug, den die Seite ebenso erstellt). Er ist </span><strong data-i18n="lead2">keine Rechnung</strong><span data-i18n="lead3">. Ob Ihr Steuerberater ihn annimmt, entscheidet er.</span>
-				</p>
+			<!-- The start page: what this is in a few words, what comes out, and the way into the app. Everything
+			     else is folded below. src/main.js shows either this (.landing) or the app (#erstellen), see view(). -->
+			<div class="hero landing" id="start">
+				<div class="pitch">
+					<h1 data-i18n="title">Eigenbeleg für Blockchain-Zahlungen</h1>
+					<p class="tagline" data-i18n="heroText">Aus Ihrer Wallet-Adresse werden Eigenbelege und ein Kontoauszug für die Buchhaltung. Kostenlos, quelloffen, alles in Ihrem Browser.</p>
+					<p class="go">
+						<a class="button" href="#erstellen" data-i18n="startApp">App starten</a>
+						<a href="#agents" data-i18n="heroAgents">Für Agenten: per API</a>
+					</p>
+					<ul class="facts">
+						<li data-i18n="factFree">Kostenlos, ohne Konto</li>
+						<li data-i18n="factLocal">Nichts geht an unsere Server</li>
+						<li data-i18n="factFiles">PDF/A und CSV, jede Buchung prüfbar</li>
+					</ul>
+				</div>
+				<!-- Made-up data: a consumption statement as the page draws it. -->
+				<figure class="paper">
+					<img src="/sample-statement.webp" width="760" height="795" alt="Beispiel: ein Verbrauchsauszug mit Übersicht, Diagramm und Buchungen" data-i18n-alt="heroImageAlt" />
+					<figcaption data-i18n="heroImageNote">Beispiel mit erfundenen Daten</figcaption>
+				</figure>
 			</div>
+			<!-- A chain per link (?chain=<id>, src/chain-link.js): main.js fills the list from the chains the page offers. -->
+			<nav class="chains landing" aria-labelledby="h-chains">
+				<h2 id="h-chains" data-i18n="hChains">Direkt starten mit</h2>
+				<ul id="chain-links"></ul>
+			</nav>
 
 			<section id="erstellen" aria-labelledby="h-form">
 				<h2 id="h-form" data-i18n="hForm">Eigenbeleg erstellen</h2>
@@ -229,25 +249,17 @@
 				<p class="note" data-i18n="signHint">Drucken, prüfen und unterschreiben: Ein Eigenbeleg gilt erst mit Ihrer Unterschrift.</p>
 			</section>
 
-			<section id="so-gehts" aria-labelledby="h-how">
-				<h2 id="h-how" data-i18n="hHow">So geht's</h2>
+			<details id="was" class="fold landing">
+				<summary><h2 data-i18n="hWhat">Was ist ein Eigenbeleg?</h2></summary>
+				<p>
+					<span data-i18n="lead1">Ein Eigenbeleg ist ein Beleg, den Sie selbst für Ihre eigenen Zahlungen ausstellen, wenn niemand eine Rechnung schickt: für Leistungen, die Sie verbraucht haben, etwa Speicher oder Rechenzeit aus Peer-to-Peer-Netzwerken (Netzwerkgebühren, Erträge, Depots und Tausch belegt der Kontoauszug, den die Seite ebenso erstellt). Er ist </span><strong data-i18n="lead2">keine Rechnung</strong><span data-i18n="lead3">. Ob Ihr Steuerberater ihn annimmt, entscheidet er.</span>
+				</p>
+			</details>
+
+			<details id="so-gehts" class="fold landing">
+				<summary><h2 id="h-how" data-i18n="hHow">So geht's</h2></summary>
 				<p class="lead" data-i18n="forWhom">Für alle, die auf NEAR, Akash, Filecoin, Doichain, Bitcoin, Hedera, Solana oder Nym bezahlen (Ethereum und Base mit eigenem Alchemy-Schlüssel), Speicher über Filecoin Pay oder Aleph Cloud mit Credits nutzen, für Hosting, Speicher oder Verträge, und dafür einen Beleg für die Buchhaltung brauchen.</p>
-				<figure class="sample">
-					<!-- Example data only: what one Eigenbeleg looks like, in the share card's style. -->
-					<div class="card" aria-hidden="true">
-						<div class="doc" data-i18n="sampleDoc">Eigenbeleg</div>
-						<div class="no">EB-2026-042</div>
-						<div class="line"><span data-i18n="kindFee">Netzwerkgebühren</span><span data-i18n="sampleFee">0,0012 NEAR</span></div>
-						<div class="line dash"><span>9fK3…tx7Q</span><span data-i18n="sampleZero">0,00 €</span></div>
-						<div class="line"><span data-i18n="sampleStorage">Storage-Deposits</span><span data-i18n="sampleDeposit">0,05 NEAR</span></div>
-						<div class="line dash"><span data-i18n="sampleRate">Kurs 00:00 UTC</span><span data-i18n="sampleValue">0,10 €</span></div>
-						<span class="badge">PDF/A · CSV</span>
-					</div>
-					<figcaption>
-						<strong data-i18n="sampleTitle">So sieht das Ergebnis aus</strong>
-						<span class="note" data-i18n="sampleText">Je Transaktion ein Eigenbeleg mit Hash, Von/An, allen Bewegungen, QR-Code zum Explorer und Unterschriftszeile. Je Adresse ein Kontoauszug mit Anfangssaldo, Buchungen und Endsaldo, gegen die Chain geprüft. Beides als PDF/A, dazu eine CSV für die Tabelle.</span>
-					</figcaption>
-				</figure>
+				<p><strong data-i18n="sampleTitle">So sieht das Ergebnis aus</strong>: <span data-i18n="sampleText">Je Transaktion ein Eigenbeleg mit Hash, Von/An, allen Bewegungen, QR-Code zum Explorer und Unterschriftszeile. Je Adresse ein Kontoauszug mit Anfangssaldo, Buchungen und Endsaldo, gegen die Chain geprüft. Beides als PDF/A, dazu eine CSV für die Tabelle.</span></p>
 				<p class="note" data-i18n="privacy">Die Seite liest die Chain, holt die Kurse und erstellt die PDFs in diesem Browser. Name und Anschrift verlassen das Gerät nie, und kein Server von uns sieht Ihre Adressen. Der Quellcode ist offen (AGPL-3.0), jeder kann prüfen, was die Seite tut.</p>
 				<details id="sources">
 					<summary data-i18n="sourcesSummary">Welche Dienste Ihr Browser dabei fragt</summary>
@@ -255,10 +267,10 @@
 					<ul id="sources-list" class="note"></ul>
 				</details>
 				<p class="note" data-i18n="install">Die Seite lässt sich als App installieren (im Browser-Menü „Installieren“ oder „Zum Home-Bildschirm“) und startet dann auch ohne Netz.</p>
-			</section>
+			</details>
 
-			<section id="agents" aria-labelledby="h-agents">
-				<h2 id="h-agents" data-i18n="hAgents">Für Agenten: dieselben Dokumente per API, bezahlt per x402</h2>
+			<details id="agents" class="fold landing">
+				<summary><h2 id="h-agents" data-i18n="hAgents">Für Agenten: dieselben Dokumente per API, bezahlt per x402</h2></summary>
 				<p><span data-i18n="agentsText">Wer einen Agenten für sich arbeiten lässt, nutzt die API. Sie prüft die Anfrage, liest, bewertet und zeichnet mit demselben Code wie diese Seite. Der Agent zahlt je Anfrage per x402 in USDC: auf NEAR ohne Gas, auf Base und Ethereum, wo die API es anbietet; was sie gerade nimmt, steht in /llms.txt. Die Vorschau ist kostenlos, und abgebucht wird nur, wenn die Chain gelesen werden konnte. Auf Wunsch schickt die API die Dateien zusätzlich per E-Mail, etwa an das Postfach eines Dokumentenmanagementsystems.</span><span data-pay-doi hidden data-i18n="agentsDoi"> Wo die API es anbietet, auch in DOI auf Doichain; die Dokumente kommen dann nach dem Block, etwa 10 Minuten.</span></p>
 				<h3 data-i18n="hPay">Womit Agenten zahlen</h3>
 				<table class="pay">
@@ -304,11 +316,12 @@ claude plugin install eigenbeleg@le-space</pre>
 					<span data-i18n="agentsMore">Der Agent aus dem Quellcode kauft innerhalb seines Budgets, prüft die PDFs und legt eine Quittung ab. Beauftragen lässt er sich auch auf dem</span>
 					<a href="https://market.near.ai" rel="noopener noreferrer">NEAR AI Agent Market</a>.
 				</p>
-			</section>
+			</details>
 
 			<!-- Help and support: where to write, what to send (a diagnosis without secrets or real
 			     documents), that Le Space never asks for keys, and how to report a weakness privately. -->
-			<section id="hilfe" class="help">
+			<!-- Not folded: that Le Space never asks for a secret is to be read without a click. -->
+			<section id="hilfe" class="help landing">
 				<h2 data-i18n="hHelp">Hilfe &amp; Support</h2>
 				<div data-lang="de">
 					<p>Fragen zur Seite, zur API oder zu einem Dokument: <a href="mailto:eigenbeleg@le-space.de">eigenbeleg@le-space.de</a>. Zu einer Zahlung, einer Rechnung oder zu Credits: <a href="mailto:support@le-space.de">support@le-space.de</a>.</p>
@@ -340,7 +353,7 @@ claude plugin install eigenbeleg@le-space</pre>
 
 			<!-- Terms of business for the paid API, for businesses only (§ 14 BGB): consumers use this page,
 			     which is free, so no consumer right of withdrawal applies. German is binding; English for reading. -->
-			<details id="agb" class="legal">
+			<details id="agb" class="legal landing">
 				<summary data-i18n="hTerms">Allgemeine Geschäftsbedingungen (API)</summary>
 				<div data-lang="de">
 					<h3>1. Geltungsbereich</h3>
@@ -406,7 +419,7 @@ claude plugin install eigenbeleg@le-space</pre>
 			<!-- The privacy policy, written for what this page does; German and English in the markup,
 			     src/main.js shows the [data-lang] of the chosen language. The Impressum is the one on
 			     le-space.de (its #impressum / #imprint open it), so there is no second copy to keep current. -->
-			<details id="datenschutz" class="legal">
+			<details id="datenschutz" class="legal landing">
 				<summary data-i18n="hPrivacy">Datenschutzerklärung</summary>
 				<div data-lang="de">
 					<h3>1. Verantwortlicher</h3>

@@ -182,7 +182,25 @@ function fillChains() {
 function labelChains() {
 	for (const o of chainSel.options) o.textContent = (CHAIN_NAMES[o.value] ?? o.value) + (blocks.find((b) => b.chain === o.value)?.needs ? t('withKey') : '');
 	$('chain-linked-name').textContent = chainSel.selectedOptions[0]?.textContent ?? '';
+	chainLinks();
 	usdfcBadge.hidden = !(usdfcOffered && FILECOIN_CHAINS.has(chainSel.value));
+}
+
+/** The start page's way in per chain: a link that names it (#162) and opens the app. */
+function chainLinks() {
+	$('chain-links').replaceChildren(
+		...[...chainSel.options].map((o) => {
+			const a = document.createElement('a');
+			const params = new URLSearchParams(location.search);
+			params.set('chain', o.value);
+			a.href = `?${params}#erstellen`;
+			// The name alone: its assets, in brackets in the form's list, would make the row long.
+			a.textContent = (CHAIN_NAMES[o.value] ?? o.value).replace(/ \(.*\)$/, '');
+			const li = document.createElement('li');
+			li.append(a);
+			return li;
+		})
+	);
 }
 
 /**
@@ -532,6 +550,7 @@ function applyLang() {
 		el.setAttribute('aria-label', text);
 		if (el.hasAttribute('title')) el.setAttribute('title', text);
 	}
+	for (const el of document.querySelectorAll('[data-i18n-alt]')) el.setAttribute('alt', t(/** @type {any} */ (/** @type {HTMLElement} */ (el).dataset.i18nAlt)));
 	labelMenu();
 	// Texts written in both languages in the markup (the privacy policy), and the Impressum on le-space.de.
 	for (const el of document.querySelectorAll('[data-lang]')) /** @type {HTMLElement} */ (el).hidden = /** @type {HTMLElement} */ (el).dataset.lang !== l;
@@ -602,12 +621,25 @@ for (const btn of document.querySelectorAll('button[data-copy]')) {
 		setTimeout(() => (label.textContent = ''), 1500);
 	});
 }
-// A link to #datenschutz or #agb opens the folded policy or terms.
-const openLegal = () => {
-	for (const id of ['datenschutz', 'agb']) if (location.hash === `#${id}`) /** @type {HTMLDetailsElement} */ ($(id)).open = true;
-};
-openLegal();
-window.addEventListener('hashchange', openLegal);
+// The page is the start page or the app (the form and its result), never both: the app for #erstellen,
+// for a link that names a chain (#162) and for the installed app, which opens without an address of
+// its own; the start page for everything else. A place on the start page that is folded (the policy,
+// the terms, help, the part for agents) opens when a link names it or something inside it.
+const APP_HASH = '#erstellen';
+const installed = () => matchMedia('(display-mode: standalone)').matches;
+function view() {
+	const hash = location.hash;
+	const app = hash === APP_HASH || hash === '#step-result' || (!hash && (new URLSearchParams(location.search).has('chain') || installed()));
+	document.documentElement.classList.toggle('view-app', app);
+	if (app || hash.length < 2) return;
+	const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+	for (let el = target; el; el = el.parentElement) if (el instanceof HTMLDetailsElement) el.open = true;
+	// The fold was closed when the browser looked for the place: go there now.
+	if (target && target.id !== 'start') target.scrollIntoView({ block: 'start' });
+	else if (target) window.scrollTo(0, 0);
+}
+view();
+window.addEventListener('hashchange', view);
 // The stepper above the form follows the focus; the result is step 4.
 /** @param {string} step */
 function setStep(step) {
@@ -627,8 +659,9 @@ let spying = false;
 function spy() {
 	spying = false;
 	const line = window.scrollY + 120;
-	let current = spied[0];
-	for (const el of spied) if (el && el.offsetTop <= line) current = el;
+	// None above the first of them (the start page's head), and none in the app, where they are hidden.
+	let current = null;
+	if (!document.documentElement.classList.contains('view-app')) for (const el of spied) if (el && el.offsetTop <= line) current = el;
 	for (const a of jumpLinks) {
 		if (current && a.getAttribute('href') === `#${current.id}`) a.setAttribute('aria-current', 'true');
 		else a.removeAttribute('aria-current');

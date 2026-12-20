@@ -44,7 +44,7 @@ test('the create button is inactive until the test phase is confirmed (#120)', a
 		const reason = page.locator('#pilot-reason');
 		const state = async () => ({ disabled: await button.isDisabled(), aria: await button.getAttribute('aria-disabled'), reason: await reason.isVisible() });
 
-		await page.goto(`${origin}/?lang=de`);
+		await page.goto(`${origin}/?lang=de#erstellen`);
 		// The reason is linked to the button and to the box.
 		assert.equal(await button.getAttribute('aria-describedby'), 'pilot-reason');
 		assert.equal(await box.getAttribute('aria-describedby'), 'pilot-reason');
@@ -80,7 +80,7 @@ test('the create button is inactive until the test phase is confirmed (#120)', a
 		assert.deepEqual(outside, [], 'nothing was asked of a chain or a rate source');
 
 		// In English the reason is English.
-		await page.goto(`${origin}/?lang=en`);
+		await page.goto(`${origin}/?lang=en#erstellen`);
 		assert.deepEqual(await state(), { disabled: true, aria: 'true', reason: true });
 		assert.equal((await reason.textContent())?.trim(), TEXTS.en.pilotReason);
 		assert.deepEqual(errors, []);

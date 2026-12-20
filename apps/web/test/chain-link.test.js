@@ -60,10 +60,26 @@ test('a link per chain chooses it and folds the choice; another chain can still 
 		const line = page.locator('#chain-linked');
 		const enLink = page.locator('.lang a[data-to="en"]');
 
-		// Without a chain in the address: the select, as before.
+		// Without a chain in the address: the start page, the form behind "App starten"; in it the select.
 		await page.goto(`${origin}/?lang=de`);
+		assert.equal(await page.locator('#start h1').isVisible(), true);
+		assert.equal(await page.locator('#form').isHidden(), true, 'the start page shows no form');
+		// A way in per chain: a link that names it.
+		assert.equal(await page.locator('#chain-links a').count(), await select.locator('option').count());
+		assert.equal(await page.locator('#chain-links a', { hasText: 'Filecoin Pay' }).getAttribute('href'), '?lang=de&chain=filecoin-pay#erstellen');
+		await page.click('header.site .start-app');
+		await page.locator('#form').waitFor();
+		assert.equal(new URL(page.url()).hash, '#erstellen');
+		assert.equal(await page.locator('#form').isVisible(), true);
+		assert.equal(await page.locator('#start').isHidden(), true, 'the app shows no start page');
 		assert.equal(await pick.isVisible(), true);
 		assert.equal(await line.isHidden(), true);
+		// The signet leads back; a folded part opens when a link names it.
+		await page.click('header.site a.logo');
+		await page.locator('#start h1').waitFor();
+		assert.equal(await page.locator('#agents').getAttribute('open'), null);
+		await page.click('#start a[href="#agents"]');
+		await page.locator('#agents[open]').waitFor();
 
 		// A chain link: that chain, as a line with a button; the select is still the form's field.
 		await page.goto(`${origin}/?lang=en&chain=aleph`);
@@ -115,6 +131,7 @@ test('a link per chain chooses it and folds the choice; another chain can still 
 		// The hash still opens the terms with a chain in the query.
 		await page.goto(`${origin}/?chain=aleph#agb`);
 		assert.equal(await page.locator('#agb').getAttribute('open'), '');
+		assert.equal(await page.locator('#form').isHidden(), true, 'the terms are on the start page');
 		assert.equal(await select.inputValue(), 'aleph');
 
 		assert.deepEqual(outside, [], 'nothing was asked of a chain or a rate source');

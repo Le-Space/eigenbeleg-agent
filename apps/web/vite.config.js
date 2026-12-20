@@ -14,6 +14,7 @@
 //   VITE_PUBLIC_URL     the public origin for the share cards when no API fills it in
 //   SOURCE_COMMIT, SOURCE_COMMIT_DATE  the commit the footer names where there is no git (the container build)
 import { createHash } from 'node:crypto';
+import { existsSync, readdirSync } from 'node:fs';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
@@ -38,6 +39,13 @@ export default defineConfig(({ mode }) => {
 		"form-action 'none'"
 	].join('; ');
 	let outDir = '';
+	// The films the start page offers (public/films/README.md): `<chain>-<lang>` for each <chain>-<lang>.mp4 there.
+	const filmDir = new URL('./public/films', import.meta.url).pathname;
+	const films = (existsSync(filmDir) ? readdirSync(filmDir) : [])
+		.map((f) => /^([a-z0-9-]+-(?:de|en))\.mp4$/.exec(f)?.[1])
+		.filter(Boolean)
+		.sort()
+		.join(' ');
 	/** The public origin put in, when the build knows it. @param {string} text */
 	const fill = (text) => (env.VITE_PUBLIC_URL ? text.replaceAll('__PUBLIC_URL__', env.VITE_PUBLIC_URL.replace(/\/+$/, '')) : text);
 	return {
@@ -56,7 +64,7 @@ export default defineConfig(({ mode }) => {
 				transformIndexHtml(html) {
 					const built = buildInfo();
 					if (!html.includes(SEO_SLOT)) throw new Error('index.html: the place for the head (apps/web/seo.js) is gone');
-					const out = html.replace(SEO_SLOT, seoHead('de')).replace('__CSP__', csp).replace('__BUILD_RELEASE__', built.release).replace('__BUILD_COMMIT__', built.commit).replace('__BUILD_DATE__', built.date);
+					const out = html.replace(SEO_SLOT, seoHead('de')).replace('__CSP__', csp).replace('__FILMS__', films).replace('__BUILD_RELEASE__', built.release).replace('__BUILD_COMMIT__', built.commit).replace('__BUILD_DATE__', built.date);
 					return fill(out);
 				},
 				async writeBundle() {
@@ -65,12 +73,12 @@ export default defineConfig(({ mode }) => {
 					const page = await readFile(join(outDir, 'index.html'), 'utf8');
 					await writeFile(join(outDir, 'index.en.html'), englishPage(page, fill));
 					// The service worker's precache list: every file the app needs offline (the share cards are for
-					// crawlers, csp.txt for the API), as ./paths relative to the worker; the cache's name is a hash
+					// crawlers, csp.txt for the API, a film is watched online), as ./paths relative to the worker; the cache's name is a hash
 					// of the files' contents, so every new build installs afresh.
 					const files = (await readdir(outDir, { recursive: true, withFileTypes: true }))
 						.filter((d) => d.isFile())
 						.map((d) => join(d.parentPath, d.name).slice(outDir.length + 1).split('\\').join('/'))
-						.filter((f) => f !== 'sw.js' && f !== 'csp.txt' && f !== 'index.en.html' && !f.startsWith('social/') && !f.endsWith('.woff'))
+						.filter((f) => f !== 'sw.js' && f !== 'csp.txt' && f !== 'index.en.html' && !f.startsWith('social/') && !f.startsWith('films/') && !f.endsWith('.woff'))
 						.sort();
 					const hash = createHash('sha256');
 					for (const f of files) hash.update(f).update(await readFile(join(outDir, f)));

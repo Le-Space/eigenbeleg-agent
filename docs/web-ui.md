@@ -46,6 +46,8 @@ The id is the building block's, the chain select's value, in lower case: `near`,
 
 For development, `npm run web:dev` serves the page with hot reload. Build settings: `VITE_AKASH_INDEXER` (the Akash proxy's URL), `VITE_PUBLIC_URL` (for the share cards on a static host).
 
+**The film.** Where the build finds a chain's film in `apps/web/public/films` (its README names the files), the sample sheet carries a button *Film: <chain> in 90 Sekunden*; a click opens the sheet into a player (a `<dialog>`, as a view transition where the browser has one and the reader did not ask for less motion), with captions in the page's language. A film exists per chain and language, so the page offers one only in a language it has. Nothing of a film is loaded before the click, it comes from the page's own origin, and the service worker neither precaches nor caches it. Without a film the button stays hidden.
+
 ## Goal
 
 People get their Eigenbelege, Kontoauszüge and the CSV **without giving a

@@ -88,9 +88,10 @@ test('the wrapping and the swap at the DEX each get an Eigenbeleg that says Taus
 	assert.deepEqual(
 		lines.filter((l) => l[col('Art')] === 'Tausch').map((l) => [l[col('Belegnummer')], l[col('Datum (UTC)')], l[col('Richtung')], l[col('Gegenpartei')], l[col('Asset')], l[col('Menge')], l[col('Wert EUR')], l[col('Auf Eigenbeleg')]]),
 		[
-			// What left the wallet is on an Eigenbeleg, at the day's rate of NEAR …
+			// What left the wallet is on an Eigenbeleg: the wrapping at the day's rate of NEAR …
 			['EB-2026-001', '2026-11-01', 'Ausgang', 'wrap.near', 'NEAR', '-2', '-5', 'ja'],
-			['EB-2026-002', '2026-11-01', 'Ausgang', DEX, 'wNEAR', '-2', '-5', 'ja'],
+			// … the swap at the DEX at what it bought, the USDC's value (@le-space/eigenbeleg 0.18.0) …
+			['EB-2026-002', '2026-11-01', 'Ausgang', DEX, 'wNEAR', '-2', '-5,103', 'ja'],
 			// … what came back is named in the CSV: no payment, so on none.
 			['', '2026-11-01', 'Eingang', '', 'wNEAR', '2', '5', 'nein'],
 			['', '2026-11-01', 'Eingang', DEX, 'USDC', '5,67', '5,103', 'nein']

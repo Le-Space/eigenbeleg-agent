@@ -23,6 +23,7 @@ import { fileName, isNearblocksKey, splitAddresses, keptAddresses, rememberAccou
 import { AKASH_INDEXER } from './config.js';
 import { registerServiceWorker } from './pwa.js';
 import { langHref, linkedChain, withChain } from './chain-link.js';
+import { addressExample } from './address-example.js';
 import { offersEigenbelege } from './result.js';
 import { SOURCE_URL, localStamp, parseBuild, utcStamp } from './build.js';
 
@@ -238,6 +239,12 @@ function fillNetworks() {
 	networkSel.replaceChildren(...(b?.networks ?? []).map((n) => new Option(n, n)));
 	syncChain();
 	swapAddresses();
+	showExample();
+}
+
+/** The empty field shows an example in the chosen chain's and network's own address format (address-example.js). */
+function showExample() {
+	addressesBox.placeholder = addressExample(chainSel.value, networkSel.value);
 }
 
 /** The chain and network whose addresses the field shows (#115). */
@@ -718,6 +725,7 @@ chainSel.addEventListener('change', () => {
 	langLinks();
 });
 networkSel.addEventListener('change', swapAddresses);
+networkSel.addEventListener('change', showExample);
 // A link that names a chain (#162): that chain, even when this device remembers another.
 const linked = linkedChain(location.search, [...chainSel.options].map((o) => o.value));
 // What this device keeps (an older single list comes back as the list of the chain it was saved with).
@@ -728,6 +736,7 @@ if (savedAccounts) {
 	fillNetworks();
 	if ([...networkSel.options].some((o) => o.value === savedAccounts.network)) networkSel.value = savedAccounts.network;
 	listShown = { chain: chainSel.value, network: networkSel.value };
+	showExample();
 	addressesBox.value = keptAddresses(savedAccounts, chainSel.value, networkSel.value);
 	rememberAcc.checked = true;
 } else if (linked) {

@@ -87,8 +87,15 @@
 				<!-- Made-up data: a consumption statement as the page draws it. -->
 				<figure class="paper">
 					<img src="/sample-statement.webp" width="760" height="795" alt="Beispiel: ein Verbrauchsauszug mit Übersicht, Diagramm und Buchungen" data-i18n-alt="heroImageAlt" />
+					<!-- The film of a chain (video/pwa, public/films/README.md): the sheet opens into it. The build names the
+					     films it found; without one the button stays hidden. Nothing of a film is loaded before the click. -->
+					<button class="film-open" type="button" id="film-open" data-films="__FILMS__" hidden><span class="film-play" aria-hidden="true"></span><span id="film-label"></span></button>
 					<figcaption data-i18n="heroImageNote">Beispiel mit erfundenen Daten</figcaption>
 				</figure>
+				<dialog class="film" id="film" aria-labelledby="film-open">
+					<video id="film-video" controls playsinline preload="none"></video>
+					<button class="film-close" type="button" id="film-close" data-i18n="filmClose">Schließen</button>
+				</dialog>
 			</div>
 			<!-- A chain per link (?chain=<id>, src/chain-link.js): main.js fills the list from the chains the page offers. -->
 			<nav class="chains landing" aria-labelledby="h-chains">

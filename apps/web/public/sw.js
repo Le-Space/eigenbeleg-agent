@@ -11,6 +11,7 @@
 //   the page (navigation)   network first, the cached copy when offline
 //   ./assets/* (hashed)      cache first: a hashed file never changes
 //   other own files          network first (icons, manifest, social cards)
+//   ./films/*                not handled here: online only, never cached
 
 // Filled in by the build (apps/web/vite.config.js): every file of dist/, and a
 // version that changes with them, so a new build gets a fresh cache.
@@ -35,6 +36,8 @@ sw.addEventListener('fetch', (event) => {
 	const req = event.request;
 	const url = new URL(req.url);
 	if (req.method !== 'GET' || url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
+	// A film is large and asked for in byte ranges: the browser fetches it itself, and it is never cached.
+	if (url.pathname.startsWith(`${scope.pathname}films/`)) return;
 	const hashed = url.pathname.startsWith(`${scope.pathname}assets/`);
 	event.respondWith(hashed ? cacheFirst(req) : networkFirst(req));
 });

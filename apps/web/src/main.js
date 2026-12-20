@@ -571,6 +571,7 @@ function applyLang() {
 	showSources();
 	showResult();
 	showBuild();
+	labelFilm();
 }
 
 setLang(detectLang());
@@ -793,3 +794,53 @@ pilotOk.addEventListener('change', () => {
 form.addEventListener('submit', onCreate);
 form.addEventListener('change', syncPeriod);
 registerServiceWorker();
+
+// The film on the start page: the sample sheet opens into the player. The build names the films in
+// public/films (`<chain>-<lang>`); the button shows the first one in the page's language, and nothing of
+// the film is loaded before the click.
+/** The film of the page's language, as `<chain>-<lang>`, or none. */
+function filmHere() {
+	const l = document.documentElement.lang === 'en' ? 'en' : 'de';
+	return ($('film-open').dataset.films ?? '').split(' ').find((f) => f.endsWith(`-${l}`) && f.slice(0, -3) in CHAIN_NAMES) ?? null;
+}
+function labelFilm() {
+	const film = filmHere();
+	$('film-open').hidden = !film;
+	if (film) $('film-label').textContent = t('filmOpen').replace('{chain}', (CHAIN_NAMES[film.slice(0, -3)] ?? '').replace(/ \(.*\)$/, ''));
+}
+{
+	const dialog = /** @type {HTMLDialogElement} */ ($('film'));
+	const video = /** @type {HTMLVideoElement} */ ($('film-video'));
+	/** @param {() => void} change */
+	const morph = (change) => {
+		const start = /** @type {any} */ (document).startViewTransition;
+		if (start && !matchMedia('(prefers-reduced-motion: reduce)').matches) start.call(document, change);
+		else change();
+	};
+	$('film-open').addEventListener('click', () => {
+		const film = filmHere();
+		if (!film) return;
+		const chain = film.slice(0, -3);
+		video.poster = `./films/${chain}.jpg`;
+		video.src = `./films/${film}.mp4`;
+		video.replaceChildren(Object.assign(document.createElement('track'), { kind: 'captions', srclang: film.slice(-2), src: `./films/${film}.vtt`, default: true }));
+		morph(() => {
+			document.documentElement.classList.add('film-on');
+			dialog.showModal();
+		});
+		video.play().catch(() => {});
+	});
+	const shut = () => morph(() => dialog.close());
+	$('film-close').addEventListener('click', shut);
+	// A click beside the film, on the backdrop, closes it too.
+	dialog.addEventListener('click', (e) => {
+		if (e.target === dialog) shut();
+	});
+	dialog.addEventListener('close', () => {
+		video.pause();
+		video.removeAttribute('src');
+		video.load();
+		document.documentElement.classList.remove('film-on');
+	});
+	labelFilm();
+}

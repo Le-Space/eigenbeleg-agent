@@ -29,9 +29,15 @@ For people, free: the page does **everything in your browser**. It reads the cha
 
 Which hosts your browser asks, and the keys of your own for Ethereum, Base and NearBlocks: [privacy.md](privacy.md#what-your-browser-asks).
 
+### The start page and the app
+
+The address without a hash is the start page: what the page makes in a sentence, a sample statement (made-up data), a button *App starten* (also in the header), a link per chain, and everything else folded: what an Eigenbeleg is, how it works, the part for agents, the terms and the privacy policy. Help and support stay open, so that "Le Space never asks for a secret" is read without a click.
+
+The app is the form and its result, at `#erstellen`. A link that names a chain (below) and the installed app open it directly; the signet in the header leads back to the start page (`#start`). A link to a folded part (`#agents`, `#agb`, `#datenschutz`, `#sources`, …) shows the start page with that part open. Both are one document; `view()` in `apps/web/src/main.js` shows one or the other, and the form keeps what was typed.
+
 ### A link per chain
 
-`?chain=<id>` opens the page with that chain chosen and the choice folded into one line, *Blockchain Filecoin Pay – choose another chain* ([#162](https://github.com/Le-Space/eigenbeleg-agent/issues/162)), e.g. for a chain's docs or community:
+`?chain=<id>` opens the app with that chain chosen and the choice folded into one line, *Blockchain Filecoin Pay – choose another chain* ([#162](https://github.com/Le-Space/eigenbeleg-agent/issues/162)), e.g. for a chain's docs or community:
 
 - https://eigenbeleg.le-space.de/ui/?chain=filecoin-pay (German)
 - https://eigenbeleg.le-space.de/ui/?lang=en&chain=filecoin-pay (English)

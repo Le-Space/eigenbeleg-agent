@@ -28,7 +28,7 @@ const ROWS = [
 	{ at: '2026-08-05T10:00:00.000Z', amount: 4_000_000, bonus_amount: 60, price: '0.3', token: 'ALEPH', chain: 'ethereum', provider: 'WALLET', payment_method: 'token_transfer', tx_hash: hash('b2') },
 	// USDC: the price is dollars per credit, the list price. 5,000,000 credits = 5 USD = 4.00 EUR.
 	{ at: '2026-08-07T10:00:00.000Z', amount: 5_000_000, price: '0.000001', token: 'USDC', chain: 'ethereum', provider: 'WALLET', payment_method: 'token_transfer', tx_hash: hash('c3') },
-	// ETH: ETH per credit. 2,000,000 credits = 0.0008 ETH; booked at the list price, 2 USD = 1.60 EUR.
+	// ETH: ETH per credit. 2,000,000 credits = 0.0008 ETH; since chains 0.17.1 the ETH paid, at its rate: 0.0008 × 2,000 EUR = 1.60 EUR.
 	{ at: '2026-08-09T10:00:00.000Z', amount: 2_000_000, price: '0.0000000004', token: 'ETH', chain: 'ethereum', provider: 'WALLET', payment_method: 'token_transfer', tx_hash: hash('d4') },
 	// A purchase without a token and without a transaction (as a card payment would be): dollars at the price.
 	{ at: '2026-08-11T10:00:00.000Z', amount: 3_000_000, price: '0.000001', token: null, chain: null, provider: 'STRIPE', payment_method: 'card', tx_hash: null },
@@ -69,13 +69,13 @@ const run = async () =>
 /** The payment line of a purchase in the CSV, by its hash; the card purchase has none. */
 const paymentLine = (/** @type {string} */ csv, /** @type {string} */ h) => csv.split('\r\n').find((l) => l.includes(h) && !l.includes('ALEPH-CREDIT'));
 
-test('Aleph purchases, per way of paying: ALEPH at its rate, USDC and a card in dollars, ETH at the list price (#64)', async () => {
+test('Aleph purchases, per way of paying: ALEPH and ETH at their rate, USDC and a card in dollars (#64)', async () => {
 	const out = await run();
 	const csv = /** @type {string} */ (out.csv);
 	// 50 ALEPH, never the 50 taken for dollars.
 	assert.match(paymentLine(csv, hash('a1')) ?? '', /;ALEPH;.*;-50;0,016;-0,8;/);
 	assert.match(paymentLine(csv, hash('c3')) ?? '', /;USD;.*;-5;0,8;-4;/);
-	assert.match(paymentLine(csv, hash('d4')) ?? '', /;USD;.*;-2;0,8;-1,6;/);
+	assert.match(paymentLine(csv, hash('d4')) ?? '', /;ETH;native;-0,0008;2000;-1,6;/);
 	const card = csv.split('\r\n').find((l) => l.includes('Kauf von 3.000.000 Credits') || l.includes('Kauf von 3,000,000 Credits') || l.includes('Kauf von 3000000 Credits'));
 	assert.match(card ?? '', /;USD;.*;-3;0,8;-2,4;/, card);
 });

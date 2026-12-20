@@ -131,3 +131,32 @@ test('Filecoin Pay: whole finished months, payers only; the Eigenbeleg is the mo
 	refused({ addresses: ['wolkenfabrik.near'] });
 	assert.deepEqual(parseRequest({ ...body, addresses: [PAYER, toFilecoinAddress(PAYER), PAYER.toUpperCase().replace('0X', '0x')] }, { today: '2026-11-06' }).addresses, [PAYER], 'one payer, in either form');
 });
+
+test('Filecoin Pay: a month of 300 rails is drawn, and the statement tells its progress (belege#1178)', async () => {
+	const RAILS = 300;
+	// Made up: 300 rails to 18 providers, a settlement and a one-time payment on each in August.
+	const events = [{ at: '2026-07-01T10:00:00Z', deposit: '1000', token: USDFC, from: PAYER, to: PAYER }];
+	for (let rail = 1; rail <= RAILS; rail++) {
+		const day = String(1 + (rail % 30)).padStart(2, '0');
+		events.push(
+			{ at: '2026-07-02T10:00:00Z', rail, payer: PAYER, payee: `0x${(rail % 18).toString(16).padStart(40, 'a')}`, token: USDFC, operator: WARM },
+			{ at: `2026-08-${day}T09:00:00Z`, settled: '0.01', railId: rail, toPayee: '0.0099', commission: '0', fee: '0.0001', upTo: `2026-08-${day}T00:00:00Z` },
+			{ at: `2026-08-${day}T15:00:00Z`, oneTime: '0.001', railId: rail }
+		);
+	}
+	const inner = filecoinPayFetch({ contract: FILECOIN_PAY.contract, token: USDFC, toFilecoin: toFilecoinAddress, funds: { [PAYER]: '996.7' }, events });
+	const req = parseRequest({ chain: 'filecoin-pay', addresses: [PAYER], period: { month: '2026-08' }, format: 'zip', document: 'beide', payer }, { today: '2026-11-06' });
+	/** @type {import('../src/generate.js').Progress[]} */
+	const told = [];
+	const out = await generate(req, { fetch: fetchWith(inner, []), now: () => new Date('2026-11-06T12:00:00Z') }, { onProgress: (p) => told.push(p) });
+	assert.equal(out.statements.length, 1);
+	assert.ok(out.pdf, 'the consumption Eigenbeleg');
+	assert.equal(out.summary.consumption[0].lines.length, RAILS);
+	const drawn = told.filter((p) => p.step === 'draw');
+	assert.deepEqual(
+		drawn.map((p) => /** @type {{ rows?: number }} */ (p).rows),
+		[undefined, 250, 500],
+		'the drawing begins, then a report every 250 bookings'
+	);
+	assert.ok(drawn.slice(1).every((p) => /** @type {{ of?: number }} */ (p).of === RAILS * 2));
+});

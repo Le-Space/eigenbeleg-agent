@@ -50,6 +50,11 @@ npm run agent -- --ens eigenbeleg.eth --chain near --network testnet --address e
 
 No `--api`: the endpoint is the name's `agent-endpoint[x402]`. The agent prints what the name states, pays within its budget and only to `x402-pay-to[<network>]`, and writes the name into its receipt (`seller.ens`, `seller.paidOnlyTo`). If the name states no account for the network the 402 offers, or another one, the run stops with `not paying: the 402 asks for … ; the seller's name states …`.
 
+## Profile and ERC-8004
+
+A name on mainnet is also the agent's profile (`avatar`, `header`) and the ENS side of its ERC-8004 entries
+(ENSIP-25): see [registries.md](registries.md). `/ens.json` and `scripts/ens-records.js` check those records too.
+
 ## Limits
 
 - The PDFs do not name counterparties by ENS name: the documents are made by the published `@le-space/*` packages, which this event did not change. The names are in the agent's ledger (payers) and in the buyer's receipt (the seller).

@@ -10,6 +10,7 @@ import { createOrderStore, createPaymentStore, pendingPayments } from './onchain
 import { createPaywall, createTestnetPaywall } from './paywall.js';
 import { createHederaLedger } from './hedera-ledger.js';
 import { createRateInput, onChain, recordSale } from './rate-input.js';
+import { parseRegistrations } from './agent-registration.js';
 import { createEnsCard, ensRoute, expectedRecords, hederaEnsNames } from './ens-card.js';
 import { DEV_TESTNET_FLAG, isProduction } from './release.js';
 import { join } from 'node:path';
@@ -177,7 +178,10 @@ const logos = logoDir ? createLogoStore({ dir: logoDir }) : null;
 // the default, or mainnet; ENS_RPC_URL, else a public RPC) and compares it with what this instance
 // offers on the test route. It needs PUBLIC_URL: the records name this instance's own address.
 let ens = null;
+// The agent's entries in ERC-8004 registries (agent-registration.js): eip155:<chain id>:<registry>:<agentId>, by commas.
+let registrations = /** @type {{ agentId: number, agentRegistry: string }[]} */ ([]);
 try {
+	registrations = parseRegistrations(env.ERC8004_REGISTRATIONS);
 	if (env.ENS_NAME) {
 		if (!env.PUBLIC_URL) throw new Error('ENS_NAME needs PUBLIC_URL: the name\'s records state this instance\'s public address');
 		// A name on mainnet states the main route and its offers; one on Sepolia the test route's.
@@ -185,13 +189,13 @@ try {
 		const route = ensRoute(ensNetwork);
 		const offers = /** @type {any[]} */ ((route === 'main' ? paywall.info.accepts : testnet?.info.accepts) ?? []);
 		if (route === 'main' && !offers.length) throw new Error('ENS_NETWORK=mainnet: the name states the main route, which offers nothing to pay with x402 here (PAYWALL=x402 and PAY_NETWORKS)');
-		ens = createEnsCard({ name: env.ENS_NAME, network: /** @type {any} */ (ensNetwork), rpcUrl: env.ENS_RPC_URL || undefined, expected: expectedRecords({ publicUrl: env.PUBLIC_URL, offers, ledger: Boolean(ledger), route }) });
+		ens = createEnsCard({ name: env.ENS_NAME, network: /** @type {any} */ (ensNetwork), rpcUrl: env.ENS_RPC_URL || undefined, expected: expectedRecords({ publicUrl: env.PUBLIC_URL, offers, ledger: Boolean(ledger), route, registrations }) });
 	}
 } catch (e) {
 	console.error(`eigenbeleg API not started: ${/** @type {Error} */ (e).message}`);
 	process.exit(1);
 }
-const app = createApp({ paywall, testnet, ledger, testnetLedger, ens, videoUrl: env.HACKATHON_VIDEO_URL || undefined, filmDir: env.HACKATHON_FILM_DIR || undefined, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos });
+const app = createApp({ paywall, testnet, ledger, testnetLedger, ens, registrations, videoUrl: env.HACKATHON_VIDEO_URL || undefined, filmDir: env.HACKATHON_FILM_DIR || undefined, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos });
 // Behind a reverse proxy (Caddy): trust its X-Forwarded-Proto, so the x402
 // resource URL says https. Express's syntax: e.g. "uniquelocal" or a subnet.
 if (env.TRUST_PROXY) app.set('trust proxy', env.TRUST_PROXY);

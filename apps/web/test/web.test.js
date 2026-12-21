@@ -489,13 +489,27 @@ test('the test phase: the band says it, the form asks for it before creating, th
 	assert.match(html, /<h3>9a\. Kostenlose Seite und Vorschau \(Pilotbetrieb\)<\/h3>/);
 	assert.match(html, /<h3>9a\. Free page and preview \(pilot\)<\/h3>/);
 	assert.match(html, /für sie gilt nur Ziffer 9a\./);
-	// The terms and the privacy policy in force since 18 Dec 2026 (payment in USDFC on Filecoin, its node).
-	assert.equal((html.match(/<p>Stand: 18\. Dezember 2026<\/p>/g) ?? []).length, 2, 'the terms and the privacy policy, in force');
-	assert.equal((html.match(/<p>Last updated: 18 December 2026<\/p>/g) ?? []).length, 2);
+	// The terms and the privacy policy in force since 21 Dec 2026 (jobs through the NEAR AI Agent Market, the app without a server backend, the Akash proxy).
+	assert.equal((html.match(/<p>Stand: 21\. Dezember 2026<\/p>/g) ?? []).length, 2, 'the terms and the privacy policy, in force');
+	assert.equal((html.match(/<p>Last updated: 21 December 2026<\/p>/g) ?? []).length, 2);
 	assert.match(html, /Filecoin: Glif, api\.node\.glif\.io/);
 	assert.match(html, /auf Filecoin in USDFC/);
-	assert.ok(html.lastIndexOf('Stand: 18. Dezember 2026') > html.indexOf('5. Speicherung in Ihrem Browser'), 'the date is the privacy policy’s');
+	assert.ok(html.lastIndexOf('Stand: 21. Dezember 2026') > html.indexOf('5. Speicherung in Ihrem Browser'), 'the date is the privacy policy’s');
 	assert.doesNotMatch(html, /5a\. Zahlung in DOI|5a\. Payment in DOI|Ziffer 5a|section 5a/);
+	// Jobs through the NEAR AI Agent Market: their own section of the privacy policy, and outside these terms.
+	assert.match(html, /<h3>7\. Aufträge über den NEAR AI Agent Market<\/h3>/);
+	assert.match(html, /<h3>7\. Jobs through the NEAR AI Agent Market<\/h3>/);
+	assert.match(html, /<h3>10\. Ihre Rechte<\/h3>/);
+	assert.match(html, /<h3>10\. Your rights<\/h3>/);
+	assert.match(html, /Für Aufträge an unseren Agenten über den NEAR AI Agent Market \(market\.near\.ai\) gelten diese Bedingungen nicht/);
+	assert.match(html, /Jobs for our agent through the NEAR AI Agent Market \(market\.near\.ai\) are not governed by these terms/);
+	// The app has no server backend, and says where Akash is the exception (deploy/akash-proxy).
+	assert.match(html, /eine App ohne Server-Backend \(eine Progressive Web App\)/);
+	assert.match(html, /an app without a server backend \(a progressive web app\)/);
+	assert.match(html, /Pfad \(ohne Query-Parameter\)/);
+	assert.doesNotMatch(html, /wenn eingerichtet, einen von uns betriebenen Proxy|where set up, a proxy we run/);
+	assert.doesNotMatch(html, /Nichts geht an unsere Server|Nothing goes to our servers/);
+	assert.match(html, /<a href="#datenschutz" data-i18n="privacyApiLink">/);
 	assert.match(html, /Der Preis richtet sich nach der angefragten Dokumentart: Eigenbelege, Kontoauszug oder beide; beide zusammen kosten die Summe der beiden Preise\./);
 	assert.match(html, /The price depends on the kind of document asked for: the self-issued receipts, the account statement, or both; both together cost the sum of the two prices\./);
 	assert.doesNotMatch(html, /noch nicht freigegeben|not yet approved/);

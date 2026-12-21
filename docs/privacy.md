@@ -2,11 +2,15 @@
 
 Back to the [README](../README.md).
 
-Last updated: 18 December 2026 (the web UI's privacy policy, which names Filecoin among the networks a payment can be on, and Glif as the node our server sends it to).
+Last updated: 21 December 2026 (the web UI's privacy policy: jobs through the NEAR AI Agent Market, the web UI as an app without a server backend, and the Akash proxy as the one host of ours the browser asks).
 
 The payer's name and address live only for the request. Nothing is stored, and logs hold method, path, status and duration only. There are no request bodies in the logs, and there is no database. The one exception is a **subscription** ([#20](https://github.com/Le-Space/eigenbeleg-agent/issues/20)), which the API has to keep for a year: chain, network, addresses, payer (with the logo, if one was sent), e-mail address and options, encrypted on disk, deleted after the last statement or on the cancel link; log lines name its id only. The other is a **logo sent with the free preview**: kept encrypted for 24 hours under a random id only the caller has, then deleted by an hourly sweep.
 
 **In the web UI** nothing reaches this API: the page reads, values and draws in the browser, and asks only the data sources it lists (its Content-Security-Policy allows no other host). Name and postal address never leave the page. The free preview takes no name or address at all. Fixtures are public chain data of protocol accounts; every name and address in examples is made up (*Wolkenfabrik Hosting GmbH*, *Musterstraße 1*).
+
+**Akash** is the one exception in the web UI: the Akash Console indexer answers no browser, so the page reads an Akash address's history and block times through our [CORS proxy](../deploy/akash-proxy), a Cloudflare Worker. It sees the caller's IP address and the Akash address, forwards only the read paths, and keeps nothing: no logging, no cache, observability off.
+
+**On the NEAR AI Agent Market** ([agent.md](agent.md#on-the-near-ai-agent-market)) the buyer sends the job, with the payer's name and postal address, to the market, which is run by NEAR AI Marketplace Inc. (Delaware, USA) and keeps the brief, the thread and the delivered files under [its own privacy policy](https://market.near.ai/privacy), on servers in the United States. Le Space is the controller of what the market agent receives: it sends the job without the payer to the free preview, then to the API (which stores nothing), and uploads the files to the market. It deletes the files after delivery and keeps the job (`state.json`) until the market says the job is over, 60 days at most; then only `record.json` stays (transaction, amount, date; no name, no address). Its pages (read 21 December 2026) offer no data processing agreement; its privacy policy calls the market a controller and its users independent controllers.
 
 **A payment on NEAR, Base, Ethereum or Filecoin** (main route, where offered) is submitted by our own relayer, which pays the gas: it sends the payer's signed transfer to a node of that network (NEAR: FastNEAR; Base and Ethereum: Alchemy or a public node; Filecoin: Glif, api.node.glif.io, or another public node). The node sees the transaction, as every node of the chain does; no third party settles it. On Filecoin the asset is USDFC.
 

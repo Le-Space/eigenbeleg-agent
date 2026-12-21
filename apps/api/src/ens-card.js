@@ -4,6 +4,7 @@
 // shows both, so a buyer (or the operator) sees at once whether the name still describes this
 // instance. Nothing here writes to ENS: the records are set by the name's owner, from a wallet.
 
+import { ensip25Key } from './agent-registration.js';
 import { agentRecords, compareRecords, ensAppUrl, ensName, readAgent, verifiedName } from '@eigenbeleg/ens';
 
 export const ENS_DESCRIPTION = 'Bookkeeping for agents: account statements and self-issued receipts for blockchain accounts, from public chain data, as PDF/A and CSV. Paid per request with x402.';
@@ -18,8 +19,10 @@ export const ENS_DESCRIPTION = 'Bookkeeping for agents: account statements and s
  * @param {{ network: string, asset: string, payTo: string }[]} o.offers that route's offers (paywall.js, info.accepts)
  * @param {boolean} [o.ledger] whether the instance keeps its books on Hedera
  * @param {'main' | 'testnet'} [o.route] which route the name states: main for a name on mainnet
+ * @param {{ agentId: number, agentRegistry: string }[]} [o.registrations] the agent's ERC-8004 entries: a name on mainnet
+ *   confirms each with its ENSIP-25 record (agent-registration.js), so a registry entry that names it is verified
  */
-export function expectedRecords({ publicUrl, offers, ledger = false, route = 'testnet' }) {
+export function expectedRecords({ publicUrl, offers, ledger = false, route = 'testnet', registrations = [] }) {
 	const base = publicUrl.replace(/\/+$/, '');
 	const endpoint = route === 'main' ? base : `${base}/testnet`;
 	// What the name says it takes, HBAR first: a buyer on Hedera needs no token association for it.
@@ -27,13 +30,22 @@ export function expectedRecords({ publicUrl, offers, ledger = false, route = 'te
 	const accepts = offers
 		.map((o) => ({ network: o.network, asset: /^HBAR\b/.test(o.asset) ? 'HBAR' : 'USDC', payTo: o.payTo }))
 		.sort((a, b) => Number(b.asset === 'HBAR') - Number(a.asset === 'HBAR'));
-	return agentRecords({
+	const records = agentRecords({
 		description: ENS_DESCRIPTION,
 		url: base,
 		endpoint,
 		context: `Read ${base}/llms.txt first. POST ${endpoint}/eigenbeleg answers 402 with the price; pay with x402 (scheme exact) to the account this name states and nowhere else.${ledger ? ` This agent's own books, checkable before you deal with it: ${base}/ledger.json` : ''}`,
 		accepts
 	});
+	if (route !== 'main') return records;
+	// The mainnet name is also the agent's profile (ENSIP-12, ENSIP-18: the page's icon and share card, both
+	// served by this instance), and the ENS side of each ERC-8004 entry (ENSIP-25).
+	return {
+		...records,
+		avatar: `${base}/ui/icons/icon-512.png`,
+		header: `${base}/ui/social/eigenbeleg-en.png`,
+		...Object.fromEntries(registrations.map((r) => [ensip25Key(r), '1']))
+	};
 }
 
 /** Which route a name on this ENS network states (expectedRecords). @param {string} network */
@@ -62,7 +74,7 @@ export function createEnsCard({ name, network = 'sepolia', rpcUrl, expected, rea
 		/** What the name states now, and whether it is what this instance expects. */
 		read() {
 			if (!cached || Date.now() - cached.at >= (cached.failed ? Math.min(failMs, cacheMs) : cacheMs)) {
-				const value = read(n, { network, rpcUrl }).then((a) => {
+				const value = read(n, { network, rpcUrl, extra: Object.keys(expected) }).then((a) => {
 					const check = compareRecords(expected, a.records);
 					return { ...info, address: a.address, endpoint: a.endpoint, accepts: a.accepts, payTo: a.payTo, records: check.rows, matchesThisInstance: check.ok, readAt: a.readAt };
 				});

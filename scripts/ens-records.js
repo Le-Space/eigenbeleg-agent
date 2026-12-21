@@ -9,13 +9,15 @@
 // Reads ENS_NAME, ENS_NETWORK (sepolia, the default, or mainnet), ENS_RPC_URL (else a public RPC),
 // PUBLIC_URL and the settings of the route the name states from the environment or .env: on mainnet
 // the main route (PAY_NETWORKS, PAY_TO, PAY_TO_EVM, HEDERA_PAY_TO), on Sepolia the test route
-// (TESTNET_HEDERA_PAY_TO, TESTNET_HEDERA_HBAR_PER_USD, TESTNET_PAY_TO).
+// (TESTNET_HEDERA_PAY_TO, TESTNET_HEDERA_HBAR_PER_USD, TESTNET_PAY_TO). On mainnet also the profile (avatar,
+// header) and, with ERC8004_REGISTRATIONS, one ENSIP-25 record per ERC-8004 entry of the agent.
 
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
 import { compareRecords, ensAppUrl, ensName, readAgent } from '@eigenbeleg/ens';
 
+import { parseRegistrations } from '../apps/api/src/agent-registration.js';
 import { ensRoute, expectedRecords } from '../apps/api/src/ens-card.js';
 
 try {
@@ -66,14 +68,21 @@ if (!offers.length) fail(route === 'main' ? 'PAY_NETWORKS is empty: a name on ma
 const unpaid = offers.find((o) => !o.payTo);
 if (unpaid) fail(`${unpaid.network} in PAY_NETWORKS has no recipient set (PAY_TO, PAY_TO_EVM or HEDERA_PAY_TO)`);
 
+// The agent's ERC-8004 entries: a name on mainnet confirms each (ENSIP-25).
+let registrations = /** @type {{ agentId: number, agentRegistry: string }[]} */ ([]);
+try {
+	registrations = parseRegistrations(env.ERC8004_REGISTRATIONS);
+} catch (e) {
+	fail(/** @type {Error} */ (e).message);
+}
 let name = '';
 try {
 	name = ensName(/** @type {string} */ (env.ENS_NAME));
 } catch (e) {
 	fail(`ENS_NAME: ${/** @type {Error} */ (e).message}`);
 }
-const expected = expectedRecords({ publicUrl: /** @type {string} */ (env.PUBLIC_URL), offers, ledger: Boolean(env.HEDERA_AGENT_ACCOUNT_ID && env.HEDERA_LEDGER_TOPIC_ID), route });
-const published = await readAgent(name, { network, rpcUrl: env.ENS_RPC_URL || undefined }).catch((/** @type {Error} */ e) => fail(e.message));
+const expected = expectedRecords({ publicUrl: /** @type {string} */ (env.PUBLIC_URL), offers, ledger: Boolean(env.HEDERA_AGENT_ACCOUNT_ID && env.HEDERA_LEDGER_TOPIC_ID), route, registrations });
+const published = await readAgent(name, { network, rpcUrl: env.ENS_RPC_URL || undefined, extra: Object.keys(expected) }).catch((/** @type {Error} */ e) => fail(e.message));
 const check = compareRecords(expected, published.records);
 
 if (v.json) {

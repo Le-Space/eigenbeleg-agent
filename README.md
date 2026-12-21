@@ -91,7 +91,7 @@ It consists of open **building blocks** (AGPL-3.0-or-later: chain readers, a neu
 - [docs/launch.md](docs/launch.md): the launch checklist for mainnet payments.
 - [docs/privacy.md](docs/privacy.md): what is kept, and which hosts your browser asks.
 - [docs/near.md](docs/near.md): where NEAR comes in.
-- [docs/hedera.md](docs/hedera.md): payments on Hedera and the agent's public ledger; [docs/ens.md](docs/ens.md): the agent's ENS name; [the video shot list](docs/hedera-video.md); [the brief and the AI-use note](docs/hedera-spec.md).
+- [docs/hedera.md](docs/hedera.md): payments on Hedera and the agent's public ledger; [docs/ens.md](docs/ens.md): the agent's ENS name; [docs/registries.md](docs/registries.md): how agents find it (ERC-8004 registration file, ENS profile, catalogues); [the video shot list](docs/hedera-video.md); [the brief and the AI-use note](docs/hedera-spec.md).
 - [docs/limits.md](docs/limits.md): known limits.
 - [docs/demo-video.md](docs/demo-video.md): the demo video's script and how it is recorded.
 - [CONTRIBUTING.md](CONTRIBUTING.md): adding a chain.

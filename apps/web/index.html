@@ -304,7 +304,8 @@
 				<p class="note" data-i18n="agentsCurl">Was die API ist, was sie kostet und wie man zahlt, sagt sie selbst:</p>
 				<div class="copy">
 					<pre>curl https://eigenbeleg.le-space.de/
-curl https://eigenbeleg.le-space.de/llms.txt</pre>
+curl https://eigenbeleg.le-space.de/llms.txt
+curl https://eigenbeleg.le-space.de/.well-known/agent-registration.json</pre>
 					<button type="button" class="copy-btn" data-copy aria-label="In die Zwischenablage"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2" /><path d="M15 9V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h4" fill="none" stroke="currentColor" stroke-width="2" /></svg><span></span></button>
 				</div>
 				<h3 id="skills" data-i18n="hSkills">Als Skill für Claude Code und andere Agenten</h3>
@@ -322,6 +323,10 @@ claude plugin install eigenbeleg@le-space</pre>
 				<p class="note">
 					<span data-i18n="agentsMore">Der Agent aus dem Quellcode kauft innerhalb seines Budgets, prüft die PDFs und legt eine Quittung ab. Beauftragen lässt er sich auch auf dem</span>
 					<a href="https://market.near.ai" rel="noopener noreferrer">NEAR AI Agent Market</a>.
+				</p>
+				<p class="note">
+					<span data-i18n="agentsRegistries">Für Agenten-Verzeichnisse beschreibt sie sich in einer Registrierungsdatei nach ERC-8004 (die dritte Zeile oben); ihr ENS-Name ist eigenbeleg.eth.</span>
+					<a href="https://github.com/Le-Space/eigenbeleg-agent/blob/main/docs/registries.md" rel="noopener noreferrer" data-i18n="agentsRegistriesLink">Wie sie gefunden wird</a>
 				</p>
 			</details>
 

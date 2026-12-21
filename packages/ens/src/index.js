@@ -104,9 +104,10 @@ export function agentRecords({ description, url, endpoint, context, accepts }) {
  * @param {string} [o.rpcUrl]
  * @param {{ getEnsText: (a: { name: string, key: string }) => Promise<string | null>, getEnsAddress: (a: { name: string }) => Promise<string | null> }} [o.client] for tests
  * @param {number} [o.timeoutMs] the whole read fails after this long, whatever the RPC does
+ * @param {string[]} [o.extra] further text records to read into `records` (an expected profile: avatar, ENSIP-25, …)
  * @returns {Promise<{ name: string, network: string, address: string | null, records: Record<string, string>, endpoint: string | null, accepts: { network: string, asset: string }[], payTo: Record<string, string>, readAt: string }>}
  */
-export async function readAgent(name, { network = 'sepolia', rpcUrl, client, timeoutMs = 12_000 } = {}) {
+export async function readAgent(name, { network = 'sepolia', rpcUrl, client, timeoutMs = 12_000, extra = [] } = {}) {
 	const n = ensName(name);
 	/** @type {ReturnType<typeof setTimeout> | undefined} */
 	let timer;
@@ -114,7 +115,7 @@ export async function readAgent(name, { network = 'sepolia', rpcUrl, client, tim
 		timer = setTimeout(() => reject(new Error(`ENS: ${n} could not be read on ${network} (no answer from the RPC within ${Math.round(timeoutMs / 1000)} s)`)), timeoutMs);
 	});
 	try {
-		return await Promise.race([readRecords(n, { network, rpcUrl, client }), late]);
+		return await Promise.race([readRecords(n, { network, rpcUrl, client, extra }), late]);
 	} finally {
 		clearTimeout(timer);
 	}
@@ -122,14 +123,15 @@ export async function readAgent(name, { network = 'sepolia', rpcUrl, client, tim
 
 /**
  * @param {string} n a normalised name
- * @param {{ network: 'mainnet' | 'sepolia', rpcUrl?: string, client?: any }} o
+ * @param {{ network: 'mainnet' | 'sepolia', rpcUrl?: string, client?: any, extra?: string[] }} o
  * @returns {Promise<any>}
  */
-async function readRecords(n, { network, rpcUrl, client }) {
+async function readRecords(n, { network, rpcUrl, client, extra = [] }) {
 	const c = client ?? ensClient({ network, rpcUrl });
 	const text = (/** @type {string} */ key) => c.getEnsText({ name: n, key });
 	try {
-		const base = [KEYS.description, KEYS.url, KEYS.context, KEYS.endpoint, KEYS.accepts];
+		const fixed = [KEYS.description, KEYS.url, KEYS.context, KEYS.endpoint, KEYS.accepts];
+		const base = [...fixed, ...extra.filter((k) => !fixed.includes(k) && !k.startsWith('x402-pay-to['))];
 		const [address, ...values] = await Promise.all([c.getEnsAddress({ name: n }), ...base.map(text)]);
 		/** @type {Record<string, string>} */
 		const records = {};

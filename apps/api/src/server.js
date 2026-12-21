@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { blocksFor } from '@eigenbeleg/pipeline';
 import { createApp } from './app.js';
+import { listen } from './listen.js';
 import { createMailer } from './mail.js';
 import { DOICHAIN } from '@eigenbeleg/onchain-pay/networks';
 import { createOrderStore, createPaymentStore, pendingPayments } from './onchain.js';
@@ -196,7 +197,7 @@ const app = createApp({ paywall, testnet, ledger, testnetLedger, ens, videoUrl: 
 if (env.TRUST_PROXY) app.set('trust proxy', env.TRUST_PROXY);
 const host = env.HOST ?? '127.0.0.1';
 const port = Number(env.PORT ?? 4402);
-app.listen(port, host, () => {
+listen(app, port, host, () => {
 	console.log(`eigenbeleg API on http://${host}:${port} – ${production ? 'production (mainnet payments only)' : 'development'}, paywall: ${JSON.stringify(paywall.info)}, DOI payments: ${doi.on ? 'on' : redeemDoi && pending ? `off; still redeemed: ${pending.payments} payment(s) (${pending.unredeemed} not yet delivered) and ${pending.orders} open order(s), until ${pending.until}; restart after that, or unset DOI_XPUB/DOI_PAY_TO` : 'off'}, mail: ${mailer ? 'on' : 'off'}, subscriptions: ${subscriptions ? 'on' : 'off'}, preview logos: ${logos ? 'kept 24 hours' : 'not kept'}, test route: ${testnet ? JSON.stringify(testnet.info.accepts) : 'off'}, Hedera ledger: ${ledger ? JSON.stringify(ledger.info) : 'off'}${testnetLedger ? `, test route's books beside it: ${JSON.stringify(testnetLedger.info)}` : ''}, ENS name: ${ens ? `${ens.info.name} (${ens.info.resolvedOn})` : 'none'}`);
 	if (logos) startLogoSweep({ store: logos, log: (l) => console.log(l) });
 	if (subscriptions && mailer) startScheduler({ store: subscriptions, deps: { ...deps, blocks: blocksFor(deps) }, mailer, log: (l) => console.log(l), source: env.SOURCE_URL });

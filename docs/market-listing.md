@@ -220,5 +220,8 @@ licence (8.1). For a company's own bookkeeping documents the assignment is the p
 4. **Bookkeeping and VAT** with the tax adviser: on the market the buyer's country and VAT status are unknown, the
    5% fee is a service of a US company, and the agent's own x402 payment to the API is a transfer within Le Space,
    not a second sale.
-5. **Privacy policy:** a section on the market (the brief with name and address sits on the market's servers in
-   the US; Le Space is an independent controller of what it receives from there).
+5. **Privacy policy:** section 7 of the web UI's privacy policy covers jobs through the market (the brief with name
+   and address sits on the market's servers in the US; Le Space is the controller of what it receives from there), and
+   section 1 of the terms says that a market job is governed by the market's job terms and this listing, not by the
+   API's terms. To be confirmed by the lawyer: the transfer basis (Art. 49(1)(b) GDPR) and whether the listing should
+   link the privacy policy.

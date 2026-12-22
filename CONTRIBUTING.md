@@ -86,7 +86,7 @@ two pull requests, and nothing is written twice:
 
 If you would rather not write the reader yourself: the agent in
 [`apps/agent`](apps/agent) drafts a reader skeleton with failing contract
-tests for a chain it cannot serve (`npm run demo` shows it for Solana). Open
+tests for a chain it cannot serve (`npm run demo` shows it for Polkadot). Open
 that draft as a pull request on `Le-Space/belege` and say what you could not
 fill in.
 

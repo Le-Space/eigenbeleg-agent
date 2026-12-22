@@ -2,7 +2,9 @@
 // A demo that runs anywhere, offline: the API (without paywall, said so on
 // every response) in this process, NearBlocks answered from a recorded
 // fixture of a public account (Aurora's relayer, 1 Nov 2026, network fees
-// only), a fixed EUR rate. Then a job for a chain without a building block.
+// only), a fixed EUR rate. Then a job for a chain without a building block
+// (Polkadot): the agent buys nothing, reads nothing from the chain, and drafts
+// the block as a pull request.
 //
 //   npm run demo
 //
@@ -49,12 +51,14 @@ await runJob({
 	}
 });
 
-console.log('\n— Demo 2: a job on a chain without a building block (Solana) —\n');
+console.log('\n— Demo 2: a job on a chain without a building block (Polkadot) —\n');
+// Polkadot has no reader in @le-space/chains and no block here (GET /blocks): the agent stops before any payment or
+// request to the chain. The address is the Polkadot Treasury's, a public protocol account.
 await runJob({
 	api,
 	fetch,
 	paidFetch: fetch,
 	outDir: 'out/demo',
-	job: { chain: 'solana', network: 'mainnet', addresses: ['ExampleSolanaAddress1111111111111111111111'], period: { month: '2026-10' }, payer: { name: 'Wolkenfabrik Hosting GmbH', address: 'Musterstraße 1\n12345 Beispielstadt' } }
+	job: { chain: 'polkadot', network: 'mainnet', addresses: ['13UVJyLnbVp9RBZYFwFGyDvVd1y27Tt8tkntv6Q7JVPhFsTB'], period: { month: '2026-10' }, payer: { name: 'Wolkenfabrik Hosting GmbH', address: 'Musterstraße 1\n12345 Beispielstadt' } }
 });
 server.close();

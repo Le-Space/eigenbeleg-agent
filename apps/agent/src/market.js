@@ -33,7 +33,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { PILOT_NOTICES } from '@eigenbeleg/pipeline';
 
-import { runJob } from './agent.js';
+import { documentOf, runJob } from './agent.js';
 
 export const MARKET = 'https://market.near.ai';
 
@@ -171,7 +171,7 @@ async function preview(api, fetch, job) {
 /** @param {Record<string, any>} job */
 function describe(job) {
 	const period = job.period.month ?? `${job.period.from} – ${job.period.to}`;
-	const what = { beide: 'the Kontoauszug and, where the chain had consumption, Eigenbelege', kontoauszug: 'the Kontoauszug', eigenbelege: 'Eigenbelege' }[/** @type {string} */ (job.document)] ?? job.document;
+	const what = { beide: 'the Kontoauszug and, where the chain had consumption, Eigenbelege', kontoauszug: 'the Kontoauszug', eigenbelege: 'Eigenbelege' }[/** @type {string} */ (documentOf(job.document))] ?? job.document;
 	return `${what} for ${job.addresses.length} address${job.addresses.length === 1 ? '' : 'es'} on ${job.chain} (${job.network}), ${period}, for ${job.payer.name}`;
 }
 

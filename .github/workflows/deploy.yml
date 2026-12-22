@@ -1,0 +1,177 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Deploy a release of Eigenbeleg: the image ghcr.io/le-space/eigenbeleg-agent:vX.Y.Z, and the
+# moving tag :stable pointed at it. The server runs :stable (deploy/compose.yaml, both services
+# `eigenbeleg` and `eigenbeleg-market`); Watchtower there pulls it within 5 minutes. So what goes
+# live is a tested release, never a plain merge to main (that only refreshes :main, image.yml).
+#
+# Runs when release.yml calls it, or by hand from a release tag (Run workflow → "Use workflow
+# from" → the tag; a branch is refused):
+#   - a tag whose image exists: :stable is moved to that image, nothing is built. This is the
+#     way back: run it from the previous tag, and the server follows within 5 minutes;
+#   - a tag without an image yet (made by hand, not by release.yml): the tests run on it first,
+#     then it is built.
+# Only a vX.Y.Z tag that is on main is deployed.
+name: deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Where the jobs run ("aleph" needs a runner per job, started with relay-button gh-runner)
+        type: choice
+        options: [github, aleph]
+        default: aleph
+  workflow_call:
+    inputs:
+      ref:
+        description: The release tag to deploy
+        type: string
+        required: true
+      runner:
+        type: string
+        default: ''
+      tested:
+        description: The caller ran test.yml on this tag's commit already
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  # Which tag, that it is a release tag on main, and whether its image is out already.
+  tag:
+    runs-on: ${{ (inputs.runner || vars.CI_RUNNER) == 'aleph' && fromJSON('["self-hosted","aleph"]') || 'ubuntu-latest' }}
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      built: ${{ steps.built.outputs.built }}
+    steps:
+      - name: Which tag
+        id: tag
+        env:
+          GIVEN: ${{ inputs.ref }}
+          REF: ${{ github.ref }}
+        run: |
+          set -eo pipefail
+          # Called by release.yml the tag is handed in; by hand it is what the run started from.
+          if [ -n "$GIVEN" ]; then
+            tag="$GIVEN"
+          else
+            tag="${REF#refs/tags/}"
+            if [ "$REF" = "$tag" ]; then
+              echo "::error::Run this from a release tag, not from $REF."
+              exit 1
+            fi
+          fi
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Not a release tag: '$tag'."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
+          fetch-depth: 0
+      - name: The tag is on main
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -eo pipefail
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor "refs/tags/$TAG" origin/main; then
+            echo "::error::$TAG is not on main."
+            exit 1
+          fi
+      - name: Its image is out already
+        id: built
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          # The package is public, so this needs no login.
+          if docker buildx imagetools inspect "ghcr.io/${GITHUB_REPOSITORY,,}:$TAG" >/dev/null 2>&1; then
+            echo "built=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "built=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # A tag nobody tested yet: the tests on it before it is built.
+  test:
+    needs: tag
+    if: needs.tag.outputs.built != 'true' && !inputs.tested
+    uses: ./.github/workflows/test.yml
+    with:
+      runner: ${{ inputs.runner }}
+
+  image:
+    needs: [tag, test]
+    # `test` is skipped when the caller tested or nothing is built; it must not have failed.
+    if: always() && needs.tag.result == 'success' && (needs.test.result == 'success' || needs.test.result == 'skipped')
+    runs-on: ${{ (inputs.runner || vars.CI_RUNNER) == 'aleph' && fromJSON('["self-hosted","aleph"]') || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ needs.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ needs.tag.outputs.tag }}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tags
+        id: tags
+        run: |
+          sha=$(git rev-parse HEAD)
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "commit=$sha" >> "$GITHUB_OUTPUT"
+          echo "sha=${sha::12}" >> "$GITHUB_OUTPUT"
+          # the commit's instant, for the build stamp (never the build clock)
+          echo "date=$(git show -s --format=%cI "$sha")" >> "$GITHUB_OUTPUT"
+          # The image names the version the tag names: GET / and /llms.txt read apps/api/package.json.
+          v=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' apps/api/package.json)
+          if [ "v$v" != "$TAG" ]; then
+            echo "::error::$TAG, but apps/api/package.json says $v."
+            exit 1
+          fi
+      - name: Build and push the release image
+        if: needs.tag.outputs.built != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            VITE_AKASH_INDEXER=${{ vars.AKASH_INDEXER }}
+            SOURCE_COMMIT=${{ steps.tags.outputs.commit }}
+            SOURCE_COMMIT_DATE=${{ steps.tags.outputs.date }}
+          tags: |
+            ${{ steps.tags.outputs.image }}:${{ needs.tag.outputs.tag }}
+            ${{ steps.tags.outputs.image }}:${{ steps.tags.outputs.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.tags.outputs.commit }}
+            org.opencontainers.image.version=${{ needs.tag.outputs.tag }}
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Move :stable to it
+        env:
+          IMAGE: ${{ steps.tags.outputs.image }}
+        run: |
+          set -eo pipefail
+          # The same manifest under a second name: no rebuild, the bytes the version tag has.
+          docker buildx imagetools create --tag "$IMAGE:stable" "$IMAGE:$TAG"
+          docker buildx imagetools inspect "$IMAGE:stable" | head -n 3
+          {
+            echo "**Deployed:** \`$IMAGE:$TAG\` is now \`:stable\`."
+            echo
+            echo "Watchtower on the server pulls it within 5 minutes; then GET https://eigenbeleg.le-space.de/ names ${TAG#v}."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to Eigenbeleg (the API, the web UI, the agent and the CLI,
+one image). The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+[Semantic Versioning](https://semver.org/). Each pull request adds its entry
+under "Unreleased"; a release (`release.yml`, [docs/deploy.md](docs/deploy.md#releases))
+dates that section and deploys it.
+
+## [Unreleased]
+
+### Changed
+
+- **Only a release goes live** (#71). A merge to `main` still publishes `ghcr.io/le-space/eigenbeleg-agent:main`, but the server now runs `:stable`, which only a release moves. `release.yml`, started by hand with `patch` / `minor` / `major` (or a version), runs the tests, raises the version of `apps/*` (API, page, agent, CLI) together, dates this changelog, tags `vX.Y.Z`, creates the GitHub release and calls `deploy.yml`: the image `:vX.Y.Z`, and `:stable` moved to it. `deploy.yml` by hand from an older tag is the way back. `deploy/compose.yaml` runs `:stable` for both `eigenbeleg` and `eigenbeleg-market`; `EIGENBELEG_TAG` holds a version.
+
+## [0.3.0] – 2026-12-08
+
+Tagged by hand; production followed `main`, so this tag marked a state and deployed nothing.
+
+### Added
+
+- Chains read: Doichain (#84, #96, #98), Bitcoin by address and, on the page and the CLI, by xpub/zpub (#90, #99), every token of an Ethereum or Base address on the Kontoauszug (#102), Hedera accounts (#128), Monero from the wallet's own export (#150), Solana with SPL tokens (#154).
+- Documents in another currency than EUR (#85–#88) and in English on request (#107, #108); the monthly consumption Eigenbeleg for Aleph, Filecoin Pay and Akash (#116, #118, #119); every file in one ZIP with HINWEIS.txt / NOTICE.txt first (#123).
+- Bookkeeping for agents on Hedera: x402 payments, a public ledger on HCS, an ENS name (#127, #129, #134).
+- DE | EN header, one address per language, the support button (#100, #125, #126).
+
+### Changed
+
+- Prices per document, lowered to 0.005 USDC per request (#112, #113); payments in DOI switched off until further notice (#114).
+- Eigenbelege only for consumption by default (#116); network fees as one collective line on the statement (#122).
+- Terms in force from 23 November 2026; the test phase stated everywhere (#101, #104).
+
+## [0.2.0] – 2026-11-21
+
+Tagged by hand; production followed `main`, so this tag marked a state and deployed nothing.
+
+### Added
+
+- Payment in DOI (Doichain) beside USDC: an `onchain` offer in the 402, an address per request from an extended public key, and the agent client paying with `--pay doi`, `--pay qr` and `--resume` (#74, #78, #80, #82).
+- NEAR: a swap at a DEX gets an Eigenbeleg (#77).
+- Statements with a diagram of the balance or the consumption per day (#68, #69); the chain's mark on the documents with `logo: true` (#73).
+- The API says which version and commit answers (#70).
+

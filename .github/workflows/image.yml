@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Builds the container (API + web UI) and publishes it to
-# ghcr.io/le-space/eigenbeleg-agent once the tests on main have passed.
-# The server does not pull git: Watchtower (deploy/compose.yaml) sees the new
-# :main image and replaces the container.
+# ghcr.io/le-space/eigenbeleg-agent:main (and a tag per commit) once the tests
+# on main have passed: the latest merged state, to try before a release. The
+# server does not run it: it runs :stable, which only a release moves
+# (release.yml → deploy.yml).
 name: image
 
 on:

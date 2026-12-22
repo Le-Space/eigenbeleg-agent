@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Release Eigenbeleg – from a button, as Le Space Belege does (issue #71).
+#
+#   gh workflow run release.yml -R Le-Space/eigenbeleg-agent                   # the next patch: 0.4.0 → 0.4.1
+#   gh workflow run release.yml -R Le-Space/eigenbeleg-agent -f bump=minor     # 0.4.1 → 0.5.0
+#   gh workflow run release.yml -R Le-Space/eigenbeleg-agent -f version=1.0.0  # exactly this one
+#
+# Without a version, it counts up from the highest vX.Y.Z tag (patch unless `bump` says minor or
+# major). It runs the tests (test.yml) on main's head, writes the version into apps/*/package.json
+# and package-lock.json, turns "## [Unreleased]" in CHANGELOG.md into "## [x.y.z] – date"
+# (scripts/release.js), commits "release: vX.Y.Z" onto main, tags it, creates the GitHub release
+# with that CHANGELOG section as its notes, and then deploys the tag (deploy.yml): the image
+# ghcr.io/le-space/eigenbeleg-agent:vX.Y.Z, and :stable moved to it, which Watchtower on the
+# server follows. A version that fails its tests never gets a tag; a merge to main deploys nothing.
+#
+# Runner: like test.yml, the jobs run where the repository variable CI_RUNNER (or the input
+# `runner`) says. With "aleph" they wait for Le Space's one-job runner on Aleph: a release is
+# three jobs one after the other (test, tag, deploy's image), so start one runner per job, e.g.
+# `relay-button gh-runner up --repo Le-Space/eigenbeleg-agent` three times, or pick `github` (hosted minutes).
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, e.g. 1.0.0 (empty = count up from the last tag)
+        required: false
+        type: string
+        default: ''
+      bump:
+        description: Without a version, which part to count up
+        required: false
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      runner:
+        description: Where the jobs run ("aleph" needs a runner per job, started with relay-button gh-runner)
+        type: choice
+        options: [github, aleph]
+        default: aleph
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/test.yml
+    with:
+      runner: ${{ inputs.runner }}
+
+  tag:
+    needs: test
+    runs-on: ${{ inputs.runner == 'aleph' && fromJSON('["self-hosted","aleph"]') || 'ubuntu-latest' }}
+    permissions:
+      contents: write # the version commit, the tag and the release
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # exactly the commit the tests ran on; the push below fails if main moved meanwhile
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Commit the version and tag it
+        id: version
+        env:
+          VERSION: ${{ inputs.version }}
+          BUMP: ${{ inputs.bump }}
+        run: |
+          set -eo pipefail
+          # The inputs reach the shell as environment variables, never pasted into the script.
+          git fetch --quiet --tags origin
+          VERSION=$(node scripts/release.js next "$BUMP" "$VERSION")
+          TAG="v$VERSION"
+          echo "Releasing $TAG"
+          node scripts/release.js apply "$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md package-lock.json apps/api/package.json apps/web/package.json apps/agent/package.json apps/cli/package.json
+          git commit -m "release: $TAG"
+          git tag -a "$TAG" -m "Eigenbeleg $TAG"
+          # Fails if main moved while the tests ran – then run the release again. main has no
+          # ruleset today; with one, this push needs a deploy key that is its exception (as in Belege).
+          git push origin HEAD:refs/heads/main "refs/tags/$TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          node scripts/release.js notes "$VERSION" > notes.md
+          gh release create "$TAG" --title "Eigenbeleg $TAG" --notes-file notes.md --verify-tag
+
+  deploy:
+    needs: tag
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      ref: ${{ needs.tag.outputs.tag }}
+      runner: ${{ inputs.runner }}
+      # the test job above ran on this very commit, but for the version bump
+      tested: true

@@ -173,6 +173,11 @@ same keys in each language.
   AGPL-3.0-or-later, like the rest.
 - Commit messages say what changed and why; a pull request says how it was
   tested.
+- **A line in [`CHANGELOG.md`](CHANGELOG.md)** under `## [Unreleased]` for a
+  change people or agents would notice. A merge does not deploy: the
+  maintainers release, and the release names what is in it
+  ([docs/deploy.md](docs/deploy.md#releases)). Never raise a version by hand;
+  the release does that.
 
 ## Where to ask
 

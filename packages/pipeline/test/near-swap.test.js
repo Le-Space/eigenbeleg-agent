@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 
 import { fixedRates } from '@le-space/eigenbeleg';
 
-import { BLOCKS, NO_EIGENBELEG, NoEigenbelegNeeded, generate, parseRequest } from '../src/index.js';
+import { BLOCKS, NO_CONSUMPTION, generate, parseRequest } from '../src/index.js';
 import { recordedNear } from '../../../apps/agent/src/recorded.js';
 
 const OURS = 'wolkenfabrik.near';
@@ -89,7 +89,8 @@ test('the wrapping and the swap at the DEX each get an Eigenbeleg that says Taus
 		lines.filter((l) => l[col('Art')] === 'Tausch').map((l) => [l[col('Belegnummer')], l[col('Datum (UTC)')], l[col('Richtung')], l[col('Gegenpartei')], l[col('Asset')], l[col('Menge')], l[col('Wert EUR')], l[col('Auf Eigenbeleg')]]),
 		[
 			// What left the wallet is on an Eigenbeleg: the wrapping at the day's rate of NEAR …
-			['EB-2026-001', '2026-11-01', 'Ausgang', 'wrap.near', 'NEAR', '-2', '-5', 'ja'],
+			// (wrap.near named from @le-space/classify's known contracts)
+			['EB-2026-001', '2026-11-01', 'Ausgang', 'wNEAR (wrap.near)', 'NEAR', '-2', '-5', 'ja'],
 			// … the swap at the DEX at what it bought, the USDC's value (@le-space/eigenbeleg 0.18.0) …
 			['EB-2026-002', '2026-11-01', 'Ausgang', DEX, 'wNEAR', '-2', '-5,103', 'ja'],
 			// … what came back is named in the CSV: no payment, so on none.
@@ -107,13 +108,14 @@ test('without the kind, the swaps are in the CSV and on no Eigenbeleg', async ()
 
 test('by default (#116) a swap and its fees need no Eigenbeleg: beide gives the statement alone, the CSV says why', async () => {
 	const { includeKinds: _, ...plain } = body;
-	assert.throws(() => parseRequest(plain, { today: '2026-11-06' }), (e) => e instanceof NoEigenbelegNeeded && e.code === 'no-eigenbeleg-needed' && e.message.startsWith(NO_EIGENBELEG.de));
+	// NEAR has the contract heuristic: whether a payment was consumption is known only after reading, so the request is taken.
+	assert.equal(parseRequest(plain, { today: '2026-11-06' }).document, 'eigenbelege');
 	const req = parseRequest({ ...plain, document: 'beide', language: 'de' }, { today: '2026-11-06' });
-	assert.equal(req.document, 'kontoauszug', 'the statement alone');
-	assert.equal(req.noEigenbeleg, NO_EIGENBELEG.de);
+	assert.equal(req.document, 'beide');
+	assert.equal('noEigenbeleg' in req, false);
 	const out = await generate(req, deps);
 	assert.deepEqual(out.summary.eigenbelege, []);
-	assert.equal(out.summary.noEigenbeleg, NO_EIGENBELEG.de);
+	assert.equal(out.summary.noEigenbeleg, NO_CONSUMPTION.de);
 	assert.equal(out.summary.kontoauszuege.length, 1);
 	assert.equal(out.pdf, null, 'no Eigenbeleg drawn');
 	const [head, ...lines] = rows(/** @type {string} */ (out.csv));

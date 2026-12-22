@@ -39,6 +39,15 @@ export const NO_EIGENBELEG = Object.freeze({
 });
 
 /**
+ * The sentence when the contract heuristic (NEAR, Ethereum, Base; heuristic.js) found no payment that was consumption:
+ * known only after reading. German first, then English; the CSV gives each line's reason.
+ */
+export const NO_CONSUMPTION = Object.freeze({
+	de: 'Für diesen Zeitraum ist kein Eigenbeleg nötig: keine Zahlung ging ohne Gegenwert an einen Vertrag. Gebühren, Erträge, Depots, Tausch und Umbuchungen belegt der Kontoauszug; die CSV nennt für jede Zeile den Grund.',
+	en: 'No Eigenbeleg is needed for this period: no payment went to a contract without anything in return. Fees, rewards, deposits, swaps and own transfers are documented by the account statement (Kontoauszug); the CSV gives the reason for every line.'
+});
+
+/**
  * A request for Eigenbelege where none can come out: no kind of the request goes on one (#116: an
  * Eigenbeleg only where value was consumed and nobody invoices). Thrown before anything is paid or
  * read; the API answers 422 with `code`, never a 402.
@@ -269,7 +278,9 @@ export function parseRequest(body, { preview = false, today, blocks = BLOCKS, ke
 	/** @type {string | null} */
 	let noEigenbeleg = null;
 	// A block with monthly consumption (#116 step 3) has an Eigenbeleg of its own for every whole month of the period.
-	const nothing = !includeKinds.length && !(block.consumption && wholeMonths(period).length);
+	// A block with the contract heuristic (#116 step 5: NEAR, Ethereum, Base) knows only after reading whether a payment
+	// was consumption: its request is taken, and with none the CSV says why for every line.
+	const nothing = !includeKinds.length && !(block.consumption && wholeMonths(period).length) && !block.heuristic;
 	if (nothing && document === 'eigenbelege') throw new NoEigenbelegNeeded(chain, kindsOffered);
 	if (nothing && document === 'beide') {
 		document = 'kontoauszug';

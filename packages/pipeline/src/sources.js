@@ -28,8 +28,8 @@ export function dataSources({ akashIndexer = 'https://console-api.akash.network'
 	return [
 		{ origin: 'https://api.nearblocks.io', chain: 'near', learns: 'addresses', what: 'NEAR mainnet transactions (NearBlocks)' },
 		{ origin: 'https://api-testnet.nearblocks.io', chain: 'near', learns: 'addresses', what: 'NEAR testnet transactions (NearBlocks)' },
-		{ origin: 'https://archival-rpc.mainnet.fastnear.com', chain: 'near', learns: 'addresses', what: 'NEAR mainnet balances (FastNEAR archival RPC)' },
-		{ origin: 'https://archival-rpc.testnet.fastnear.com', chain: 'near', learns: 'addresses', what: 'NEAR testnet balances (FastNEAR archival RPC)' },
+		{ origin: 'https://archival-rpc.mainnet.fastnear.com', chain: 'near', learns: 'addresses', what: 'NEAR mainnet balances, and whether a recipient is a contract (FastNEAR archival RPC)' },
+		{ origin: 'https://archival-rpc.testnet.fastnear.com', chain: 'near', learns: 'addresses', what: 'NEAR testnet balances, and whether a recipient is a contract (FastNEAR archival RPC)' },
 		{ origin: 'https://akash-rpc.publicnode.com', chain: 'akash', learns: 'addresses', what: 'Akash transactions (PublicNode RPC)' },
 		{ origin: 'https://akash-rest.publicnode.com', chain: 'akash', learns: 'addresses', what: 'Akash balances and deployments (PublicNode REST)' },
 		...(akashIndexer ? [{ origin: new URL(akashIndexer).origin, chain: 'akash', learns: /** @type {const} */ ('addresses'), what: 'older Akash history and block times (Akash Console indexer)' }] : []),

@@ -32,6 +32,9 @@ function evmBlock(id) {
 		// Every other ERC-20 the address sent on, or the request names, by its contract (#93).
 		assets: [r.chain.native.symbol, ...Object.values(/** @type {Record<string, { symbol: string }>} */ (r.chain.tokens)).map((t) => t.symbol), 'other ERC-20 tokens, by contract'],
 		kinds: ['fee', 'transfer'],
+		// A payment to a contract that brought nothing back (a name registration, a service): the contract heuristic
+		// (heuristic.js) puts it on an Eigenbeleg; whether a recipient is a contract is asked through Alchemy.
+		heuristic: true,
 		source: `Alchemy (${r.chain.alchemy.network}), with an Alchemy key`,
 		version: CHAINS_VERSION,
 		/** Offered only where this key is given: the API's own, or the person's own in the web UI and the CLI. */
@@ -73,6 +76,6 @@ export function blocksFor({ alchemyKey, local = false } = {}) {
 export function keyedSources({ whose = "the server's" } = {}) {
 	return Object.keys(KEYED_BLOCKS).map((id) => {
 		const chain = /** @type {any} */ (CHAINS[id]);
-		return { origin: new URL(alchemyBaseUrl(chain.alchemy.network)).origin, chain: id, learns: /** @type {const} */ ('addresses'), what: `${chain.name} history and balances (Alchemy, with ${whose} key)` };
+		return { origin: new URL(alchemyBaseUrl(chain.alchemy.network)).origin, chain: id, learns: /** @type {const} */ ('addresses'), what: `${chain.name} history and balances, and whether a recipient is a contract (Alchemy, with ${whose} key)` };
 	});
 }

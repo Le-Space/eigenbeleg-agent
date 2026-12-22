@@ -31,11 +31,23 @@ test('every chain: no kind on an Eigenbeleg by default; the statement unchanged'
 	}
 });
 
-/** The chains without consumption of their own. */
-const PAYMENTS_ONLY = ['near', 'nyx', 'filecoin', 'doichain', 'bitcoin', 'hedera', 'solana', 'ethereum', 'base'];
+/** The chains without consumption of their own and without the contract heuristic. */
+const PAYMENTS_ONLY = ['nyx', 'filecoin', 'doichain', 'bitcoin', 'hedera', 'solana'];
+/** The chains whose payments the contract heuristic decides (#116 step 5, heuristic.js). */
+const HEURISTIC = ['near', 'ethereum', 'base'];
 
-test('every chain without consumption: a request for Eigenbelege alone is refused before payment, with the sentence', () => {
-	assert.deepEqual(Object.keys(blocks).filter((c) => !blocks[c].consumption), PAYMENTS_ONLY);
+test('the contract heuristic\'s chains: a request for Eigenbelege alone is taken – whether a payment was consumption is known only after reading', () => {
+	assert.deepEqual(Object.keys(blocks).filter((c) => blocks[c].heuristic), HEURISTIC);
+	for (const chain of HEURISTIC) {
+		const req = request(chain, { document: 'eigenbelege' });
+		assert.deepEqual([req.document, req.includeKinds], ['eigenbelege', []], chain);
+		const both = request(chain, { document: 'beide', format: 'json' });
+		assert.deepEqual([both.document, 'noEigenbeleg' in both], ['beide', false], chain);
+	}
+});
+
+test('every chain without consumption or heuristic: a request for Eigenbelege alone is refused before payment, with the sentence', () => {
+	assert.deepEqual(Object.keys(blocks).filter((c) => !blocks[c].consumption && !blocks[c].heuristic), PAYMENTS_ONLY);
 	for (const chain of PAYMENTS_ONLY) {
 		assert.throws(
 			() => request(chain, { document: 'eigenbelege' }),
@@ -63,7 +75,7 @@ test('both documents with no kind: the statement alone, and why, in the request\
 		assert.equal(request(chain, { document: 'beide', format: 'json', language: 'de' }).noEigenbeleg, NO_EIGENBELEG.de, chain);
 	}
 	// A PDF is one document: still refused for both, as before.
-	assert.throws(() => request('near', { document: 'beide' }), /a PDF is one document/);
+	assert.throws(() => request('nyx', { document: 'beide' }), /a PDF is one document/);
 });
 
 test('includeKinds still puts fees, storage deposits, swaps and transfers on an Eigenbeleg', () => {

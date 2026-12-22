@@ -14,4 +14,4 @@ The policy is public at **https://eigenbeleg.le-space.de/security**, in German a
 
 `/.well-known/security.txt` (RFC 9116) points there as its `Policy`.
 
-This repository is private, so the policy lives in the API, in [`apps/api/src/security-page.js`](apps/api/src/security-page.js). Change it there; this file only points to it.
+The policy lives in the API, in [`apps/api/src/security-page.js`](apps/api/src/security-page.js), so the page the public reads is the one the running release serves. Change it there; this file only points to it. A weakness is never reported here on GitHub (no issue, pull request, discussion or security advisory): the repository is public, so only the mail is private.

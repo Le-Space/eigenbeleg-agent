@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The security policy, public at GET /security (the repository is private, so its SECURITY.md is not
-// where the public reads it). /.well-known/security.txt points here as its Policy. German first,
-// English below; one way to report: security@le-space.de.
+// The security policy, public at GET /security: the page the running release serves, so SECURITY.md
+// only points here. /.well-known/security.txt points here as its Policy. German first, English below.
+// One way to report: security@le-space.de, never GitHub (the repository is public).
 
 export const SECURITY_PATH = '/security';
 export const SECURITY_MAIL = 'security@le-space.de';

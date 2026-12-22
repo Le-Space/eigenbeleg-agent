@@ -435,7 +435,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 	const under = (/** @type {string} */ path) => (testnet ? [path, `/testnet${path}`] : path);
 	app.get(under('/blocks'), (_req, res) => res.json({ blocks: describeBlocks(blocks), currencies: CURRENCIES }));
 	app.get(under('/blocks/:chain/check'), async (req, res) => res.json(await checkBlock(req.params.chain, deps)));
-	// The security policy, a page of its own: the repository is private, so the public reads it here.
+	// The security policy, a page of its own, served by the running release (SECURITY.md points here).
 	app.get(SECURITY_PATH, (_req, res) => {
 		res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
 		res.setHeader('Referrer-Policy', 'no-referrer');

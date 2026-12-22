@@ -68,13 +68,14 @@ export const ensip25Key = (r) => `agent-registration[${interopAddress(r.agentReg
  * @param {Record<string, any>} o.payment the main paywall's info (paywall.js)
  * @param {{ name: string, resolvedOn: string } | null} [o.ens] the agent's ENS name (ens-card.js), named only when on mainnet
  * @param {{ agentId: number, agentRegistry: string }[]} [o.registrations]
+ * @param {string} [o.market] the agent's page on the NEAR AI Agent Market
  * @param {string} [o.email] where people write
  * @param {string} [o.source] the source code
  * @param {boolean} [o.subscriptions] whether this instance sells subscriptions (they keep data until their last statement)
  * @param {boolean} [o.logos] whether a preview's logo is kept for 24 hours
  * @param {string} o.pilot the test phase's notice
  */
-export function agentRegistration({ base, payment, ens = null, registrations = [], email, source, subscriptions = false, logos = false, pilot }) {
+export function agentRegistration({ base, payment, ens = null, registrations = [], market, email, source, subscriptions = false, logos = false, pilot }) {
 	const x402 = payment.mode === 'x402';
 	const accepts = /** @type {{ name: string, network: string }[]} */ (x402 ? (payment.accepts ?? []) : []);
 	const coins = /** @type {{ asset: string }[]} */ (payment.coins ?? []);
@@ -101,6 +102,7 @@ export function agentRegistration({ base, payment, ens = null, registrations = [
 		{ name: 'OpenAPI', endpoint: `${base}/openapi.json`, version: '3.1.0' },
 		...(x402 ? [{ name: 'x402', endpoint: `${base}/eigenbeleg`, version: '2' }] : []),
 		...(ens && ens.resolvedOn === 'Ethereum mainnet' ? [{ name: 'ENS', endpoint: ens.name, version: 'v1' }] : []),
+		...(market ? [{ name: 'NEAR AI Agent Market', endpoint: market }] : []),
 		...(email ? [{ name: 'email', endpoint: email }] : []),
 		...(source ? [{ name: 'source', endpoint: source }] : [])
 	];

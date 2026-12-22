@@ -14,6 +14,7 @@
 //   GET  /ui/          the web UI (apps/web/dist), when it is built: German; ?lang=en is the English page
 //   GET  /robots.txt, /sitemap.xml   for crawlers, with the UI: the page's addresses
 //   GET  /.well-known/agent-registration.json   the agent's ERC-8004 registration file (agent-registration.js)
+//   GET  /.well-known/x402   the paid routes, for x402 catalogues such as x402scan (404 without an x402 paywall)
 //
 // No storage beyond the request: the body (payer's name and address, and an
 // e-mail address when the files are wanted by mail) lives in memory until the
@@ -70,6 +71,8 @@ const OG_PNG = readFileSync(new URL('../static/og.png', import.meta.url));
  *   instance at /hackathon/film.mp4 and shown on GET /hackathon, so watching it asks no third party
  * @param {{ agentId: number, agentRegistry: string }[]} [o.registrations] the agent's entries in ERC-8004 registries
  *   (ERC8004_REGISTRATIONS), named in its registration file at GET /.well-known/agent-registration.json
+ * @param {string} [o.marketUrl] the agent's page on the NEAR AI Agent Market (MARKET_LISTING_URL), named in the
+ *   registration file and /llms.txt; unset: named nowhere
  * @param {string} [o.publicUrl] this instance's public origin, e.g. https://eigenbeleg.le-space.de, for the share
  *   cards' absolute URLs; unset: taken from the request's Host (and X-Forwarded-Proto)
  */
@@ -125,6 +128,7 @@ export function createApp({
 	videoUrl,
 	filmDir,
 	registrations = [],
+	marketUrl,
 	publicUrl
 }) {
 	// The blocks this instance serves: the keyless ones, and Ethereum and Base where an Alchemy key is set.
@@ -245,7 +249,15 @@ export function createApp({
 	app.get(REGISTRATION_PATH, (req, res) => {
 		res.setHeader('Cache-Control', 'public, max-age=3600');
 		res.setHeader('Access-Control-Allow-Origin', '*');
-		res.json(agentRegistration({ base: origin(req, publicUrl), payment: /** @type {Record<string, any>} */ (paywall.info), ens: ens?.info ?? null, registrations, email: SUPPORT.help, source, subscriptions: Boolean(subs), logos: Boolean(logos), pilot: PILOT_NOTICE }));
+		res.json(agentRegistration({ base: origin(req, publicUrl), payment: /** @type {Record<string, any>} */ (paywall.info), ens: ens?.info ?? null, registrations, market: marketUrl, email: SUPPORT.help, source, subscriptions: Boolean(subs), logos: Boolean(logos), pilot: PILOT_NOTICE }));
+	});
+	// For x402 catalogues (x402scan's discovery document; it prefers /openapi.json and its x-payment-info): the
+	// paid route of this instance. The subscription is left out: its price depends on the months.
+	app.get('/.well-known/x402', (req, res) => {
+		if (paywall.info.mode !== 'x402') return res.status(404).json({ error: 'no x402 paywall on this instance' });
+		res.setHeader('Cache-Control', 'public, max-age=3600');
+		res.setHeader('Access-Control-Allow-Origin', '*');
+		res.json({ version: 1, resources: [`${origin(req, publicUrl)}/eigenbeleg`] });
 	});
 	// For agents (llms.txt convention): what is sold, the price, the x402 flow, and where people go instead.
 	app.get('/llms.txt', (req, res) => {
@@ -300,7 +312,7 @@ POST ${base}/eigenbeleg also takes ${perDoc(c)}${c.perOrder ? '' : ` to ${c.payT
   The payment belongs to this one request (the same body, byte for byte in its values) and stays redeemable for it for ${c.redeemableDays} days, also when reading the chain failed in between (502) or the same files are wanted again. A 402 on a repeat names the reason in the header's \`error\` (replaced, dropped, too small, another request). Not for subscriptions yet.${c.perOrder ? `
   From a wallet (a QR code) instead: send the request with the header \`${c.orderHeader}\`. The 402's offer then has a \`payTo\` that is this request's alone, the payment URI in \`extra.uri\` and \`extra.payBefore\` (${c.orderHours} hours). Let the person pay it, then send the same request, with that header, with \`PAYMENT-SIGNATURE\` and payload {} until it is 200: the payment is found at the address, no txid needed. Use the offer of that 402, unchanged, as \`accepted\`.` : ' Not from a wallet by itself: the transaction has to come through this server.'} Kept of the payment: txid, amount, time and a SHA-256 hash of the request${c.perOrder ? ' (and of an order its address, that hash and its time)' : ''}; the paying address is public on ${c.name}. Asked about it: ${c.servers.join(', ')} (ElectrumX; they see the transaction and this server's IP address, never the request).
 `).join('')}${testnet ? `\n## Test (testnet)\n\n- POST ${base}/testnet/eigenbeleg: ${TESTNET_WHAT}. GET ${base}/testnet/blocks as well, so a client takes ${base}/testnet as its API base (this repository's agent: --api ${base}/testnet --network testnet). Paid like POST /eigenbeleg (x402 exact), with testnet money: ${testnetPrice(testnet)}.${testnetHedera(testnet)} ${testnetLimits(testnetLimit, testnetMailsPerDay)}. For developing and testing clients; no contract, no invoice, no value.\n` : ''}${ens ? `\n## The agent's ENS name\n\n- ${ens.info.name} (resolved on ${ens.info.resolvedOn}). GET ${base}/ens.json: ${ENS_WHAT}. This repository's agent takes it instead of a URL: --ens ${ens.info.name}.\n` : ''}${ledger ? `\n## The agent's ledger (Hedera)\n\n- GET ${base}/ledger (a page) and GET ${base}/ledger.json: ${LEDGER_WHAT}. Account ${ledger.info.account}, topic ${ledger.info.topic} on ${ledger.info.network}.${testnetLedger ? ` The test route's books, on ${testnetLedger.info.network}: GET ${base}/testnet/ledger and GET ${base}/testnet/ledger.json (account ${testnetLedger.info.account}, topic ${testnetLedger.info.topic}); GET ${base}/ledger shows both.` : ''}\n` : ''}
-The same for tools: GET ${base}/openapi.json (OpenAPI 3.1); every 402 of POST /eigenbeleg also carries the body's JSON Schema and an example (the x402 bazaar extension). For agent registries: GET ${base}${REGISTRATION_PATH}, the agent's ERC-8004 registration file${registrations.length ? ` (registered as ${registrations.map((r) => `agent ${r.agentId} in ${r.agentRegistry}`).join(', ')})` : ''}.
+The same for tools: GET ${base}/openapi.json (OpenAPI 3.1); every 402 of POST /eigenbeleg also carries the body's JSON Schema and an example (the x402 bazaar extension). For agent registries: GET ${base}${REGISTRATION_PATH}, the agent's ERC-8004 registration file${registrations.length ? ` (registered as ${registrations.map((r) => `agent ${r.agentId} in ${r.agentRegistry}`).join(', ')})` : ''}.${p.mode === 'x402' ? ` For x402 catalogues: GET ${base}/.well-known/x402.` : ''}${marketUrl ? ` The same documents as a job on the NEAR AI Agent Market: ${marketUrl} (hired and paid there, under the market's terms).` : ''}
 
 ## Body
 

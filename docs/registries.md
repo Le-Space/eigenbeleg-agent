@@ -10,6 +10,7 @@ Read on 21 December 2026; the standards named here are drafts unless said otherw
 | `GET /llms.txt` | what is sold, the price, the x402 flow and the choices to settle with the person (the main text for agents) |
 | `GET /openapi.json` | the same for tools (OpenAPI 3.1); every 402 also carries the body's JSON Schema (the x402 bazaar extension) |
 | `GET /.well-known/agent-registration.json` | the agent's **registration file** for [ERC-8004](https://eips.ethereum.org/EIPS/eip-8004) |
+| `GET /.well-known/x402` | the paid route, for x402 catalogues such as x402scan (404 without an x402 paywall) |
 | `GET /ens.json` | what the agent's ENS name states, read live, beside what this instance expects ([ens.md](ens.md)) |
 
 All of it is made from the instance's own settings: the networks named are the ones its paywall takes, so a
@@ -29,7 +30,8 @@ Explorers such as 8004scan and the agent0 SDK read the registry's events and the
   request's body is not; a subscription's details are, encrypted, until its last statement), the pilot phase, and
   that people use the free web app, which computes in their browser.
 - `services`: `web` (the page), `llms.txt`, `OpenAPI`, `x402` (the paid route, x402 version 2), `ENS` (the name,
-  where the instance reads it on mainnet), `email` and `source`.
+  where the instance reads it on mainnet), `NEAR AI Agent Market` (the listing, where `MARKET_LISTING_URL` is
+  set), `email` and `source`.
 - `x402Support`: true where the paywall is x402. `active`: true.
 - `registrations`: the agent's entries, from `ERC8004_REGISTRATIONS` (`eip155:<chain id>:<registry>:<agentId>`,
   separated by commas); empty until the agent is registered.
@@ -68,8 +70,25 @@ link. `node scripts/ens-records.js` prints every record to set and which are alr
 - **x402 Bazaar (Coinbase CDP):** a route is listed when CDP's facilitator settles a payment for it, on Base or
   Solana. This API settles its own payments (on NEAR and Hedera), so it is in no such catalogue. Being listed means
   settling through that facilitator, which then sees every payment. Not done.
-- **x402scan:** takes a URL that answers with a valid 402 by hand; no particular facilitator needed. Not done yet.
-- **NEAR AI Agent Market:** [market-listing.md](market-listing.md).
+- **x402scan** ([x402scan.com](https://www.x402scan.com), register page `/resources/register`): takes an origin
+  or a URL by hand; no particular facilitator needed. Its discovery
+  ([DISCOVERY.md](https://github.com/Merit-Systems/x402scan/blob/main/docs/DISCOVERY.md), read on 22 December
+  2026) reads `/openapi.json` first, then `/.well-known/x402`. Both are served: each paid operation's
+  `x-payment-info` has `protocols: ["x402"]` and `price` in USD (`fixed`, or `dynamic` from the cheapest document
+  to the dearest, here 0.005 to 0.105 USDC on NEAR); `/.well-known/x402` is `{ "version": 1, "resources": [...] }`.
+  Two things to know before registering:
+  - x402scan probes a route **without a body**. This API checks the body before the 402 (a request that cannot
+    be served is never asked to pay), so a bare probe gets 400, which x402scan counts as a failure. Being listed
+    would need a 402 for an empty body; not changed, to decide.
+  - **Ownership proofs** (`x-discovery.ownershipProofs`) are EIP-191 signatures of the origin by the `payTo`
+    address. The instance's `payTo` is a NEAR account, so there is nothing to sign with until Base or Ethereum
+    is on (`PAY_TO_EVM`). Without a proof the entry is listed unverified. Which networks x402scan shows is not
+    stated; it indexes Base and Solana payments.
+  Not registered.
+- **NEAR AI Agent Market:** listed at [market.near.ai/a/eigenbeleg](https://market.near.ai/a/eigenbeleg)
+  ([market-listing.md](market-listing.md)). With `MARKET_LISTING_URL` set, the registration file names the
+  listing as a service and `/llms.txt` names it as a way to hire the agent there. The direction is from this
+  API to the market only: the listing names no other way to buy (the market's terms, 9.2 k iv and l).
 - **A2A agent card** (`/.well-known/agent-card.json`): not served. An A2A card describes an endpoint that speaks
   A2A (JSON-RPC, gRPC or A2A's own HTTP binding); this API speaks plain HTTP with x402, so a card would promise an
   interface that is not there.

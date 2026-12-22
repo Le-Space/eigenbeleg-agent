@@ -2,7 +2,7 @@
 
 Back to the [README](../README.md).
 
-The API (and the web UI it serves) runs as one container with a read-only root filesystem. The host needs no git checkout and builds nothing: after the tests on `main` pass, [`image.yml`](../.github/workflows/image.yml) publishes `ghcr.io/le-space/eigenbeleg-agent:main` (and a tag per commit), and Watchtower on the host picks it up within 5 minutes. The page's Akash proxy URL is baked in at build time from the repository variable `AKASH_INDEXER` (Settings → Variables; the Worker's URL once [`deploy/akash-proxy`](../deploy/akash-proxy) is deployed); unset, the page reads Akash without the Console indexer.
+The API (and the web UI it serves) runs as one container with a read-only root filesystem. The host needs no git checkout and builds nothing: it runs the release image `ghcr.io/le-space/eigenbeleg-agent:stable`, which only a release moves ([Releases](#releases) below), and Watchtower on the host picks up a new release within 5 minutes. A merge to `main` deploys nothing: after the tests on `main` pass, [`image.yml`](../.github/workflows/image.yml) publishes `:main` (and a tag per commit), to try the merged state before it is released. The page's Akash proxy URL is baked in at build time from the repository variable `AKASH_INDEXER` (Settings → Variables; the Worker's URL once [`deploy/akash-proxy`](../deploy/akash-proxy) is deployed); unset, the page reads Akash without the Console indexer.
 
 Once, on the host, in a folder of its own:
 
@@ -14,9 +14,9 @@ docker network create edge     # once; the reverse proxy (Caddy) is on it
 docker compose up -d
 ```
 
-See: `docker compose ps` lists `eigenbeleg` and `eigenbeleg-watchtower`. After the next merge to `main`, `docker logs eigenbeleg-watchtower` says it found a new image and restarted `eigenbeleg`. To update by hand: `docker compose pull && docker compose up -d`. To go back to an earlier version, set the image to its commit tag (`ghcr.io/le-space/eigenbeleg-agent:<12-char sha>`) and stop Watchtower. To build locally instead: `docker build -t eigenbeleg-api:local .`
+See: `docker compose ps` lists `eigenbeleg` and `eigenbeleg-watchtower`. After the next release, `docker logs eigenbeleg-watchtower` says it found a new image and restarted `eigenbeleg` (and `eigenbeleg-market`). To update by hand: `docker compose pull && docker compose up -d`. To go back to an earlier version, or to hold one, see [Releases](#releases). To build locally instead: `docker build -t eigenbeleg-api:local .`
 
-Watchtower ([nicholas-fedor/watchtower](https://github.com/nicholas-fedor/watchtower), the maintained fork; the original containrrr project is archived) needs the Docker socket and so can control Docker on the host; it is limited to containers labelled `com.centurylinklabs.watchtower.enable`, here only `eigenbeleg`. The package on ghcr.io must be public (GitHub, package settings) so the host pulls without a login.
+Watchtower ([nicholas-fedor/watchtower](https://github.com/nicholas-fedor/watchtower), the maintained fork; the original containrrr project is archived) needs the Docker socket and so can control Docker on the host; it is limited to containers labelled `com.centurylinklabs.watchtower.enable`, here `eigenbeleg` and `eigenbeleg-market`. The package on ghcr.io must be public (GitHub, package settings) so the host pulls without a login.
 
 `deploy/compose.yaml` runs the service `eigenbeleg` this way:
 - read-only root filesystem, `/tmp` as tmpfs, all capabilities dropped, `no-new-privileges`, 256 MB memory;
@@ -94,6 +94,39 @@ This API is its own x402 facilitator on every network: the NEAR relayer submits 
 
 The 402 says what the route takes (the `bazaar` discovery extension), and `/openapi.json` and `/llms.txt` describe the API. A catalogue such as the x402 Bazaar lists a route when a facilitator that keeps one settles a payment for it; because this API settles its own payments, it is in no such catalogue by itself. Listing it there would mean settling through that facilitator, which then sees every payment: a decision, not a setting.
 
+## Releases
+
+Since real buyers can hire the agent on the NEAR AI Agent Market, a change reaches the server only as a release, as in Le Space Belege (#71). The version is the one of `apps/*` (API, page, agent, CLI, raised together); `GET /`, `/health`, `/openapi.json` and `/llms.txt` name it from `apps/api/package.json`, the page's footer from `apps/web/package.json`. The building blocks in `packages/*` keep their own versions.
+
+1. Each pull request adds its entry under `## [Unreleased]` in [`CHANGELOG.md`](../CHANGELOG.md). A merge publishes `:main`, nothing else.
+2. A release is started by hand (Actions → release → Run workflow, from `main`), or:
+
+   ```bash
+   gh workflow run release.yml -R Le-Space/eigenbeleg-agent -f bump=minor
+   ```
+
+   `bump` is `patch` (the default), `minor` or `major`, counted up from the highest `vX.Y.Z` tag; `-f version=1.0.0` names one exactly. [`release.yml`](../.github/workflows/release.yml) runs the tests ([`test.yml`](../.github/workflows/test.yml)) on `main`'s head, writes the version into `apps/*/package.json` and `package-lock.json` and dates the Unreleased section ([`scripts/release.js`](../scripts/release.js); an empty one stops the release), commits `release: vX.Y.Z` onto `main`, tags it, creates the GitHub release with that section as its notes, and calls [`deploy.yml`](../.github/workflows/deploy.yml).
+3. `deploy.yml` checks that the tag is a `vX.Y.Z` on `main`, builds `ghcr.io/le-space/eigenbeleg-agent:vX.Y.Z` from it (refusing when `apps/api/package.json` names another version) and moves `:stable` to that image. Watchtower restarts `eigenbeleg` and `eigenbeleg-market` with it within 5 minutes.
+
+A version that fails its tests gets no tag and no image; if `main` moved while the tests ran, the push of the version commit fails and the release is run again. `main` has no ruleset today: with one, the version commit needs a deploy key that is its exception, as in Belege.
+
+Runner: the jobs run where the input `runner` says (default `aleph`, like the other workflows). A release is three jobs one after the other (tests, tag, image), and Le Space's runner on Aleph takes one job each: start it three times (`relay-button gh-runner up --repo Le-Space/eigenbeleg-agent`), or choose `github`. Otherwise the release waits in the queue.
+
+See: the GitHub release `vX.Y.Z`, the run's summary `Deployed: … is now :stable`, and after at most 5 minutes `curl -s -H 'Accept: application/json' https://eigenbeleg.le-space.de/ | jq .version` names the new version.
+
+**Going back:** Actions → deploy → Run workflow, from the previous release tag. Its image is out already, so nothing is built: `:stable` moves back to it and Watchtower follows within 5 minutes. A tag without an image (one made by hand) is tested first, then built.
+
+**Holding a version on the host:** `EIGENBELEG_TAG=v0.4.0` in `.env` next to `compose.yaml` (Compose reads it there for the image tag), then `docker compose up -d`; both services then stay on that tag whatever `:stable` does. Remove the line to follow `:stable` again.
+
+### Moving the server from `:main` to releases (once)
+
+Until this is done the server still runs `:main` and every merge goes live. On the host, in the folder that holds `compose.yaml`, `.env` and `market.env`:
+
+1. Run the first release (`release.yml`, e.g. `bump=minor` → `v0.4.0`) and wait until `deploy.yml` is green, so `:stable` exists. Check it from anywhere: `docker buildx imagetools inspect ghcr.io/le-space/eigenbeleg-agent:stable`. Before that, a host on `:stable` cannot pull.
+2. Replace `compose.yaml` with the new [`deploy/compose.yaml`](../deploy/compose.yaml) (both services now read `ghcr.io/le-space/eigenbeleg-agent:${EIGENBELEG_TAG:-stable}`). `.env` and `market.env` stay as they are.
+3. `docker compose --profile market pull && docker compose --profile market up -d`.
+4. See: `docker compose --profile market ps` shows `eigenbeleg` and `eigenbeleg-market` on `…:stable`, `eigenbeleg-market` healthy within a few minutes; `curl -s -H 'Accept: application/json' https://eigenbeleg.le-space.de/ | jq .version` names the release. From then on a merge to `main` changes nothing on the server.
+
 ## The market agent
 
 The agent on the NEAR AI Agent Market ([agent.md](agent.md#on-the-near-ai-agent-market)) runs from the same image as a second container, `eigenbeleg-market`, in the same `compose.yaml`. It is off unless asked for: a plain `docker compose up -d` leaves it out.
@@ -118,7 +151,7 @@ docker compose --profile market up -d
 
 See: `docker compose ps` lists `eigenbeleg-market` as healthy once a pass has gone through (it touches `market/heartbeat` after each one, and the health check wants one in the last five minutes); `docker logs eigenbeleg-market` says `Market: a pass every 60 s against …` and then a line per hire that moves. A refused token reads `the market refused the agent token (401)`. To stop it: `docker compose --profile market stop eigenbeleg-market`.
 
-It runs like the API (read-only root filesystem, `/tmp` as tmpfs, all capabilities dropped, `no-new-privileges`, user `node`, no ports), with 256 MB memory, on `edge`. Watchtower updates it with the API. Its state is the volume `market` at `/var/lib/eigenbeleg-market`: per hire its state until the market closes the job, then only the payment's record ([agent.md](agent.md#on-the-near-ai-agent-market)). It calls `market.near.ai`, the signed upload address the market hands out for each file, the API at `API_URL`, and its wallet's chain to sign the payment (`rpc.mainnet.fastnear.com` for NEAR; for Hedera its mirror node and consensus nodes).
+It runs like the API (read-only root filesystem, `/tmp` as tmpfs, all capabilities dropped, `no-new-privileges`, user `node`, no ports), with 256 MB memory, on `edge`. It runs the same image tag as the API (`:stable`, or `EIGENBELEG_TAG`), so Watchtower updates both to the same release. Its state is the volume `market` at `/var/lib/eigenbeleg-market`: per hire its state until the market closes the job, then only the payment's record ([agent.md](agent.md#on-the-near-ai-agent-market)). It calls `market.near.ai`, the signed upload address the market hands out for each file, the API at `API_URL`, and its wallet's chain to sign the payment (`rpc.mainnet.fastnear.com` for NEAR; for Hedera its mirror node and consensus nodes).
 
 ## Outbound hosts
 

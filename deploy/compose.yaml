@@ -2,9 +2,11 @@
 # The Eigenbeleg API on a host behind Caddy. No published ports: Caddy
 # reaches it on the external network `edge` as eigenbeleg:3000.
 #
-# The host needs no git checkout and builds nothing: it runs the image that
-# .github/workflows/image.yml publishes after the tests on main pass, and
-# Watchtower replaces the container when a new one is out (every 5 minutes).
+# The host needs no git checkout and builds nothing: it runs the release image
+# :stable, which .github/workflows/deploy.yml moves to each tested release
+# (release.yml), and Watchtower replaces the containers when it moves (every
+# 5 minutes). A merge to main deploys nothing here; it only refreshes :main.
+# To hold a version, set EIGENBELEG_TAG=vX.Y.Z next to this file (docs/deploy.md).
 # On the host, in a folder holding this file and .env:
 #
 #   docker network create edge          # once, if Caddy's network is not there yet
@@ -13,7 +15,7 @@
 # .env holds the settings (docs/deploy.md); it is never committed.
 services:
   eigenbeleg:
-    image: ghcr.io/le-space/eigenbeleg-agent:main
+    image: ghcr.io/le-space/eigenbeleg-agent:${EIGENBELEG_TAG:-stable}
     container_name: eigenbeleg
     restart: unless-stopped
     env_file: .env
@@ -52,7 +54,8 @@ services:
   # Its settings are in market.env next to this file (docs/deploy.md), never in .env: the API
   # never sees the market token or the agent's wallet key. No ports: it only calls out.
   eigenbeleg-market:
-    image: ghcr.io/le-space/eigenbeleg-agent:main
+    # always the same release as the API it buys from
+    image: ghcr.io/le-space/eigenbeleg-agent:${EIGENBELEG_TAG:-stable}
     container_name: eigenbeleg-market
     profiles: [market]
     restart: unless-stopped
@@ -83,8 +86,8 @@ services:
       # only the payment's record (transaction, amount, date). Nothing else is kept.
       - market:/var/lib/eigenbeleg-market
 
-  # Pulls ghcr.io/le-space/eigenbeleg-agent:main every 5 minutes and restarts
-  # the API with it if it changed; removes the old image. The maintained fork
+  # Pulls the tag above (:stable) every 5 minutes and restarts the API and the
+  # market agent with it if it moved to a new release; removes the old image. The maintained fork
   # of containrrr/watchtower (archived December 2025), same labels and flags.
   # It needs the Docker socket, so it can control Docker on this host: it only
   # touches containers with the label above.

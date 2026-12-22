@@ -13,6 +13,13 @@ on:
         type: choice
         options: [github, aleph]
         default: aleph
+  # release.yml and deploy.yml run these same tests before a version is tagged or deployed.
+  workflow_call:
+    inputs:
+      runner:
+        description: github or aleph; empty = the repository variable CI_RUNNER
+        type: string
+        default: ''
 
 permissions:
   contents: read

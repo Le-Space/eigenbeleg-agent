@@ -11,7 +11,7 @@ an issue, a PR or a chat.
 
 | Part | Where | Deployed how |
 | --- | --- | --- |
-| API + web UI (`/ui/`) | one Docker container `eigenbeleg` on Le Space's host, behind Caddy, network `edge` | `ghcr.io/le-space/eigenbeleg-agent:main`, built by `.github/workflows/image.yml` after the tests on `main` pass; Watchtower pulls it within 5 minutes ([`deploy/compose.yaml`](../deploy/compose.yaml)) |
+| API + web UI (`/ui/`) | one Docker container `eigenbeleg` on Le Space's host, behind Caddy, network `edge` | `ghcr.io/le-space/eigenbeleg-agent:stable`, which a release moves (`.github/workflows/release.yml` → `deploy.yml`, [deploy.md](deploy.md#releases)); Watchtower pulls it within 5 minutes ([`deploy/compose.yaml`](../deploy/compose.yaml)) |
 | Settings | `.env` next to `compose.yaml` on the host | by hand; never committed |
 | Subscriptions | Docker volume `subscriptions` (`/var/lib/eigenbeleg`), encrypted with `SUBSCRIPTION_KEY` | with the container |
 | A preview's logo | the same volume, `logos/` (`LOGO_DIR`): encrypted with a key made from its id, deleted after 24 hours | with the container |
@@ -102,19 +102,20 @@ Each needs its recipient and a relayer that pays the gas. Then, in `.env` on the
 
 ## Rollback
 
-The image of every commit stays on ghcr.io as `ghcr.io/le-space/eigenbeleg-agent:<12-char sha>`.
+Every release stays on ghcr.io as `ghcr.io/le-space/eigenbeleg-agent:vX.Y.Z` (and every commit as `:<12-char sha>`).
 
-1. Stop Watchtower so it does not pull `:main` again: `docker stop eigenbeleg-watchtower`.
-2. In `compose.yaml`, set the image of `eigenbeleg` to the last good tag; `docker compose up -d eigenbeleg`.
-3. Fix on `main`, then set the image back to `:main` and start Watchtower again.
+1. Run `deploy.yml` from the last good release tag (Actions → deploy → Run workflow → the tag): `:stable` moves back to its image, nothing is built, and Watchtower restarts `eigenbeleg` and `eigenbeleg-market` with it within 5 minutes.
+2. Without GitHub: `EIGENBELEG_TAG=vX.Y.Z` in `.env` next to `compose.yaml`, then `docker compose --profile market up -d`; remove the line once a fixed release is out.
+3. Fix on `main` and release again.
 
 An older image from before #43 would accept testnet payments again; for a rollback before the
 launch commit, put the API offline (`docker compose stop eigenbeleg`) rather than run it. If
 payments must stop at once without taking the page down, there is no switch for that yet:
 stopping the container takes `/ui/` down too.
 
-**Recommended after the launch:** let production follow release tags (`v1.0.0`, …) instead of
-`:main`, so a merge is not a deploy. Until then, every merge to `main` goes live within 5 minutes.
+Production follows releases (`:stable`, #71), so a merge is not a deploy; until the server is
+moved over ([deploy.md](deploy.md#moving-the-server-from-main-to-releases-once)), it still runs
+`:main` and every merge goes live within 5 minutes.
 
 ## Known gaps at launch
 

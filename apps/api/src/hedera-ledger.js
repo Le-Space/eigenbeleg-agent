@@ -27,7 +27,8 @@
 // are entries too, with that chain's `network`: they are not on this account, so they are listed
 // apart, with their explorer link, checked against that chain where the server can read it, and
 // summed apart from the account's assets. A sale's entry can carry its value in USD and in euros
-// at the rate bought for it (`usd`, `eur`, `fx`).
+// at the rate bought for it (`usd`, `eur`, `fx`); with a rate bought once per fixing, several sales
+// name the same purchase, and each input says how many (`usedBy`).
 
 /** The message format's version. */
 export const LEDGER_VERSION = 1;
@@ -197,6 +198,8 @@ export function ledgerFrom({ account, network, transactions, messages }) {
 		elsewhere[i.asset].cost += BigInt(i.units);
 		elsewhere[i.asset].count++;
 	}
+	// A rate bought once per fixing (rate-input.js, dayCache) serves several sales: each input says how many name it.
+	for (const i of inputs) i.usedBy = entries.filter((e) => e.kind === 'revenue' && e.fx && String(e.fx.tx).toLowerCase() === i.transaction.toLowerCase()).length;
 	const inputsSummary = Object.fromEntries(Object.entries(elsewhere).map(([k, v]) => [k, { assetId: v.assetId, network: v.network, cost: decimal(v.cost, v.decimals), purchases: v.count }]));
 	const eur = entries.filter((e) => e.kind === 'revenue' && e.eur).reduce((s, e) => s + Number(e.eur), 0);
 	return { entries, unconfirmed, summary, inputs, inputsSummary, ...(eur ? { revenueEur: eur.toFixed(6).replace(/\.?0+$/, '') } : {}), counts: { revenue: entries.filter((e) => e.kind === 'revenue').length, cost: entries.filter((e) => e.kind === 'cost').length + inputs.length } };
@@ -344,7 +347,7 @@ const BOOKS_OF = /** @type {Record<string, string>} */ ({
  */
 function booksHtml(l, json, h) {
 	const rows = [...l.entries].reverse().map((/** @type {any} */ e) => `<tr class="${esc(e.kind)}"><td>${esc(e.at.replace('T', ' ').slice(0, 19))}</td><td>${esc(e.kind)}</td><td>${esc(e.what)}${e.counterparty ? ` <span class="muted">(${e.counterpartyEns ? `${esc(e.counterpartyEns)}, ENS name verified; ` : ''}${esc(e.counterparty)})</span>` : ''}</td><td class="n">${esc(e.amount)} ${esc(e.asset)}${e.eur && e.fx ? `<br><span class="muted">${esc(e.usd ?? '')} USD = ${esc(e.eur)} EUR at ${esc(e.fx.usdPerEur)} USD/EUR (ECB, ${esc(e.fx.date)})</span>` : ''}</td><td class="n">${esc(e.balance)} ${esc(e.asset)}</td><td><a href="${esc(e.hashscan)}" rel="noopener">HashScan</a></td></tr>`);
-	const inputs = [...(l.inputs ?? [])].reverse().map((/** @type {any} */ i) => `<tr class="cost"><td>${esc(i.at.replace('T', ' ').slice(0, 19))}</td><td>${esc(i.what)}${i.counterparty ? ` <span class="muted">(paid to ${esc(i.counterparty)})</span>` : ''}</td><td class="n">−${esc(i.amount)} ${esc(i.asset)}</td><td><a href="${esc(i.explorer)}" rel="noopener">${esc(i.transaction.slice(0, 10))}…</a></td><td>${i.onChain === true ? 'on the chain, as said' : i.onChain === false ? '<strong>not found as said</strong>' : 'not checked'}</td></tr>`);
+	const inputs = [...(l.inputs ?? [])].reverse().map((/** @type {any} */ i) => `<tr class="cost"><td>${esc(i.at.replace('T', ' ').slice(0, 19))}</td><td>${esc(i.what)}${i.counterparty ? ` <span class="muted">(paid to ${esc(i.counterparty)})</span>` : ''}${i.usedBy ? `<br><span class="muted">rate bought on ${esc(i.at.slice(0, 10))}, used by ${esc(i.usedBy)} sale${i.usedBy === 1 ? '' : 's'}</span>` : ''}</td><td class="n">−${esc(i.amount)} ${esc(i.asset)}</td><td><a href="${esc(i.explorer)}" rel="noopener">${esc(i.transaction.slice(0, 10))}…</a></td><td>${i.onChain === true ? 'on the chain, as said' : i.onChain === false ? '<strong>not found as said</strong>' : 'not checked'}</td></tr>`);
 	const inputsSummary = Object.entries(l.inputsSummary ?? {}).map(([asset, s]) => `${esc(/** @type {any} */ (s).cost)} ${esc(asset)} for ${esc(/** @type {any} */ (s).purchases)} purchase(s)`);
 	const summary = Object.entries(l.summary).map(([asset, s]) => `<tr><td>${esc(asset)}</td><td class="n">${esc(/** @type {any} */ (s).revenue)}</td><td class="n">${esc(/** @type {any} */ (s).cost)}</td><td class="n"><strong>${esc(/** @type {any} */ (s).profit)}</strong></td><td class="n">${esc(/** @type {any} */ (s).balance)}</td></tr>`);
 	return `<p>Account <a href="${esc(l.hashscan.account)}" rel="noopener">${esc(l.agent)}</a> on ${esc(l.network)}. Every sale is an entry on the Hedera Consensus Service topic <a href="${esc(l.hashscan.topic)}" rel="noopener">${esc(l.topic)}</a>; the fee of each entry is paid from this account and is a cost. This page reads the account's transactions and the topic from the public Mirror Node and puts them together.${l.network === 'hedera:mainnet' ? ' Its entries name the transaction, asset and amount of a sale, never who paid: the customers are businesses.' : ''} <a href="${esc(json)}">The same as JSON</a>.</p>
@@ -355,7 +358,7 @@ ${l.revenueEur ? `<p>Revenue in euros, each sale at the ECB rate bought for it: 
 <${h}>Entries, newest first</${h}>
 <div class="wrap"><table><thead><tr><th>Time (UTC)</th><th>Kind</th><th>What</th><th class="n">Amount</th><th class="n">Balance</th><th>Transaction</th></tr></thead><tbody>${rows.join('') || '<tr><td colspan="6" class="muted">Nothing yet.</td></tr>'}</tbody></table></div>
 ${inputs.length ? `<${h}>Inputs bought on another chain</${h}>
-<p>For each sale the agent buys the ECB's euro reference rate from a rate service over x402, from a wallet of its own, in test USDC on Base Sepolia, so that its books can say what the sale was worth in euros. These costs are not on the Hedera account above, so they are summed apart: ${inputsSummary.join('; ')}. Each is checked on its own chain where this server can read it.</p>
+<p>For its sales the agent buys the ECB's euro reference rate from a rate service over x402, from a wallet of its own, in test USDC on Base Sepolia, so that its books can say what each sale was worth in euros: once per sale, or once per ECB fixing for all the sales until the next one; each purchase says how many sales use its rate. These costs are not on the Hedera account above, so they are summed apart: ${inputsSummary.join('; ')}. Each is checked on its own chain where this server can read it.</p>
 <div class="wrap"><table><thead><tr><th>Time (UTC)</th><th>What</th><th class="n">Amount</th><th>Transaction</th><th>Checked</th></tr></thead><tbody>${inputs.join('')}</tbody></table></div>` : ''}
 ${l.unconfirmed.length ? `<${h}>Unconfirmed</${h}><ul>${l.unconfirmed.map((/** @type {any} */ u) => `<li>${esc(u.kind)}: <a href="${esc(u.hashscan)}" rel="noopener">${esc(u.transaction)}</a> – ${esc(u.note)}</li>`).join('')}</ul>` : ''}
 <p class="muted">Source: ${esc(l.source)}.${l.note ? ` <strong>${esc(l.note)}.</strong>` : ''}</p>`;

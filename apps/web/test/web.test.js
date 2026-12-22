@@ -456,6 +456,29 @@ test('a chain without a published rate (Doichain): the form\'s own reference val
 	assert.equal('reference' in requestBody({ ...f, chain: 'near', referenceAsset: '', referenceEur: '0,05', referenceFrom: '2026-01-01' }), false);
 });
 
+test('Ethereum, Base and Solana: contracts of tokens only received go into the request as `tokens` (#93)', async () => {
+	const { blocksFor } = await import('@eigenbeleg/pipeline/keyed');
+	// Made-up contracts and a made-up key.
+	const a = '0x00000000000000000000000000000000000000aa';
+	const b = '0x00000000000000000000000000000000000000bb';
+	const f = { ...form, chain: 'ethereum', network: 'mainnet', addresses: '0x00000000000000000000000000000000000000a1', includeKinds: [], tokens: `${a}\n${b.toUpperCase().replace('0X', '0x')}, ${a}` };
+	assert.deepEqual(requestBody(f).tokens, [a, b.toUpperCase().replace('0X', '0x')]);
+	const served = blocksFor({ alchemyKey: 'fakeAlchemyKey_0123456789abcdef', local: true });
+	assert.deepEqual(parseRequest(requestBody(f), { today: '2026-11-06', blocks: served, keys: true }).tokens, [a, b], 'lower-cased and once each');
+	assert.equal('tokens' in requestBody({ ...f, tokens: ' \n ' }), false, 'an empty field sends none');
+	assert.equal('tokens' in requestBody({ ...f, tokens: undefined }), false);
+	// A chain that takes none refuses them; the page sends the field only where the chain takes it.
+	assert.throws(() => parseRequest(requestBody({ ...form, tokens: a }), { today: '2026-11-06' }), /tokens: near takes no token contracts/);
+	const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+	assert.match(main, /\$\('tokens'\)\.hidden = !b\?\.tokens;/);
+	assert.match(main, /tokens: blocks\.find\(\(b\) => b\.chain === s\('chain'\)\)\?\.tokens \? s\('tokens'\) : ''/);
+	const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+	assert.match(html, /<fieldset id="tokens" hidden>/);
+	assert.match(html, /<textarea name="tokens"/);
+	const { TEXTS } = await import('../src/i18n.js');
+	for (const l of /** @type {const} */ (['de', 'en'])) assert.match(TEXTS[l].tokensNote, /50/, l);
+});
+
 test('the header has DE | EN as two links, the source on GitHub and a menu for the sections; the footer links each part of the source', async () => {
 	const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 	const { TEXTS } = await import('../src/i18n.js');

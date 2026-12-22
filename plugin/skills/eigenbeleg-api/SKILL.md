@@ -158,9 +158,9 @@ After the preview, say what you are about to buy – document, period, these cho
   `call`; `swap` for a swap at a DEX on NEAR and for Aleph credit purchases); see
   the choices above.
 - `logo`: optional, the chain's mark beside the title.
-- `tokens`: optional, Ethereum and Base only: up to 50 contracts (`0x` and 40 hex
-  digits) of tokens not in the chain's list to put on the Kontoauszug although the
-  address only received them; see the choices above
+- `tokens`: optional, Ethereum, Base and Solana only: up to 50 contracts (`0x` and
+  40 hex digits; on Solana a mint, base58) of tokens not in the chain's list to put
+  on the Kontoauszug although the address only received them; see the choices above
 - `chart`: optional, `true` by default: the diagram above a statement's bookings
   (the balance over the period, or the consumption per day); `false` leaves it out.
 - `issuerLogo`: optional, the user's own logo (their company's), drawn top right

@@ -71,7 +71,11 @@ share these building blocks with Le Space Belege as well is #6.
    when ticked; unticking deletes them. The same for chain, network and the
    addresses with their own *merken*. A note under the addresses says where a
    missing chain goes: a pull request ([CONTRIBUTING.md](../CONTRIBUTING.md))
-   or eigenbeleg@le-space.de.
+   or eigenbeleg@le-space.de. For Ethereum, Base and Solana, *Weitere Token*
+   takes contracts (a mint on Solana) of tokens the address only received, one
+   per line, up to 50: they become the request's `tokens`
+   ([#93](https://github.com/Le-Space/eigenbeleg-agent/issues/93)). A token the
+   address sent on is on the Kontoauszug without it.
 2. **Lesen und erstellen:** the page runs `parseRequest` (the API's check: a
    wrong address or period is said here, before anything is read) and then
    `generate`, loaded on this first click with its PDF code and fonts.

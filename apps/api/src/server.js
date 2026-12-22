@@ -9,7 +9,7 @@ import { DOICHAIN } from '@eigenbeleg/onchain-pay/networks';
 import { createOrderStore, createPaymentStore, pendingPayments } from './onchain.js';
 import { createPaywall, createTestnetPaywall } from './paywall.js';
 import { createHederaLedger } from './hedera-ledger.js';
-import { createRateInput, onChain, recordSale } from './rate-input.js';
+import { createRateInput, dayCache, onChain, recordSale } from './rate-input.js';
 import { parseRegistrations } from './agent-registration.js';
 import { createEnsCard, ensRoute, expectedRecords, hederaEnsNames } from './ens-card.js';
 import { DEV_TESTNET_FLAG, isProduction } from './release.js';
@@ -139,13 +139,21 @@ const testBooks = ledgerNetwork === 'hedera:testnet' ? ledger : testnetLedger;
 // The agent's paid input (rate-input.js): with INPUT_RATE_SOURCES and TESTNET_EVM_KEY, each sale on the
 // test route buys the ECB's EUR/USD over x402 in test USDC on Base Sepolia; the ledger values the sale
 // in euros with it and books the purchase as a cost. Needs the ledger, whose entries it writes.
+// INPUT_RATE_CACHE=day buys it once per ECB fixing instead (the sales until the next fixing use that
+// rate), and after a restart reads the last rate bought from the ledger; sale (the default): per sale.
 let rateInput = null;
 try {
 	const sources = (env.INPUT_RATE_SOURCES ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+	const cacheMode = env.INPUT_RATE_CACHE || 'sale';
+	if (cacheMode !== 'sale' && cacheMode !== 'day') throw new Error(`INPUT_RATE_CACHE is sale (a rate per sale, the default) or day (a rate per ECB fixing), not ${cacheMode}`);
 	if (sources.length) {
 		// The input is paid in test USDC: it belongs to the testnet books, never to real ones.
 		if (!testBooks) throw new Error('INPUT_RATE_SOURCES buys with test USDC on Base Sepolia and books the purchase in the test route\'s books: a ledger on testnet (HEDERA_AGENT_ACCOUNT_ID, HEDERA_LEDGER_TOPIC_ID, HEDERA_AGENT_KEY), or beside one on mainnet TESTNET_HEDERA_AGENT_ACCOUNT_ID, TESTNET_HEDERA_LEDGER_TOPIC_ID, TESTNET_HEDERA_AGENT_KEY');
 		rateInput = await createRateInput({ key: env.TESTNET_EVM_KEY ?? '', sources, maxUsd: env.INPUT_MAX_USD || undefined, maxPerDay: env.INPUT_MAX_PER_DAY ? Number(env.INPUT_MAX_PER_DAY) : undefined, rpcUrl: env.BASE_SEPOLIA_RPC_URL || undefined });
+		if (cacheMode === 'day') {
+			const books = /** @type {any} */ (testBooks);
+			rateInput = dayCache(rateInput, { recall: () => books.read() });
+		}
 	}
 } catch (e) {
 	console.error(`eigenbeleg API not started: ${/** @type {Error} */ (e).message}`);

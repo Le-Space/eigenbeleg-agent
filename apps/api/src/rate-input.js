@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The agent's paid input: the ECB's euro reference rate (USD per EUR), bought over x402 once per
-// sale, so that the agent's books can say what each sale was worth in euros on its day.
+// sale (INPUT_RATE_CACHE=sale, the default) or once per ECB fixing (INPUT_RATE_CACHE=day, dayCache
+// below), so that the agent's books can say what each sale was worth in euros on its day.
 //
 // The agent pays from a wallet of its own (TESTNET_EVM_KEY) on Base Sepolia, in test USDC, to a
 // rate service it does not run. Sources, in order (INPUT_RATE_SOURCES); the next one is asked only
@@ -166,6 +167,125 @@ export async function createRateInput({ key, sources = ['stablecoingateways', 'f
 	};
 }
 
+/** The ECB publishes at about 16:00 CET; a fixing counts as out from 16:15 Frankfurt time. */
+const FIXING_OUT = '16:15';
+
+/** Easter Sunday of a year (Gregorian; Meeus/Jones/Butcher), as YYYY-MM-DD. @param {number} y */
+function easter(y) {
+	const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+	const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+	const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+	return `${y}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+/** A date ± days, as YYYY-MM-DD. @param {string} date @param {number} days */
+const shift = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Whether the ECB fixes a rate on a day: a TARGET business day, i.e. not a Saturday or Sunday, New
+ * Year's Day, Good Friday, Easter Monday, 1 May, 25 or 26 December.
+ * @param {string} date YYYY-MM-DD
+ */
+export function isTargetDay(date) {
+	const wd = new Date(`${date}T00:00:00Z`).getUTCDay();
+	if (wd === 0 || wd === 6) return false;
+	const md = date.slice(5);
+	if (['01-01', '05-01', '12-25', '12-26'].includes(md)) return false;
+	const e = easter(Number(date.slice(0, 4)));
+	return date !== shift(e, -2) && date !== shift(e, 1);
+}
+
+/**
+ * The latest ECB fixing out at a moment: that day's in Frankfurt from 16:15 on a TARGET business
+ * day, else the TARGET business day before.
+ * @param {Date} at
+ * @returns {string} YYYY-MM-DD
+ */
+export function latestFixing(at) {
+	const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(at).map((x) => [x.type, x.value]));
+	let d = `${p.year}-${p.month}-${p.day}`;
+	if (!(isTargetDay(d) && `${p.hour}:${p.minute}` >= FIXING_OUT)) do d = shift(d, -1); while (!isTargetDay(d));
+	return d;
+}
+
+/**
+ * The last rate bought, as the agent's books say it (hedera-ledger.js, read()): the newest sale whose
+ * `fx` names a purchase the books list among the inputs bought on Base Sepolia. Null if there is none.
+ * @param {{ entries?: any[], inputs?: any[] }} books
+ */
+export function lastBoughtRate(books) {
+	const bought = new Map((books.inputs ?? []).filter((i) => i.network === BASE_SEPOLIA).map((i) => [String(i.transaction).toLowerCase(), i]));
+	/** @type {any} */
+	let best = null;
+	for (const e of books.entries ?? []) {
+		const fx = e.kind === 'revenue' ? e.fx : null;
+		const input = fx && bought.get(String(fx.tx).toLowerCase());
+		if (!input || !/^\d+(\.\d+)?$/.test(String(fx.usdPerEur)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(fx.date))) continue;
+		const at = input.at > e.at ? input.at : e.at;
+		if (!best || fx.date > best.date || (fx.date === best.date && at > best.at)) best = { rate: String(fx.usdPerEur), date: fx.date, source: String(fx.source ?? ''), network: BASE_SEPOLIA, tx: input.transaction, explorer: input.explorer, asset: input.assetId, amount: input.units, payTo: input.counterparty ?? '', at };
+	}
+	if (!best) return null;
+	const { at, ...fx } = best;
+	return { fx, boughtAt: new Date(at) };
+}
+
+/**
+ * The rate bought once per ECB fixing (INPUT_RATE_CACHE=day): the last rate bought is kept, with its
+ * date, source and transaction, and bought again only when a newer fixing is out than both its date
+ * and the fixing that was out when it was bought (a service that still answers the day before is not
+ * asked again until the next one). After a restart the last rate is read from the books (recall)
+ * instead of bought: the cache is the public ledger itself, no file. A rate given again carries
+ * `reused: true`; its purchase was booked when it was bought. Never throws.
+ *
+ * @param {{ info: any, buy: () => Promise<any> }} input what createRateInput gives
+ * @param {object} [o]
+ * @param {() => Promise<{ entries?: any[], inputs?: any[] }>} [o.recall] the books (the ledger's read())
+ * @param {() => Date} [o.now]
+ * @param {(line: string) => void} [o.log]
+ */
+export function dayCache(input, { recall, now = () => new Date(), log = console.log } = {}) {
+	/** @type {{ fx: any, boughtAt: Date } | null} */
+	let kept = null;
+	/** The books are asked once, at the first sale after a start. @type {Promise<void> | null} */
+	let recalled = null;
+	/** One purchase at a time: sales at the same moment wait for it. @type {Promise<any> | null} */
+	let pending = null;
+	const due = () => !kept || latestFixing(now()) > [kept.fx.date, latestFixing(kept.boughtAt)].sort().at(-1);
+
+	return {
+		info: { ...input.info, pays: 'once per ECB fixing on the test route, in test USDC; the sales until the next fixing use that rate', cache: 'day' },
+		async buy() {
+			recalled ??= recall
+				? recall().then(
+						(books) => {
+							const found = lastBoughtRate(books);
+							if (found && !kept) {
+								kept = found;
+								log(`rate input: the rate of ${found.fx.date} (${found.fx.tx}) is read from the ledger, not bought again`);
+							}
+						},
+						(e) => log(`rate input: the ledger could not be read for the last rate (${String(e?.message ?? e).slice(0, 160)}); buying`)
+					)
+				: Promise.resolve();
+			await recalled;
+			if (!due()) return { ...kept?.fx, reused: true };
+			if (pending) {
+				// Another sale is buying: this one uses what it bought, whose purchase that sale books.
+				const fx = await pending;
+				return fx ? { ...fx, reused: true } : null;
+			}
+			pending = (async () => {
+				const at = now();
+				const fx = await input.buy().catch(() => null);
+				// Only a rate is kept: a purchase that names none is tried again at the next sale (within the caps).
+				if (fx?.rate) kept = { fx, boughtAt: at };
+				return fx;
+			})().finally(() => (pending = null));
+			return pending;
+		}
+	};
+}
+
 /**
  * A sale's value in euros: USD ÷ (USD per EUR), to six places.
  * @param {string} usd e.g. "0.10" @param {string} usdPerEur e.g. "1.0827"
@@ -202,7 +322,9 @@ export async function onChain({ tx, asset, amount, from, to }, { rpcUrl } = {}) 
 /**
  * A sale on the test route, into the agent's books: first the rate is bought, then the sale is
  * written with its value in euros (when there is a rate), then the purchase as a cost on its own
- * chain. Never throws (the ledger's record() does not); a failed purchase leaves the sale without euros.
+ * chain. A rate given again (dayCache, `reused`) is not a new purchase: the sale names the purchase
+ * whose rate it uses, and no cost is written. Never throws (the ledger's record() does not); a
+ * failed purchase leaves the sale without euros.
  *
  * @param {{ record: (entry: any) => Promise<unknown> }} ledger
  * @param {{ buy: () => Promise<any> } | null} rateInput
@@ -212,5 +334,5 @@ export async function recordSale(ledger, rateInput, sale) {
 	const fx = rateInput ? await rateInput.buy().catch(() => null) : null;
 	const priced = fx?.rate && sale.usd ? { eur: euros(sale.usd, fx.rate), fx: { usdPerEur: fx.rate, date: fx.date, source: fx.source, tx: fx.tx } } : {};
 	await ledger.record({ kind: 'revenue', ...sale, ...priced });
-	if (fx) await ledger.record({ kind: 'cost', network: fx.network, tx: fx.tx, asset: fx.asset, amount: fx.amount, counterparty: fx.payTo, what: `ECB EUR/USD of ${fx.date} (${fx.source})` });
+	if (fx && !fx.reused) await ledger.record({ kind: 'cost', network: fx.network, tx: fx.tx, asset: fx.asset, amount: fx.amount, counterparty: fx.payTo, what: `ECB EUR/USD of ${fx.date} (${fx.source})` });
 }

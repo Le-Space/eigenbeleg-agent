@@ -79,6 +79,6 @@ What you should see:
      - `out/demo/KA-2026-11-01.pdf`: the account statement of the day, with opening balance, 25 bookings with running balance, closing balance and the check against the chain (in the demo a recorded archival node answers);
      - `out/demo/EB-2026-001.csv`: every movement for a spreadsheet;
      - `out/demo/EB-2026-001.receipt.json`: the agent's receipt (what it bought, the price, the checks it ran).
-   - **Job 2** asks for Solana, which has no building block. The agent buys nothing. It writes a draft under `out/demo/proposals/chain-solana/`: `PLAN.md`, a package skeleton, contract tests that fail until someone writes the reader, and `PR.md`. Then it prints the `git` and `gh pr create --draft` commands. It runs none of them.
+   - **Job 2** asks for Polkadot, which has no building block. The agent buys nothing and reads nothing from the chain. It writes a draft under `out/demo/proposals/chain-polkadot/`: `PLAN.md`, a package skeleton, contract tests that fail until someone writes the reader, and `PR.md`. Then it prints the `git` and `gh pr create --draft` commands. It runs none of them.
 
 The demo's EUR rate is fixed (1.92 €/NEAR); the API itself uses the day's rate ([documents.md](documents.md)).

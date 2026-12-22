@@ -348,7 +348,7 @@ test('help and support: the addresses, what to send, never a secret, and the pri
 	for (const part of [de, en]) {
 		assert.match(part, /href="mailto:eigenbeleg@le-space\.de"/);
 		assert.match(part, /href="mailto:support@le-space\.de"/);
-		// The repository is private: the way to report is the mail, the policy the public page /security.
+		// The repository is public: the way to report is the mail, never GitHub; the policy is the page /security.
 		assert.doesNotMatch(part, /github\.com\/Le-Space\/eigenbeleg-agent\/(security|blob)/);
 		assert.match(part, /href="\/security(#en)?"/);
 		assert.match(part, /href="mailto:security@le-space\.de"/);
@@ -374,7 +374,7 @@ test('help and support: the addresses, what to send, never a secret, and the pri
 	for (const part of [sde, sen]) {
 		assert.match(part, /href="mailto:security@le-space\.de"/);
 		assert.match(part, /90/);
-		assert.doesNotMatch(part, /github\.com/, 'no link into the private repository');
+		assert.doesNotMatch(part, /github\.com/, 'no link to GitHub: a report goes by mail, never into the public repository');
 	}
 	assert.match(sde, /Kein Denial of Service/);
 	assert.match(sde, /Kein Social Engineering/);

@@ -759,7 +759,7 @@ test('/.well-known/security.txt (RFC 9116): the mail, an Expires within a year, 
 		assert.match(r.headers.get('content-type') ?? '', /^text\/plain; charset=utf-8/);
 		const text = await r.text();
 		assert.match(text, /^Contact: mailto:security@le-space\.de$/m);
-		assert.equal((text.match(/^Contact: /gm) ?? []).length, 1, 'the mail only: the repository is private');
+		assert.equal((text.match(/^Contact: /gm) ?? []).length, 1, 'the mail only: a report is private, and the repository is public');
 		assert.match(text, /^Canonical: https:\/\/eigenbeleg\.example\.org\/\.well-known\/security\.txt$/m);
 		assert.match(text, /^Policy: https:\/\/eigenbeleg\.example\.org\/security$/m);
 		const page = await globalThis.fetch(base + '/security');

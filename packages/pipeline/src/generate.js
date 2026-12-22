@@ -9,7 +9,7 @@ import { sortEntries } from '@le-space/ledger';
 import { buildDocument, buildStatement, eigenbelegCsv, eigenbelegPdf, statementPdf, valueEntries } from '@le-space/eigenbeleg';
 import { dayRates, referenceRates } from './rates.js';
 import { BLOCKS } from './blocks.js';
-import { withStatementReasons } from './reasons.js';
+import { missingRate, withStatementReasons } from './reasons.js';
 import { checkAlephPurchases } from './plausibility.js';
 import { wholeMonths } from './request.js';
 
@@ -101,6 +101,7 @@ export async function generate(req, deps = {}, { preview = false, onProgress } =
 	// Every movement not on an Eigenbeleg says why; those the statement documents say so (#116, reasons.js).
 	const doc = withStatementReasons(buildDocument({ payer, dataSource, chain: req.chain, network: req.network, period: req.period, entries: valued, number: req.number, includeKinds: req.includeKinds, issuedAt, layout: 'single', currency, language: req.documentLanguage ?? 'de', consumption }), req.includeKinds);
 	const belege = new Map(doc.transactions.map((t) => [t.hash, t.number]));
+	const includeKinds = new Set(req.includeKinds);
 	const statements = balances.map((b, i) =>
 		buildStatement({
 			payer,
@@ -139,6 +140,10 @@ export async function generate(req, deps = {}, { preview = false, onProgress } =
 		quantities: doc.totals.quantities,
 		// Payments whose value was not believed, and what was booked instead (#64): empty when all were plausible.
 		priceChecks,
+		// Payments of a kind asked for whose day no rate source had (#64): not on an Eigenbeleg, to be added by hand.
+		unvalued: doc.excluded
+			.filter((x) => includeKinds.has(x.entry.kind) && missingRate(x.entry) && !payer.addresses.includes(x.entry.counterparty))
+			.map(({ entry: e }) => ({ hash: e.hash, date: e.date, kind: e.kind, asset: e.asset, amount: e.amount })),
 		// Asked for both, with no kind and no consumption on an Eigenbeleg: the statement alone, and why (request.js).
 		...(req.noEigenbeleg ? { noEigenbeleg: req.noEigenbeleg } : {}),
 		// The monthly consumption Eigenbelege (#116): per account and month, in sums per resource, rail or deployment.
@@ -157,7 +162,8 @@ export async function generate(req, deps = {}, { preview = false, onProgress } =
 			account: s.account,
 			method: s.method,
 			// A token not in the list: its contract, which names it; the symbol is the token's own claim.
-			assets: s.sections.map((x) => ({ asset: x.asset, ...(x.contract ? { contract: x.contract } : {}), opening: x.opening, closing: x.closing, reconciled: reconciled(x.difference), monthly: x.monthly }))
+			// `unvalued`: bookings without a value (no rate for the day, an unknown token), not in its sums in money.
+			assets: s.sections.map((x) => ({ asset: x.asset, ...(x.contract ? { contract: x.contract } : {}), opening: x.opening, closing: x.closing, reconciled: reconciled(x.difference), unvalued: x.unvalued, monthly: x.monthly }))
 		}))
 	};
 	if (preview) return { summary, pdf: null, statements: [], csv: null };

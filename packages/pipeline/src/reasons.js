@@ -46,14 +46,30 @@ const CREDIT_PURCHASE = {
 };
 
 /**
+ * A payment asked for on an Eigenbeleg in an asset with a market rate, whose day no rate source had (#64):
+ * @le-space/eigenbeleg leaves it off as "kein verlässlicher Kurs (unbekannter Token)", which it is not. Said
+ * as what it is, with the asset and the day, so the bookkeeper adds it.
+ *
+ * @param {import('@le-space/eigenbeleg').ValuedEntry} e
+ */
+export const missingRate = (e) => e.success && e.type !== 'received' && !e.eur && Boolean(e.priceAs || /** @type {any} */ (e).unitPrice);
+
+/** @param {import('@le-space/eigenbeleg').ValuedEntry} e @param {Language} language */
+const noRateText = (e, language) =>
+	language === 'en'
+		? `no rate for ${e.priceAs || 'USD'} on ${e.date} (no rate source had the day) – not on the receipt, please add it`
+		: `kein Kurs für ${e.priceAs || 'USD'} am ${e.date} (keine Kursquelle hatte den Tag) – nicht auf dem Eigenbeleg, bitte nachtragen`;
+
+/**
  * The reason for a movement the statement documents, or null where the package's own reason stands
- * (incoming payments other than rewards, failed ones, own transfers, payments to an account, usage, no rate).
+ * (incoming payments other than rewards, failed ones, own transfers, payments to an account, usage, an
+ * unknown token). A kind asked for whose day had no rate says so (missingRate).
  *
  * @param {import('@le-space/eigenbeleg').ValuedEntry} e
  * @param {{ chain: string, own: Set<string>, kinds: Set<string>, language: Language }} c
  */
 export function statementReason(e, { chain, own, kinds, language }) {
-	if (kinds.has(e.kind)) return null;
+	if (kinds.has(e.kind)) return missingRate(e) && !own.has(e.counterparty) ? noRateText(e, language) : null;
 	// A reward comes in; any other incoming payment keeps "Eingang, keine Zahlung".
 	if (e.type === 'received') return e.kind === 'reward' ? (MINED.has(chain) ? MINING_REWARD : BY_STATEMENT.reward)[language] : null;
 	if (!e.success || own.has(e.counterparty)) return null;

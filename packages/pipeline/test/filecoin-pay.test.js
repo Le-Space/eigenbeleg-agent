@@ -64,7 +64,7 @@ test('a month of Filecoin Pay is a Verbrauchsauszug: opening, each settlement, w
 	const [k] = out.summary.kontoauszuege;
 	const [{ monthly, ...balance }] = k.assets;
 	// 10 before August; −1.2 −0.5 settled, −1 taken out.
-	assert.deepEqual(balance, { asset: 'USDFC', opening: '10', closing: '7.3', reconciled: true });
+	assert.deepEqual(balance, { asset: 'USDFC', opening: '10', closing: '7.3', reconciled: true, unvalued: 0 });
 	assert.equal(k.method, 'derived');
 	// 1.7 USDFC × 0.8 EUR.
 	assert.deepEqual(monthly.usage.map((l) => [l.label, l.amount, l.eur, l.rows]), [['Verbrauch Filecoin Warm Storage (Rail 7)', '1.7', '1.36', 2]]);
@@ -87,7 +87,7 @@ test('Filecoin Pay: the index down, the month comes from the contract’s events
 	const req = parseRequest({ chain: 'filecoin-pay', addresses: [PAYER], period: { month: '2026-08' }, format: 'json', payer }, { today: '2026-11-06' });
 	const out = await generate(req, { fetch: fetchWith(chain({ index: true }), asked), now: () => new Date('2026-11-06T12:00:00Z') }, { preview: true });
 	const [{ monthly, ...balance }] = out.summary.kontoauszuege[0].assets;
-	assert.deepEqual(balance, { asset: 'USDFC', opening: '10', closing: '7.3', reconciled: true });
+	assert.deepEqual(balance, { asset: 'USDFC', opening: '10', closing: '7.3', reconciled: true, unvalued: 0 });
 	assert.equal(monthly.usageTotal.amount, '1.7');
 });
 

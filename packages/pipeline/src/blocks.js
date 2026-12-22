@@ -68,6 +68,15 @@ export const CHAINS_VERSION = '0.17.1';
  *   the given months (`months`)
  */
 
+/**
+ * One spelling of a bech32 address (`bc1…`, `dc1…`): written in capitals (a QR code's alphanumeric mode) it is the same
+ * address, but the readers compare it with the lower-case addresses their sources answer, and found no movement of
+ * it (#64). Base58 addresses keep their case, which is part of them; an extended key too.
+ *
+ * @param {string} hrp the human-readable part: bc, dc
+ */
+const bech32Lower = (hrp) => (/** @type {string} */ a) => (a.toLowerCase().startsWith(`${hrp}1`) ? a.toLowerCase() : a);
+
 /** @type {Record<string, Block>} */
 export const BLOCKS = {
 	near: {
@@ -145,7 +154,8 @@ export const BLOCKS = {
 		read: doichain.readDoichain,
 		statement: doichain.statementDoichain,
 		probe: doichain.probe,
-		isAddress: doichain.isDoichainAddress
+		isAddress: doichain.isDoichainAddress,
+		canonical: bech32Lower('dc')
 	},
 	bitcoin: {
 		name: '@le-space/chains/bitcoin-address',
@@ -162,6 +172,7 @@ export const BLOCKS = {
 		isAddress: bitcoin.isBitcoinAddress,
 		isKey: bitcoin.isExtendedKey,
 		accountOf: bitcoin.accountOf,
+		canonical: bech32Lower('bc'),
 		dataSource: (endpoints) => (endpoints?.api ? `Esplora-API von ${new URL(endpoints.api).host}` : undefined)
 	},
 	hedera: {

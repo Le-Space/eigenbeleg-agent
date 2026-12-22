@@ -120,7 +120,7 @@ test('a name on mainnet is also the profile and the ENS side of each ERC-8004 en
 	const registrations = [{ agentId: 7, agentRegistry: MAINNET }];
 	const main = expectedRecords({ publicUrl: 'https://books.example.org/', offers, route: 'main', registrations });
 	assert.equal(main.avatar, 'https://books.example.org/ui/icons/icon-512.png');
-	assert.equal(main.header, 'https://books.example.org/ui/social/eigenbeleg-en.png');
+	assert.equal(main.header, 'https://books.example.org/ui/social/ens-header.png');
 	assert.equal(main['agent-registration[0x000100000101148004a169fb4a3325136eb29fa0ceb6d2e539a432][7]'], '1');
 	const test = expectedRecords({ publicUrl: 'https://books.example.org/', offers: [{ network: 'hedera:testnet', asset: 'USDC', payTo: '0.0.1234' }], registrations });
 	assert.ok(!('avatar' in test) && !Object.keys(test).some((k) => k.startsWith('agent-registration[')));

@@ -1,0 +1,74 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- The 1500×500 header (banner) of the ENS name eigenbeleg.eth (ENSIP-18 `header`), in the Le Space Belege look.
+     The ENS app shows it full width behind the profile, crops top and bottom and lays the name over the
+     lower left, so everything that matters sits in the middle band and to the right. Example data only.
+     ens-header.mjs screenshots it. -->
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<style>
+			@font-face { font-family: 'Sora'; font-weight: 100 800; src: url('../../node_modules/@fontsource-variable/sora/files/sora-latin-wght-normal.woff2') format('woff2-variations'); }
+			@font-face { font-family: 'Plex'; font-weight: 400; src: url('../../node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2') format('woff2'); }
+			@font-face { font-family: 'Plex'; font-weight: 500; src: url('../../node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2') format('woff2'); }
+			:root { --bg: #faf6ee; --ink: #0f1b2d; --ink-2: #16253b; --slate: #8a97a6; --line: #26364d; --amber: #ffb020; }
+			* { box-sizing: border-box; }
+			html, body { margin: 0; width: 1500px; height: 500px; overflow: hidden; color: var(--bg); font-family: 'Sora', sans-serif; -webkit-font-smoothing: antialiased; }
+			body {
+				position: relative;
+				background:
+					radial-gradient(ellipse 60% 90% at 78% 45%, #1b2d48 0%, transparent 70%),
+					radial-gradient(circle at 1px 1px, #ffffff14 1px, transparent 1.5px) 0 0 / 28px 28px,
+					var(--ink);
+			}
+			/* A chain of blocks that turns into a receipt: the product in one picture. */
+			.chain { position: absolute; left: 90px; top: 105px; display: flex; align-items: center; }
+			.block { width: 64px; height: 64px; border-radius: 14px; border: 2px solid var(--line); background: var(--ink-2); display: grid; place-items: center; font-family: 'Plex'; font-size: 12px; color: var(--slate); }
+			.block.hot { border-color: var(--amber); color: var(--amber); }
+			.link { width: 34px; height: 2px; background: var(--line); }
+			.link.hot { background: linear-gradient(90deg, var(--line), var(--amber)); }
+			.receipt { width: 276px; margin-left: 0; background: var(--bg); color: var(--ink); border-radius: 16px; padding: 16px 18px 14px; font-family: 'Plex'; font-size: 13px; box-shadow: 0 18px 40px #00000055; transform: rotate(-2.5deg); }
+			.receipt .doc { font-family: 'Sora'; font-weight: 700; font-size: 15px; }
+			.receipt .no { color: #51606f; margin: 2px 0 10px; font-size: 12px; }
+			.receipt .line { display: flex; justify-content: space-between; padding: 7px 10px; border: 1px solid #e3dccb; border-radius: 8px; margin-bottom: 6px; background: #fff; }
+			.receipt .line.dash { border-style: dashed; background: transparent; color: #51606f; }
+			.receipt .badge { display: inline-block; float: right; margin-top: 4px; background: var(--amber); border-radius: 999px; padding: 3px 11px; font-weight: 500; font-size: 12px; }
+			/* Name and claim, right of the middle. */
+			.brand { position: absolute; left: 820px; top: 88px; }
+			.logo { display: flex; align-items: center; gap: 20px; }
+			.logo svg { width: 76px; height: 76px; }
+			.prefix { font-family: 'Plex'; font-size: 15px; letter-spacing: 0.32em; color: var(--slate); margin-bottom: 4px; }
+			.name { font-weight: 700; font-size: 50px; letter-spacing: -0.03em; line-height: 1; }
+			.claim { margin: 30px 0 0; font-size: 34px; line-height: 1.18; font-weight: 600; letter-spacing: -0.015em; }
+			.claim em { font-style: normal; color: var(--amber); }
+			.facts { margin-top: 18px; font-family: 'Plex'; font-size: 15px; color: var(--slate); display: flex; gap: 20px; white-space: nowrap; }
+			.facts span::before { content: '·'; color: var(--amber); margin-right: 9px; }
+		</style>
+	</head>
+	<body>
+		<div class="chain" aria-hidden="true">
+			<div class="block">#1</div><div class="link"></div>
+			<div class="block">#2</div><div class="link"></div>
+			<div class="block hot">tx</div><div class="link hot"></div>
+			<div class="receipt">
+				<div class="doc">Eigenbeleg</div>
+				<div class="no">EB-2026-042</div>
+				<div class="line"><span>Network fee</span><span>0,0012 NEAR</span></div>
+				<div class="line dash"><span>9fK3…tx7Q</span><span>0,00 €</span></div>
+				<div class="line"><span>Storage deposit</span><span>0,05 NEAR</span></div>
+				<span class="badge">PDF/A · CSV</span>
+			</div>
+		</div>
+		<div class="brand">
+			<div class="logo">
+				<svg viewBox="0 0 100 100" aria-hidden="true">
+					<circle cx="36" cy="38" r="27" fill="none" stroke="#ffb020" stroke-width="17" />
+					<path fill="#faf6ee" fill-rule="evenodd" d="M43 47h50a9 9 0 0 1 9 9v37a9 9 0 0 1-9 9H43a9 9 0 0 1-9-9V56a9 9 0 0 1 9-9zM58 60h20a6 6 0 0 1 6 6v17a6 6 0 0 1-6 6H58a6 6 0 0 1-6-6V66a6 6 0 0 1 6-6z" />
+				</svg>
+				<div><div class="prefix">LE SPACE</div><div class="name">eigenbeleg</div></div>
+			</div>
+			<p class="claim">Self-issued receipts<br />for <em>blockchain payments.</em></p>
+			<div class="facts"><span>PDF/A and CSV</span><span>agents: API via x402</span></div>
+		</div>
+	</body>
+</html>

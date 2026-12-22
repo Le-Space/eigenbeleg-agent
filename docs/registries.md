@@ -57,7 +57,7 @@ is also checked for:
 | Key | Value | Standard |
 | --- | --- | --- |
 | `avatar` | `https://eigenbeleg.le-space.de/ui/icons/icon-512.png` | ENSIP-12 (final) |
-| `header` | `https://eigenbeleg.le-space.de/ui/social/eigenbeleg-en.png` | ENSIP-18 (draft) |
+| `header` | `https://eigenbeleg.le-space.de/ui/social/ens-header.png` | ENSIP-18 (draft) |
 | `agent-registration[<registry>][<agentId>]` | `1`, one per entry of `ERC8004_REGISTRATIONS` | [ENSIP-25](https://docs.ens.domains/ensip/25) (draft) |
 
 `<registry>` is the registry's ERC-7930 address: for the Identity Registry on Ethereum mainnet

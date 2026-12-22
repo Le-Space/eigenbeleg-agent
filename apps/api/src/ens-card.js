@@ -38,12 +38,12 @@ export function expectedRecords({ publicUrl, offers, ledger = false, route = 'te
 		accepts
 	});
 	if (route !== 'main') return records;
-	// The mainnet name is also the agent's profile (ENSIP-12, ENSIP-18: the page's icon and share card, both
+	// The mainnet name is also the agent's profile (ENSIP-12, ENSIP-18: the page's icon and a 1500×500 banner, both
 	// served by this instance), and the ENS side of each ERC-8004 entry (ENSIP-25).
 	return {
 		...records,
 		avatar: `${base}/ui/icons/icon-512.png`,
-		header: `${base}/ui/social/eigenbeleg-en.png`,
+		header: `${base}/ui/social/ens-header.png`,
 		...Object.fromEntries(registrations.map((r) => [ensip25Key(r), '1']))
 	};
 }

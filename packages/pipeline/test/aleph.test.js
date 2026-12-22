@@ -84,7 +84,8 @@ test('a month of Aleph credits is a Verbrauchsauszug: opening, purchases, usage 
 	const [k] = out.summary.kontoauszuege;
 	// Before August: 2,000,000 + the July purchase; August: −2,200 used, +500,000 bought, +50,000 in, −5,000 out.
 	const [{ monthly, ...credits }] = k.assets;
-	assert.deepEqual(credits, { asset: 'ALEPH-CREDIT', opening: '3000000', closing: '3542800', reconciled: true }, 'the purchase is credits in; its USD side is not on the statement');
+	// `unvalued`: the transfers in and out, whose credits had no price (#64: the summary says how many).
+	assert.deepEqual(credits, { asset: 'ALEPH-CREDIT', opening: '3000000', closing: '3542800', reconciled: true, unvalued: 2 }, 'the purchase is credits in; its USD side is not on the statement');
 	// The month in sums (#24): per resource, in all, bought, in, out; the EUR of a transfer is unknown.
 	assert.deepEqual(monthly.usage.map((l) => [l.label, l.amount, l.eur, l.rows]), [['Verbrauch Speicher (storage)', '200', '0.00016', 1], ['Verbrauch wolkenfabrik-web', '2000', '0.0016', 1]]);
 	assert.deepEqual(monthly.usageTotal, { label: 'Verbrauch gesamt (Aufwand)', amount: '2200', eur: '0.00176', rows: 2 });

@@ -440,6 +440,8 @@ function showResult() {
 		[t('sumNotOnIt'), String(s.notOnIt)],
 		// A payment whose value was not believed (#64): booked at the list price, to be checked against its transaction.
 		...(s.priceChecks?.length ? [[t('sumPriceChecks'), t('priceChecksValue', { count: String(s.priceChecks.length) })]] : []),
+		// A payment asked for whose day no rate source had (#64): not on an Eigenbeleg, to be added by hand.
+		...(s.unvalued?.length ? [[t('sumUnvalued'), t('unvaluedValue', { count: String(s.unvalued.length) })]] : []),
 		[t('sumTotal'), money(s.totalEur, s.currency)],
 		...Object.entries(s.quantities ?? {}).map(([asset, q]) => [t('sumQuantity', { asset }), String(q)])
 	];

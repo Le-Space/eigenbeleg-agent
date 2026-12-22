@@ -33,6 +33,8 @@ Options: --chain near|akash|nyx|filecoin|doichain|bitcoin|hedera|solana|filecoin
   deposits and swaps are documented by the Kontoauszug; name kinds to put them on an Eigenbeleg all the same), --number EB-2026-001,
   --statement KA-2026-10, --logo (the chain's mark), --issuer-logo FILE (your own logo, a PNG or JPEG file, top right on
   every Eigenbeleg, not on a statement; it stays on this machine), --no-chart (a statement without its diagram),
+  --token 0x… (Ethereum and Base: a token contract; Solana: a mint; repeatable, up to 50): a token the address only
+  received, put on the Kontoauszug all the same in a section of its own (one it sent on is on it anyway),
   --reference DOI=0.05@2026-01-01 (Doichain: your own euro value per DOI and the day it holds from, repeatable;
   DOI has no published rate; without it 0.04 EUR per DOI, printed as the default), --currency EUR|USD|CHF|GBP|SEK|NOK|DKK|PLN|CZK|HUF|RON|ISK|TRY|RUB (the documents' currency, default EUR),
   --document-language de|en (the documents' language: German, the default, for German bookkeeping, or English), --out DIR (default ./out), --preview.
@@ -64,6 +66,7 @@ const { values: v } = parseArgs({
 		currency: { type: 'string' },
 		'document-language': { type: 'string' },
 		reference: { type: 'string', multiple: true },
+		token: { type: 'string', multiple: true },
 		out: { type: 'string' },
 		'alchemy-key': { type: 'string' },
 		'nearblocks-key': { type: 'string' },
@@ -109,6 +112,8 @@ const body = v.job
 		};
 // --reference with --job too: the option's values replace the job's own.
 if (reference) body.reference = reference;
+// --token (Ethereum, Base, Solana; #93) with --job too: the option's contracts replace the job's own; the pipeline checks them.
+if (v.token?.length) body.tokens = v.token;
 // --history (Monero): each wallet's export, read from this machine, for the address in the same place; with --job too.
 if (v.history?.length) {
 	const addresses = Array.isArray(body.addresses) ? body.addresses : [];

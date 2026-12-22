@@ -130,7 +130,9 @@ function values() {
 		referenceEur: s('referenceEur'),
 		referenceFrom: s('referenceFrom'),
 		// only for a chain whose asset no price source quotes (Doichain)
-		referenceAsset: blocks.find((b) => b.chain === s('chain'))?.referenceAssets?.[0] ?? ''
+		referenceAsset: blocks.find((b) => b.chain === s('chain'))?.referenceAssets?.[0] ?? '',
+		// only for a chain that takes token contracts (Ethereum, Base, Solana; #93)
+		tokens: blocks.find((b) => b.chain === s('chain'))?.tokens ? s('tokens') : ''
 	};
 }
 
@@ -293,6 +295,8 @@ function syncChain() {
 	// Ethereum or Base: the field for the person's own Alchemy key opens right away, with its note (#115).
 	if (b?.needs) /** @type {HTMLDetailsElement} */ ($('keys')).open = true;
 	$('reference').hidden = !b?.referenceAssets?.length;
+	// Ethereum, Base and Solana: contracts of tokens only received, to put on the statement (#93).
+	$('tokens').hidden = !b?.tokens;
 	// Monero: the wallet's exported history, read here.
 	$('history').hidden = b?.input !== 'export';
 	// A swap is a credit purchase on Aleph, a swap at a DEX elsewhere.

@@ -29,6 +29,7 @@ import { isAlchemyKey } from '@eigenbeleg/pipeline/keyed';
  * @property {string} [referenceEur] the issuer's own value in EUR per unit, for a chain whose asset has no rate (DOI); '' for none
  * @property {string} [referenceFrom] YYYY-MM-DD, the day it holds from
  * @property {string} [referenceAsset] the asset it is for
+ * @property {string} [tokens] contracts of tokens the address only received, one per line, for a chain that takes them (#93); '' for none
  */
 
 /** "0,05" or "0.05" as the request writes it; null where it is no positive number. @param {string} text */
@@ -63,6 +64,7 @@ export function requestBody(f) {
 		...(f.currency && f.currency !== 'EUR' ? { currency: f.currency } : {}),
 		...(f.documentLanguage === 'en' ? { documentLanguage: 'en' } : {}),
 		...(f.referenceAsset && f.referenceEur?.trim() ? { reference: { [f.referenceAsset]: { eur: referenceEur(f.referenceEur) ?? f.referenceEur.trim(), from: f.referenceFrom ?? '' } } } : {}),
+		...(splitAddresses(f.tokens ?? '').length ? { tokens: splitAddresses(f.tokens ?? '') } : {}),
 		format: 'json',
 		payer: { name: f.name.trim(), address: f.postal.trim() }
 	};

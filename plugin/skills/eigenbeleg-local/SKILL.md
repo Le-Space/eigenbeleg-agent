@@ -134,6 +134,10 @@ passed as a file with `--job job.json`.
 - `--reference DOI=EUR@YYYY-MM-DD`: Doichain only, the person's own euro value
   per DOI and the day it holds from (see Edge cases). Repeatable. Without it,
   0.04 EUR per DOI, printed as the default.
+- `--token 0x…`: Ethereum, Base (a token contract) and Solana (a mint) only: a
+  token the address only received, put on the Kontoauszug all the same.
+  Repeatable, up to 50. A token the address sent on is on it anyway. Only a
+  contract the person names; never pick contracts yourself.
 - `--nearblocks-key` (or `NEARBLOCKS_API_KEY`): for a NEAR month with many
   transactions, beyond NearBlocks' free limit per IP.
 - `--akash-indexer URL`: an Akash Console indexer other than the default, for

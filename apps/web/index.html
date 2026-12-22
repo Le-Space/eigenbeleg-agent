@@ -141,6 +141,13 @@
 						<label><span data-i18n="referenceFrom">gilt ab</span> <input type="date" name="referenceFrom" id="referenceFrom" /></label>
 						<p class="note" data-i18n="referenceNote">DOI hat keinen veröffentlichten Kurs. Tragen Sie Ihren eigenen Wert ein, steht er als „Referenzwert, kein Börsenkurs“ mit Ihrem Namen auf den Dokumenten. Bleibt das Feld leer, gilt der Standardwert von 0,04 Euro je DOI für den ganzen Zeitraum, als solcher benannt. In einer anderen Währung mal dem Euro-Kurs dieser Währung vom Tag.</p>
 					</fieldset>
+					<!-- Ethereum, Base and Solana (#93): contracts of tokens the address only received, to put on the
+					     statement all the same. Shown for a block that takes `tokens` only. -->
+					<fieldset id="tokens" hidden>
+						<legend data-i18n="tokens">Weitere Token</legend>
+						<label><span data-i18n="tokensField">Token-Verträge, einer je Zeile</span> <textarea name="tokens" id="tokens-field" rows="2" autocomplete="off" spellcheck="false"></textarea></label>
+						<p class="note" data-i18n="tokensNote">Auf dem Kontoauszug stehen ETH bzw. SOL, die gelisteten Token und jeder andere Token, den die Adresse selbst weitergeschickt hat, je in einem eigenen Abschnitt, benannt nach seinem Vertrag; das Symbol ist die Angabe des Tokens selbst. Einen Token, den die Adresse nur erhalten hat (oft ein Airdrop oder Spam), nimmt der Auszug nur auf, wenn Sie seinen Vertrag hier eintragen (Ethereum und Base: 0x…, Solana: die Mint), einen je Zeile, bis zu 50. Bewertet wird ein solcher Token nur über seinen Vertrag, sonst gar nicht; einer, der sich wie ein gelisteter nennt (USDC, ETH …), nie.</p>
+					</fieldset>
 					<!-- Ethereum and Base (#25): read through Alchemy with the person's own key, which goes from this
 					     browser to Alchemy only; it is never part of the request body (src/request.js). -->
 					<details class="more" id="keys">

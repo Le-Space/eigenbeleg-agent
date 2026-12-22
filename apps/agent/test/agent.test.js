@@ -45,14 +45,40 @@ test('a job on a chain without a block: nothing bought, a draft PR with failing 
 	let paid = 0;
 	const lines = [];
 	const r = await withApi((api) =>
-		runJob({ api, fetch, paidFetch: async (...a) => (paid++, fetch(...a)), outDir, say: (l) => lines.push(l), job: { chain: 'solana', network: 'mainnet', addresses: ['ExampleSolanaAddress1111111111111111111111'], period: { month: '2026-10' }, payer } })
+		runJob({ api, fetch, paidFetch: async (...a) => (paid++, fetch(...a)), outDir, say: (l) => lines.push(l), job: { chain: 'polkadot', network: 'mainnet', addresses: ['13UVJyLnbVp9RBZYFwFGyDvVd1y27Tt8tkntv6Q7JVPhFsTB'], period: { month: '2026-10' }, payer } })
 	);
 	assert.equal(r.status, 'proposed');
 	assert.equal(paid, 0);
-	const plan = await readFile(join(outDir, 'proposals', 'chain-solana', 'PLAN.md'), 'utf8');
+	// No block at all (not one that failed its live check): the agent stops before the check, so nothing reads the chain.
+	assert.ok(lines.includes('No building block for "polkadot". Nothing is bought; drafting one as a pull request instead.'));
+	assert.ok(!lines.some((l) => l.includes('/check')));
+	const plan = await readFile(join(outDir, 'proposals', 'chain-polkadot', 'PLAN.md'), 'utf8');
 	assert.match(plan, /public indexer API/);
 	assert.match(plan, /AGPL-3.0-or-later/);
 	assert.ok(lines.some((l) => l.includes('gh pr create --draft')));
+});
+
+test('--document account-statement is the Kontoauszug in the agent\'s own output and file names too (#144)', async () => {
+	const outDir = await mkdtemp(join(tmpdir(), 'eb-agent-'));
+	const lines = [];
+	const r = await withApi((api) =>
+		runJob({ api, fetch, paidFetch: fetch, outDir, say: (l) => lines.push(l), job: { chain: 'near', network: 'mainnet', addresses: ['relay.aurora'], period: { from: '2026-11-01', to: '2026-11-01' }, payer, document: 'account-statement' } })
+	);
+	assert.equal(r.status, 'delivered');
+	assert.match(lines[0], /^Job: Kontoauszug for relay\.aurora on near \(mainnet\)/);
+	assert.ok(!lines.some((l) => l.includes('Eigenbeleg')), lines.join('\n'));
+	// The CSV and the receipt go by the statement's number, not by the Eigenbeleg number the API defaults to (EB-2026-001).
+	assert.deepEqual(await readdir(outDir).then((f) => f.sort()), ['KA-2026-11-01.csv', 'KA-2026-11-01.pdf', 'KA-2026-11-01.receipt.json']);
+	assert.equal(r.receipt.task, 'Kontoauszug KA-2026-11-01');
+});
+
+test('the documents\' English names map to the German ones the agent labels by', async () => {
+	const { documentOf } = await import('../src/agent.js');
+	assert.equal(documentOf('account-statement'), 'kontoauszug');
+	assert.equal(documentOf('self-issued-receipts'), 'eigenbelege');
+	assert.equal(documentOf('both'), 'beide');
+	assert.equal(documentOf('beide'), 'beide');
+	assert.equal(documentOf(undefined), undefined);
 });
 
 test('an API that answers HTML or 404 is a plain error naming the URL, not a JSON parse error', async () => {

@@ -18,6 +18,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { DOICHAIN } from '@eigenbeleg/onchain-pay/networks';
+import { DOCUMENT_ALIASES } from '@eigenbeleg/pipeline/request';
 
 import { proposeBlock } from './propose.js';
 
@@ -30,8 +31,22 @@ import { proposeBlock } from './propose.js';
  * @property {{ name: string, address: string }} payer
  * @property {string} [number]
  * @property {string[]} [includeKinds]
- * @property {'eigenbelege' | 'kontoauszug' | 'beide'} [document] what to buy; Eigenbelege when not said
+ * @property {'eigenbelege' | 'kontoauszug' | 'beide' | keyof typeof DOCUMENT_ALIASES} [document] what to buy; Eigenbelege
+ *   when not said. The English names (account-statement, self-issued-receipts, both) are the same documents (#144).
  */
+
+/**
+ * The document a job asks for by its German name, as the API takes it: `account-statement` is the Kontoauszug.
+ *
+ * @param {string | undefined} document
+ * @returns {string | undefined}
+ */
+export const documentOf = (document) =>
+	document !== undefined && Object.hasOwn(DOCUMENT_ALIASES, document) ? DOCUMENT_ALIASES[/** @type {keyof typeof DOCUMENT_ALIASES} */ (document)] : document;
+
+/** What the agent says it buys, in its own output. @param {string | undefined} document */
+const documentLabel = (document) =>
+	({ eigenbelege: 'Eigenbelege', kontoauszug: 'Kontoauszug', beide: 'Kontoauszug and Eigenbelege' })[/** @type {string} */ (documentOf(document) ?? 'eigenbelege')] ?? String(document);
 
 /**
  * GET a JSON endpoint of the API; anything else (a 404 page, a proxy's error) is a plain error
@@ -64,7 +79,7 @@ export async function getJson(fetch, url) {
  */
 export async function runJob({ job, api, fetch, paidFetch, outDir, say = console.log, lastPayment = () => ({}), seller = null }) {
 	await mkdir(outDir, { recursive: true });
-	say(`Job: Eigenbeleg for ${job.addresses.join(', ')} on ${job.chain} (${job.network}), ${job.period.month ?? `${job.period.from} – ${job.period.to}`}`);
+	say(`Job: ${documentLabel(job.document)} for ${job.addresses.join(', ')} on ${job.chain} (${job.network}), ${job.period.month ?? `${job.period.from} – ${job.period.to}`}`);
 
 	// 1. the building block
 	const { blocks } = await getJson(fetch, `${api}/blocks`);
@@ -115,7 +130,9 @@ export async function runJob({ job, api, fetch, paidFetch, outDir, say = console
 		kontoauszuegeReconciled: (body.kontoauszuege ?? []).every((/** @type {any} */ k) => k.assets.every((/** @type {any} */ a) => a.reconciled !== false))
 	};
 	const passed = Object.values(checks).every(Boolean);
-	const base = safe(body.eigenbelege?.[0] ?? body.number);
+	// Without Eigenbelege (a Kontoauszug alone) the CSV goes by the statement's number, not by the Eigenbeleg number
+	// the API defaults to (EB-…) beside KA-….pdf (#144).
+	const base = safe(body.eigenbelege?.[0] ?? (pdf ? body.number : statements[0]?.number ?? body.number));
 	const files = [...(pdf ? [`${base}.pdf`] : []), `${base}.csv`, ...statements.map((/** @type {any} */ s) => `${safe(s.number)}.pdf`)];
 	if (pdf) await writeFile(join(outDir, `${base}.pdf`), pdf);
 	await writeFile(join(outDir, `${base}.csv`), body.csv);
@@ -163,7 +180,7 @@ export async function runJob({ job, api, fetch, paidFetch, outDir, say = console
 export async function subscribe({ job, api, paidFetch, outDir, say = console.log, lastPayment = () => ({}), months }) {
 	if (months !== undefined && (!Number.isInteger(months) || months < 1 || months > 12)) throw new Error(`--months ${months}: 1 to 12`);
 	await mkdir(outDir, { recursive: true });
-	say(`Subscribing: ${months ?? 12} months of ${job.document ?? 'kontoauszug'} for ${job.addresses.join(', ')} on ${job.chain} (${job.network}) by mail to ${job.email}`);
+	say(`Subscribing: ${months ?? 12} months of ${documentLabel(job.document ?? 'kontoauszug')} for ${job.addresses.join(', ')} on ${job.chain} (${job.network}) by mail to ${job.email}`);
 	// The plain route sells a year (the instance may price it apart); /subscribe/<months> sells months × the price.
 	const res = await paidFetch(`${api}/eigenbeleg/subscribe${months === undefined ? '' : `/${months}`}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(job) });
 	if (!res.ok) {

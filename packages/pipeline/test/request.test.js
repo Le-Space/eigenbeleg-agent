@@ -118,3 +118,29 @@ test('the documents also by their English names', () => {
 	assert.equal(parseRequest({ ...ok, document: 'both', format: 'json', includeKinds: ['fee'] }).document, 'beide');
 	refused({ document: 'statement' });
 });
+
+test('control (#145): per address, its shape only; keyed as the addresses are; only with a Kontoauszug and never in the preview', async () => {
+	const { blocksFor } = await import('../src/keyed.js');
+	const proof = { message: 'api.example.com asks you to sign this message.', signature: 'AAAA', publicKey: 'ed25519:1111' };
+	const statement = { ...ok, document: 'kontoauszug', format: 'json' };
+	assert.deepEqual(parseRequest({ ...statement, control: { 'relay.aurora': proof } }).proofs, { 'relay.aurora': proof });
+	assert.equal(parseRequest(statement).proofs, undefined);
+	assert.equal(parseRequest({ ...statement, control: null }).proofs, undefined);
+	// An EVM address in any case is keyed by the request's spelling (here the private key 1's address, a test address).
+	const blocks = blocksFor({ alchemyKey: 'abcdefghijklmnopqrstuvwxyz012345' });
+	const mixed = '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf';
+	const evm = parseRequest({ ...statement, chain: 'base', addresses: [mixed], control: { [mixed.toLowerCase()]: { message: 'm', signature: '0x00' } } }, { blocks });
+	assert.deepEqual(Object.keys(evm.proofs ?? {}), [mixed]);
+	for (const [body, why] of /** @type {[any, RegExp][]} */ ([
+		[{ ...statement, control: { aurora: proof } }, /not one of the request's addresses/],
+		[{ ...statement, control: [proof] }, /an object like/],
+		[{ ...statement, control: { 'relay.aurora': { signature: 'AAAA' } } }, /message is the challenge's text/],
+		[{ ...statement, control: { 'relay.aurora': { message: 'x'.repeat(1001), signature: 'AAAA' } } }, /at most 1000/],
+		[{ ...statement, control: { 'relay.aurora': { message: 'm', signature: 'A'.repeat(601) } } }, /at most 600/],
+		[{ ...statement, control: { 'relay.aurora': { ...proof, publicKey: 7 } } }, /publicKey/],
+		[{ ...ok, document: 'eigenbelege', control: { 'relay.aurora': proof } }, /printed on the Kontoauszug/]
+	]))
+		assert.throws(() => parseRequest(body), why);
+	const { payer: _p, ...previewBody } = statement;
+	assert.throws(() => parseRequest({ ...previewBody, control: { 'relay.aurora': proof } }, { preview: true }), /the preview takes no control/);
+});

@@ -80,7 +80,12 @@ test('GET /openapi.json: the routes, the body, the price of this instance; the e
 		const doc = await res.json();
 		assert.equal(doc.openapi, '3.1.0');
 		assert.deepEqual(doc.servers, [{ url: 'https://eigenbeleg.example.org' }]);
-		assert.deepEqual(Object.keys(doc.paths), ['/eigenbeleg/preview', '/eigenbeleg', '/blocks', '/llms.txt']);
+		assert.deepEqual(Object.keys(doc.paths), ['/eigenbeleg/preview', '/eigenbeleg/challenge', '/eigenbeleg', '/blocks', '/llms.txt']);
+		// The proof of control (#145): the free challenge, the body's field, its codes, the 502 of a lookup that failed.
+		assert.equal(doc.paths['/eigenbeleg/challenge'].post.responses[402], undefined, 'the challenge is free');
+		assert.match(doc.components.schemas.Request.properties.control.description, /Checked before the 402[^]*never stored or logged/);
+		assert.ok(doc.components.schemas.Error.properties.code.enum.includes('control-signature-invalid'));
+		assert.match(doc.paths['/eigenbeleg'].post.responses[502].description, /control-lookup-failed/);
 		const paid = doc.paths['/eigenbeleg'].post;
 		assert.deepEqual(paid['x-payment-info'].accepts, [{ network: 'near:mainnet', asset: 'USDC (NEP-141)', price: '$0.10', payTo: 'wolkenfabrik.near' }]);
 		// What x402scan's discovery reads: the protocol and the price in USD.
@@ -97,6 +102,7 @@ test('GET /openapi.json: the routes, the body, the price of this instance; the e
 		// What the example promises is in a real answer.
 		const answer = await (await fetch(base + '/eigenbeleg', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chain: 'near', addresses: ['relay.aurora'], period: { from: '2026-11-01', to: '2026-11-01' }, format: 'json', document: REQUEST_EXAMPLE.document, payer: REQUEST_EXAMPLE.payer }) })).json();
 		for (const key of Object.keys(RESPONSE_EXAMPLE)) assert.ok(key in answer, key);
+		assert.deepEqual(answer.kontoauszuege[0].control, RESPONSE_EXAMPLE.kontoauszuege[0].control);
 	} finally {
 		close();
 	}

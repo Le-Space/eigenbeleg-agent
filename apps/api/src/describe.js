@@ -16,6 +16,10 @@
 
 import { CURRENCIES } from '@eigenbeleg/pipeline/request';
 import { byDocument } from '@eigenbeleg/pipeline/prices';
+import { CHAIN_FAMILIES } from '@le-space/control';
+
+/** The chains a proof of control is checked for (#145). */
+export const CONTROL_CHAINS = Object.keys(CHAIN_FAMILIES);
 
 /** The body of POST /eigenbeleg; `chain` is one of GET /blocks. */
 export const REQUEST_SCHEMA = /** @type {const} */ ({
@@ -49,7 +53,20 @@ export const REQUEST_SCHEMA = /** @type {const} */ ({
 		email: { type: 'string', maxLength: 254, description: 'Optional, where the instance offers mail: the files also to this address, used for that one mail.' },
 		currency: { type: 'string', enum: [...CURRENCIES], description: 'Optional, default EUR: the currency of the documents (ISO 4217; GET /blocks lists them as currencies). Another than EUR is the euro rate of the payment\'s day times that currency\'s official rate of the day (ECB euro reference rate, USD too; RUB: Bank of Russia; a reference value in EUR, DOI, times the same leg), both named on every position. The value fields keep their names (eur, totalEur) and hold the value in this currency.' },
 		documentLanguage: { type: 'string', enum: ['de', 'en'], description: 'Optional, default de: the language of the documents – German for German bookkeeping, or English throughout (Self-Issued Receipt, Account Statement, Usage Statement).' },
-		language: { type: 'string', enum: ['de', 'en'], description: 'Optional, default en: the language of the mail. The documents\' language is documentLanguage.' }
+		language: { type: 'string', enum: ['de', 'en'], description: 'Optional, default en: the language of the mail. The documents\' language is documentLanguage.' },
+		control: {
+			type: 'object',
+			description: `Optional, for a Kontoauszug on ${CONTROL_CHAINS.join(', ')}: per address, a proof that the requester controls the account (#145). Ask POST /eigenbeleg/challenge with this same body, sign each challenge's message with the account's key (EIP-191 on EVM, NEP-413 with a full-access key on NEAR, hedera_signMessage on Hedera, BIP-322 or BIP-137 on Bitcoin), and send it here within ten minutes. Checked before the 402: a proof that fails is a 400 with a code control-…, and costs nothing. The statement then says when and how control was shown, with the public key and a QR code of the challenge and signature to check it again; without a proof it says that control was not shown. Control of a key is shown, not who owns the account in law. Used for this response only, never stored or logged. Not in the preview, not in a subscription.`,
+			additionalProperties: {
+				type: 'object',
+				properties: {
+					message: { type: 'string', maxLength: 1000, description: 'The challenge\'s message, unchanged, as signed.' },
+					signature: { type: 'string', maxLength: 600, description: 'The wallet\'s signature as it returns it: 0x hex (EVM), base64 (NEAR, Bitcoin), the signatureMap (base64) or 64 bytes as hex (Hedera).' },
+					publicKey: { type: 'string', maxLength: 200, description: 'NEAR only: the key the wallet names, ed25519:…' }
+				},
+				required: ['message', 'signature']
+			}
+		}
 	},
 	required: ['chain', 'addresses', 'period', 'payer']
 });
@@ -72,7 +89,7 @@ export const REQUEST_EXAMPLE = /** @type {const} */ ({
  */
 export const RESPONSE_EXAMPLE = /** @type {const} */ ({
 	number: 'EB-2026-001',
-	kontoauszuege: [{ number: 'KA-2026-10-01', account: 'wolkenfabrik.near' }],
+	kontoauszuege: [{ number: 'KA-2026-10-01', account: 'wolkenfabrik.near', control: { shown: false } }],
 	kontoauszuegePdf: [{ account: 'wolkenfabrik.near', number: 'KA-2026-10-01', pdf: '<base64 of the PDF/A-2b>' }],
 	csv: 'Belegnummer;…'
 });
@@ -155,6 +172,20 @@ export function openapi({ base, payment, chains, terms, source, subscriptions = 
 					responses: { 200: { description: 'What the paid request would deliver, in numbers.', content: { 'application/json': { schema: { type: 'object' } } } }, 400: error, 422: none }
 				}
 			},
+			'/eigenbeleg/challenge': {
+				post: {
+					operationId: 'challenge',
+					summary: `Free: for the body of a Kontoauszug to be paid, per address a challenge to sign with the account's key, for \`control\` (${CONTROL_CHAINS.join(', ')}). Holds ten minutes; nothing is stored.`,
+					requestBody: body,
+					responses: {
+						200: {
+							description: 'Per address: account, standard, message (the text to sign, unchanged), expiresAt, how (what the wallet is asked), and on NEAR nep413 { recipient, nonce (hex), nonceBase64 }.',
+							content: { 'application/json': { schema: { type: 'object', properties: { challenges: { type: 'array', items: { type: 'object' } }, next: { type: 'string' } } } } }
+						},
+						400: error
+					}
+				}
+			},
 			'/eigenbeleg': {
 				post: {
 					operationId: 'eigenbeleg',
@@ -168,7 +199,8 @@ export function openapi({ base, payment, chains, terms, source, subscriptions = 
 						},
 						400: error,
 						...(paid ? { 402: pay } : {}),
-						422: none
+						422: none,
+						502: { description: 'The chain or the rates could not be read, or (code control-lookup-failed) the key behind a proof of control could not be looked up; nothing was charged.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
 					}
 				}
 			},
@@ -190,7 +222,7 @@ export function openapi({ base, payment, chains, terms, source, subscriptions = 
 		components: {
 			schemas: {
 				Request: { ...REQUEST_SCHEMA, properties: { ...REQUEST_SCHEMA.properties, chain: { ...REQUEST_SCHEMA.properties.chain, enum: chains } } },
-				Error: { type: 'object', properties: { error: { type: 'string' }, code: { type: 'string', enum: ['no-eigenbeleg-needed', 'no-eigenbeleg-in-period'] } }, required: ['error'] }
+				Error: { type: 'object', properties: { error: { type: 'string' }, code: { type: 'string', enum: ['no-eigenbeleg-needed', 'no-eigenbeleg-in-period', 'control-challenge-invalid', 'control-challenge-expired', 'control-signature-invalid', 'control-key-not-of-account', 'control-key-unsupported', 'control-address-unsupported', 'control-lookup-failed'] } }, required: ['error'] }
 			}
 		}
 	};

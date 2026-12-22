@@ -145,6 +145,8 @@ export function subscriptionJob(body, { today, blocks, months = MONTHS }) {
 	if (body.period !== undefined) throw new RequestError('period: a subscription has none; each month is made for the month before');
 	if (body.months !== undefined && body.months !== months) throw new RequestError(`months: this route sells ${months}; POST /eigenbeleg/subscribe/<months> sells 1 to ${MONTHS}`);
 	if (body.format !== undefined && body.format !== 'json') throw new RequestError('format: a subscription has none; the files go by mail');
+	// A proof of control holds ten minutes (#145); a subscription's statements are made month by month after.
+	if (body.control !== undefined && body.control !== null) throw new RequestError('control: a subscription\'s statements are made each month, long after a challenge expires, so each says that control was not shown; for a statement with the proof, buy the month with POST /eigenbeleg');
 	const probe = parseRequest({ ...body, period: { month: today.slice(0, 7) }, format: 'json', document: body.document ?? 'kontoauszug' }, { today, blocks });
 	if (!probe.email) throw new RequestError('email: needed for a subscription; the statements go by mail, like belege@example.org');
 	// The issuer's own logo is kept with the subscription, under the limits of every request, and

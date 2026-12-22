@@ -512,16 +512,18 @@ test('the test phase: the band says it, the form asks for it before creating, th
 	assert.match(html, /<h3>9a\. Kostenlose Seite und Vorschau \(Pilotbetrieb\)<\/h3>/);
 	assert.match(html, /<h3>9a\. Free page and preview \(pilot\)<\/h3>/);
 	assert.match(html, /für sie gilt nur Ziffer 9a\./);
-	// The terms in force since 21 Dec 2026 (jobs through the NEAR AI Agent Market); the privacy policy since 24 Dec 2026 (Hetzner as the server's processor).
+	// The terms in force since 21 Dec 2026 (jobs through the NEAR AI Agent Market); the privacy policy since 26 Dec 2026 (Hetzner as the server's processor; the proof of control on a statement, #145).
 	assert.equal((html.match(/<p>Stand: 21\. Dezember 2026<\/p>/g) ?? []).length, 1, 'the terms, in force');
 	assert.equal((html.match(/<p>Last updated: 21 December 2026<\/p>/g) ?? []).length, 1);
-	assert.equal((html.match(/<p>Stand: 24\. Dezember 2026<\/p>/g) ?? []).length, 1, 'the privacy policy, in force');
-	assert.equal((html.match(/<p>Last updated: 24 December 2026<\/p>/g) ?? []).length, 1);
+	assert.equal((html.match(/<p>Stand: 26\. Dezember 2026<\/p>/g) ?? []).length, 1, 'the privacy policy, in force');
+	assert.equal((html.match(/<p>Last updated: 26 December 2026<\/p>/g) ?? []).length, 1);
 	assert.match(html, /stellt uns die Hetzner Online GmbH in Deutschland als Auftragsverarbeiter bereit \(Art\. 28 DSGVO\)/);
 	assert.match(html, /is provided to us by Hetzner Online GmbH in Germany as a processor \(Art\. 28 GDPR\)/);
+	assert.match(html, /über eine Challenge, die unser Server ausgegeben hat[^<]*gespeichert oder protokolliert wird davon nichts/);
+	assert.match(html, /over a challenge our server gave out[^<]*none of it is stored or logged/);
 	assert.match(html, /Filecoin: Glif, api\.node\.glif\.io/);
 	assert.match(html, /auf Filecoin in USDFC/);
-	assert.ok(html.lastIndexOf('Stand: 24. Dezember 2026') > html.indexOf('5. Speicherung in Ihrem Browser'), 'the date is the privacy policy’s');
+	assert.ok(html.lastIndexOf('Stand: 26. Dezember 2026') > html.indexOf('5. Speicherung in Ihrem Browser'), 'the date is the privacy policy’s');
 	assert.doesNotMatch(html, /5a\. Zahlung in DOI|5a\. Payment in DOI|Ziffer 5a|section 5a/);
 	// Jobs through the NEAR AI Agent Market: their own section of the privacy policy, and outside these terms.
 	assert.match(html, /<h3>7\. Aufträge über den NEAR AI Agent Market<\/h3>/);

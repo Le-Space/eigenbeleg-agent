@@ -23,6 +23,9 @@ export const MAX_TOKENS = 50;
 /** The largest wallet export (Monero) taken per address, in characters: years of a busy wallet fit. */
 export const MAX_HISTORY = 20_000_000;
 const CONTRACT = /^0x[0-9a-fA-F]{40}$/;
+/** The longest challenge text and signature a request's `control` takes, in characters (#145). */
+export const MAX_CONTROL_MESSAGE = 1000;
+export const MAX_CONTROL_SIGNATURE = 600;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 /** The longest base64 text a file within the picture's limit can have. */
 const MAX_LOGO_TEXT = Math.ceil(IMAGE_LIMITS.bytes / 3) * 4;
@@ -148,7 +151,7 @@ export function issuerLogoImage(bytes) {
  *   machine; the API leaves it out, as the server would learn every past and future address of the wallet. today: YYYY-MM-DD, for tests (default: the clock's UTC day); preview: the free POST /eigenbeleg/preview, which
  *   must not get the payer's name and address (a body with `payer` is refused) and has no format; blocks: what this side serves
  *   (the API with an Alchemy key: `blocksFor(deps)`, keyed.js), the keyless BLOCKS when not given
- * @returns {{ chain: string, network: 'mainnet' | 'testnet', addresses: string[], period: { from: string, to: string }, format: 'pdf' | 'csv' | 'json' | 'zip', document: 'eigenbelege' | 'kontoauszug' | 'beide', statementNumber: string, payer: { name: string, address: string, addresses: string[] }, number: string, includeKinds: string[], noEigenbeleg?: string, logo: boolean, chart: boolean, issuerLogo: Uint8Array | null, email: string | null, language: 'de' | 'en', documentLanguage: 'de' | 'en', currency: string, reference: Record<string, { from: string, eur: string, by: string }[]>, tokens?: string[], addressType?: string, histories?: Record<string, string> }}
+ * @returns {{ chain: string, network: 'mainnet' | 'testnet', addresses: string[], period: { from: string, to: string }, format: 'pdf' | 'csv' | 'json' | 'zip', document: 'eigenbelege' | 'kontoauszug' | 'beide', statementNumber: string, payer: { name: string, address: string, addresses: string[] }, number: string, includeKinds: string[], noEigenbeleg?: string, logo: boolean, chart: boolean, issuerLogo: Uint8Array | null, email: string | null, language: 'de' | 'en', documentLanguage: 'de' | 'en', currency: string, reference: Record<string, { from: string, eur: string, by: string }[]>, tokens?: string[], addressType?: string, histories?: Record<string, string>, proofs?: Record<string, { message: string, signature: string, publicKey?: string }> }}
  */
 export function parseRequest(body, { preview = false, today, blocks = BLOCKS, keys = false } = {}) {
 	if (!body || typeof body !== 'object' || Array.isArray(body)) throw new RequestError('body must be a JSON object');
@@ -325,6 +328,33 @@ export function parseRequest(body, { preview = false, today, blocks = BLOCKS, ke
 		tokens = [...new Set(body.tokens.map((/** @type {string} */ t) => (block.isToken ? t.trim() : t.trim().toLowerCase())))];
 	}
 
+	// A proof that the requester controls an account (#145): per address, the challenge the API gave out
+	// (POST /eigenbeleg/challenge), signed with the account's key. Only its shape is checked here; the API
+	// checks the challenge and the signature before anything is paid. It goes onto that address's
+	// Kontoauszug, so it needs one; the preview names no holder, so it takes none.
+	/** @type {Record<string, { message: string, signature: string, publicKey?: string }> | null} */
+	let proofs = null;
+	if (body.control !== undefined && body.control !== null) {
+		if (preview) throw new RequestError('the preview takes no control: the proof is bound to the holder, who goes only to the paid POST /eigenbeleg');
+		if (document === 'eigenbelege') throw new RequestError('control: the proof is printed on the Kontoauszug; ask for "document": "kontoauszug" or "beide"');
+		if (!body.control || typeof body.control !== 'object' || Array.isArray(body.control)) throw new RequestError('control: an object like { "<address>": { "message": "<the challenge>", "signature": "…" } }');
+		proofs = {};
+		for (const [named, given] of Object.entries(body.control)) {
+			// Keyed by the request's own spelling of the address: through the block's one spelling per account, and an
+			// EVM address in any case (checksummed or not).
+			const wanted = block.canonical ? block.canonical(named.trim()) : named.trim();
+			const address = addresses.find((a) => a === wanted || (/^0x[0-9a-fA-F]{40}$/.test(a) && a.toLowerCase() === wanted.toLowerCase()));
+			if (!address) throw new RequestError(`control: ${String(named).slice(0, 70)} is not one of the request's addresses`);
+			if (!given || typeof given !== 'object' || Array.isArray(given)) throw new RequestError(`control: for ${address.slice(0, 70)}, { message, signature } (and publicKey on NEAR)`);
+			const { message, signature, publicKey } = /** @type {Record<string, unknown>} */ (given);
+			if (typeof message !== 'string' || !message || message.length > MAX_CONTROL_MESSAGE) throw new RequestError(`control: message is the challenge's text as signed, at most ${MAX_CONTROL_MESSAGE} characters`);
+			if (typeof signature !== 'string' || !signature || signature.length > MAX_CONTROL_SIGNATURE) throw new RequestError(`control: signature is the wallet's signature as text (hex or base64), at most ${MAX_CONTROL_SIGNATURE} characters`);
+			if (publicKey !== undefined && (typeof publicKey !== 'string' || !publicKey || publicKey.length > 200)) throw new RequestError('control: publicKey is the key the wallet names, at most 200 characters');
+			proofs[address] = { message, signature, ...(publicKey !== undefined ? { publicKey } : {}) };
+		}
+		if (!Object.keys(proofs).length) proofs = null;
+	}
+
 	// A reference value is the issuer's figure in EUR; in another currency it is taken times the euro in it on the day (generate).
 	// An Eigenbeleg is a euro amount: for an asset nothing quotes and no default it needs the issuer's value. The statement does not.
 	const unvalued = (block.referenceAssets ?? []).filter((a) => !reference[a]);
@@ -353,6 +383,7 @@ export function parseRequest(body, { preview = false, today, blocks = BLOCKS, ke
 		email,
 		language,
 		documentLanguage,
-		currency
+		currency,
+		...(proofs ? { proofs } : {})
 	};
 }

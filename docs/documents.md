@@ -50,6 +50,8 @@ One statement per own account and period (`KA-2026-11-01`), like a bank's: the h
 
 It says plainly that it was made by the account holder from public chain data and is **no document of a bank**.
 
+Below that, **Kontrolle des Kontos**: *nicht nachgewiesen* by default (the holder is what the requester stated); with a proof of control ([api.md](api.md#proof-of-control), #145) it says when and by which standard (EIP-191, NEP-413, `hedera_signMessage`, BIP-322, BIP-137) control of the account's key was shown, the public key, the challenge's SHA-256 and a QR code of challenge and signature, to check it again without this server.
+
 ### Every token on Ethereum and Base
 
 [#93](https://github.com/Le-Space/eigenbeleg-agent/issues/93): the account statement has a section for ETH, one for each listed token (USDC, ALEPH), and one for every other ERC-20 token the address sent on, named by its contract – *XYZ (laut Token-Vertrag 0x…)*, as the symbol and decimals are only what the contract says of itself. A token the address only received (an airdrop, often spam) is left out unless the request names its contract in `tokens` (up to 50; `"tokens": ["0x…"]`); a token calling itself like a listed one (USDC, ETH, …) never comes in. Such a token is valued by its contract only: CoinGecko's price for that contract, else its deepest Uniswap pool against ETH or USDC at the booking's block (through Alchemy, with the same key), else not at all; the statement says which. The JSON summary names its `contract` beside the asset.

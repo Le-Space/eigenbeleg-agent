@@ -8,6 +8,7 @@
 //        an empty body without a payment gets the 402 (price and what to send), not a 400
 //   GET  /eigenbeleg   the same 402, for crawlers that look first; buys nothing (405 with a payment)
 //   POST /eigenbeleg/preview  free: positions and total, never the payer
+//   POST /eigenbeleg/challenge  free: per address, a challenge to sign with the account's key, for "control" (#145, control.js)
 //   POST /eigenbeleg/subscribe  twelve monthly Kontoauszüge by mail, paid once (#20)
 //   POST /eigenbeleg/subscribe/:months  the same for 1 to 12 months, at months × the price
 //   GET  /eigenbeleg/subscribe/:id/cancel?token=…  the link in each mail; deletes the subscription
@@ -35,13 +36,14 @@ import { paymentOf } from './sales-notices.js';
 import { VAT, byDocument } from '@eigenbeleg/pipeline/prices';
 import { composeMail } from './mail.js';
 import { apiBuild, buildFields } from './build.js';
-import { openapi } from './describe.js';
+import { CONTROL_CHAINS, openapi } from './describe.js';
 import { SECURITY_HTML, SECURITY_MAIL, SECURITY_PATH } from './security-page.js';
 import { ledgerHtml } from './hedera-ledger.js';
 import { hackathonCsp, hackathonHtml } from './hackathon-page.js';
 import { REGISTRATION_PATH, agentRegistration } from './agent-registration.js';
 import { MONTHS, cancelUrl, dueDate, newSubscription, subscriptionJob, tokenMatches } from './subscriptions.js';
 import { redact, redactError } from './redact.js';
+import { ControlRefused, createControl } from './control.js';
 
 /** The preview image of GET /hackathon, read once. */
 const OG_PNG = readFileSync(new URL('../static/og.png', import.meta.url));
@@ -83,6 +85,8 @@ const OG_PNG = readFileSync(new URL('../static/og.png', import.meta.url));
  *   registration file and /llms.txt; unset: named nowhere
  * @param {string} [o.publicUrl] this instance's public origin, e.g. https://eigenbeleg.le-space.de, for the share
  *   cards' absolute URLs; unset: taken from the request's Host (and X-Forwarded-Proto)
+ * @param {ReturnType<typeof createControl>} [o.control] the proof of control (#145, control.js): its secret
+ *   (CONTROL_SECRET) and how it reads NEAR's RPC and Hedera's Mirror Node; a fresh secret and `deps`' fetch when not given
  */
 /** Where to get help; what to send is on the page (/ui/#hilfe). */
 /**
@@ -139,11 +143,22 @@ export function createApp({
 	filmDir,
 	registrations = [],
 	marketUrl,
-	publicUrl
+	publicUrl,
+	control: controlGiven
 }) {
 	// The blocks this instance serves: the keyless ones, and Ethereum and Base where an Alchemy key is set.
 	const blocks = blocksFor(given);
 	const deps = { ...given, blocks };
+	const control = controlGiven ?? createControl({ fetch: given.fetch, endpoints: given.endpoints, now: given.now });
+	/**
+	 * The host a challenge names and a NEAR wallet signs for: this instance's, as the requester reaches it.
+	 * @param {import('express').Request} req
+	 */
+	const controlDomain = (req) => {
+		const o = origin(req, publicUrl);
+		if (!o) throw new RequestError('control: this request names no plain host (Host header), so no challenge can name it');
+		return new URL(o).host.toLowerCase();
+	};
 	/** Subscriptions need somewhere to keep them and a way to send them. */
 	const subs = mailer && subscriptions ? subscriptions : null;
 	const today = () => (deps.now?.() ?? new Date()).toISOString().slice(0, 10);
@@ -213,6 +228,7 @@ export function createApp({
 			what: 'Eigenbelege (self-issued proofs of payment, never invoices) for the payments of own blockchain addresses, as PDF/A-2b and CSV',
 			endpoint: 'POST /eigenbeleg',
 			preview: 'POST /eigenbeleg/preview (free; the same body without payer)',
+			challenge: 'POST /eigenbeleg/challenge (free; the same body as the paid request): per address a challenge to sign with the account\'s key, for control',
 			ui: hasUi ? '/ui/' : null,
 			people: 'the web UI does everything in the browser, free; nothing is sent to this API',
 			customers: `businesses only (§ 14 BGB): the paid API sells to businesses under its terms of business, ${TERMS_PATH} on this host; prices include ${VAT}% German VAT; invoice on request (contact@le-space.de, with the transaction hash). Private persons use the web UI, free.`,
@@ -239,7 +255,8 @@ export function createApp({
 				issuerLogoId: logos ? 'optional, instead of issuerLogo: the id POST /eigenbeleg/preview answered with for a picture sent there, within 24 hours' : null,
 				email: mailer ? 'belege@example.org (optional: the files also by mail, for a document management system\'s inbox)' : null,
 				documentLanguage: 'de | en (optional, default de: the language of the documents – German for German bookkeeping, or English)',
-				language: 'en | de (optional, default en: the language of the mail; the documents\' is documentLanguage)'
+				language: 'en | de (optional, default en: the language of the mail; the documents\' is documentLanguage)',
+				control: `optional, a Kontoauszug on ${CONTROL_CHAINS.filter((c) => blocks[c]).join(', ')}: { "<address>": { message, signature, publicKey (NEAR) } }, the challenge of POST /eigenbeleg/challenge signed with the account's key; checked before the 402; the statement says that control was shown (or that it was not); see llms.txt`
 			},
 			mail: mailer ? 'the files by mail to the request\'s email, once the payment is settled; the address is used for that one mail' : 'not offered by this instance',
 			subscription: subs
@@ -260,7 +277,7 @@ export function createApp({
 			...(testnetLedger ? { testnetLedger: { ...testnetLedger.info, page: 'GET /testnet/ledger', json: 'GET /testnet/ledger.json', what: LEDGER_WHAT } } : {}),
 			ens: ens ? { ...ens.info, json: 'GET /ens.json', what: ENS_WHAT } : 'no name set for this instance',
 			blocks: describeBlocks(blocks),
-			privacy: `Nothing is stored beyond the request; logs hold method, path, status and duration only. An e-mail address goes into that one mail and nowhere else.${logos ? ' A logo sent with the free preview is kept encrypted for 24 hours, then deleted.' : ''}${subs ? ' A subscription is the one exception: see subscription.privacy.' : ''}${coins.length ? ` Of a payment in ${coins.map((c) => c.asset).join(', ')} the transaction id, amount and time and a SHA-256 hash of the request are kept, so that it is redeemed once; the paying address is public on the chain.` : ''}`,
+			privacy: `Nothing is stored beyond the request; logs hold method, path, status and duration only. An e-mail address goes into that one mail and nowhere else. A proof of control (challenge, signature, public key) goes onto the statement and nowhere else; a challenge is kept nowhere.${logos ? ' A logo sent with the free preview is kept encrypted for 24 hours, then deleted.' : ''}${subs ? ' A subscription is the one exception: see subscription.privacy.' : ''}${coins.length ? ` Of a payment in ${coins.map((c) => c.asset).join(', ')} the transaction id, amount and time and a SHA-256 hash of the request are kept, so that it is redeemed once; the paying address is public on the chain.` : ''}`,
 			data: 'Powered by NearBlocks.io APIs; EUR rates: the price at 00:00 UTC from CoinGecko, else the day\'s VWAP from Kraken (@le-space/rates).',
 			license: 'AGPL-3.0-or-later',
 			source
@@ -334,6 +351,7 @@ People use the web UI at ${base}/ui/ instead: it does everything in their browse
 ## Buy
 
 - POST ${base}/eigenbeleg/preview: free, the same body without \`payer\`; counts and totals, no files. Check here first.
+- POST ${base}/eigenbeleg/challenge: free, the same body as the paid request: per address a challenge for \`control\`, the optional proof that the person controls the account (see the choices below).
 - POST ${base}/eigenbeleg: ${price}${orCoins}.${pricing}${subs ? `\n- POST ${base}/eigenbeleg/subscribe: a subscription, ${MONTHS} monthly Kontoauszüge by mail, paid once: ${sub?.prices ? byDocument(sub.prices) : (sub?.price ?? 'see GET /')} (${MONTHS} × the price of one request for the document, unless set apart); POST ${base}/eigenbeleg/subscribe/<months> buys 1 to ${MONTHS} months in advance at months × the price of one request. The same body as POST /eigenbeleg with \`email\` and without \`period\`; \`document\` is kontoauszug by default. From the 2nd of each month the statement for the month before goes to that address; the answer and every mail carry the cancel link, which deletes everything (no refund of the remaining months). Chain, addresses, payer, e-mail address and options are kept encrypted until the last statement or the cancellation; everything else this API does stays unstored.` : ''}
   1. Send the body; the answer is 402 with a \`PAYMENT-REQUIRED\` header (base64 JSON, x402 v2, scheme \`exact\`).
   2. Sign what it asks for and send the same request again with \`PAYMENT-SIGNATURE\`.${signs ? ` ${signs}` : ''}
@@ -371,7 +389,8 @@ The same for tools: GET ${base}/openapi.json (OpenAPI 3.1); every 402 of POST /e
   "issuerLogo": "iVBORw0KGgo…",               optional: the payer's own logo, a PNG or JPEG file as base64 text; see Notes
 ${logos ? '  "issuerLogoId": "…",                        optional, instead of issuerLogo: the id the preview answered with; see Notes\n' : ''}  "email": "belege@example.org",              optional${mailer ? '' : ' (not offered by this instance)'}: the files also by mail, once the payment is settled
   "documentLanguage": "de" | "en"             optional, default de: the language of the documents (German for German bookkeeping, or English); see the choices below
-  "language": "en" | "de"                     optional, default en: the language of the mail (the documents' is documentLanguage)
+  "language": "en" | "de",                    optional, default en: the language of the mail (the documents' is documentLanguage)
+  "control": { "<address>": { "message": "…", "signature": "…", "publicKey": "…" } }   optional, a Kontoauszug on ${CONTROL_CHAINS.filter((c) => blocks[c]).join(', ')}: the signed challenge of POST /eigenbeleg/challenge; see the choices below
 }
 
 ## Choices to settle with the person
@@ -384,6 +403,7 @@ The request has choices that change what the person gets. Take each from what th
 - **Their own logo** (\`issuerLogo\`, none by default): the logo of the person's company, top right in the head of every Eigenbeleg, beside or without the chain's mark; a Kontoauszug or Verbrauchsauszug carries none. Only a file the person gives you (PNG or JPEG, at most 512 kB; no SVG): never take one from the web or make one up. Ask for it once when the person wants their own documents to look like theirs or asks for "our logo"; otherwise mention it only if they ask what can be changed. Tell them before buying that a subscription with Eigenbelege keeps the picture until it ends (one of statements alone keeps none, as no statement draws it), and a preview keeps it for 24 hours.
 - **Other tokens on Ethereum, Base and Solana** (\`tokens\`): the Kontoauszug has ETH and the listed tokens (GET /blocks), and every other ERC-20 token the address sent on, each in a section of its own named by its contract – the symbol is the token's own claim. A token the address only received (an airdrop, often spam) is left out unless the person names its contract here (up to 50). Such a token is valued by its contract only, CoinGecko or its Uniswap pool at the booking's block, else not at all. On \`solana\` the same holds for SPL tokens by their mint (base58): EURC and USDC are listed, another token is named by its mint and has no value. Ask only when the person mentions a token that is missing; never pick contracts yourself.
 - **The diagram** (\`chart\`, on by default): above a statement's bookings, the balance over the period or the consumption per day. Only on statements, and none for a period of one day or without bookings. Switch it off when the person wants a plain statement, tables only, or the fewest pages.
+- **Proof of control** (\`control\`, none by default; a Kontoauszug on ${CONTROL_CHAINS.filter((c) => blocks[c]).join(', ')}): chain data is public, so anyone can order a statement for any account, and without a proof it says "Kontrolle des Kontos: nicht nachgewiesen" (the holder is what the requester stated). Where the person holds the account's key and wants the statement to show it, ask POST /eigenbeleg/challenge with the very body you will pay for: per address it answers the \`message\` to sign, the standard and \`how\` (EIP-191 \`personal_sign\` on Ethereum and Base, NEP-413 \`signMessage\` with a full-access key on NEAR – its \`nep413\` gives recipient and nonce –, \`hedera_signMessage\` on Hedera, BIP-322 or BIP-137 on Bitcoin). The person signs it in their own wallet, unchanged; never ask for a seed phrase or private key. Send the same body with \`control\` within ten minutes. The proof is checked before the 402: a refused one is a 400 with a code (control-signature-invalid, control-challenge-expired, control-key-not-of-account, …) and costs nothing. The statement then says when and by which standard control was shown, with the public key and a QR code of the challenge and signature, so a tax adviser can check it without trusting this server. It shows control of the key at that moment, not who owns the account in law. Not in the preview, not in a subscription.
 - **What goes on an Eigenbeleg** (\`includeKinds\`): an Eigenbeleg is only for value consumed where nobody invoices. Network fees are like a bank's fees and staking or mining rewards like interest: the Kontoauszug documents them; own transfers, swaps, wraps, bridges and refundable deposits (storage deposits, escrow) are no expense. So by default the month's consumption of Aleph credits, Filecoin Pay and Akash leases gets an Eigenbeleg (for whole finished months), and on NEAR, Ethereum and Base a payment to a contract that brought nothing back (a name registration, a service; the contract heuristic, shared with Belege as @le-space/classify: not to an own address, a known router, wrap or bridge, not refunded, not to an account without code – that one may invoice). Every CSV line names its reason, so the person can drop one; with none found, eigenbelege answers 422 \`no-eigenbeleg-in-period\` before settlement and \`beide\` gives the Kontoauszug alone with \`noEigenbeleg\`. Where there is no consumption and no heuristic – every other chain, or no whole month in the period – \`document\` eigenbelege is refused before any payment with 422 and \`code\` no-eigenbeleg-needed – "Für diesen Zeitraum ist kein Eigenbeleg nötig: Gebühren, Erträge, Depots und Tausch belegt der Kontoauszug" – and \`beide\` gives the Kontoauszug alone, at its price, with \`noEigenbeleg\` in the answer. Tell the person so and offer the Kontoauszug. Name kinds in \`includeKinds\` only when the person wants Eigenbelege for them all the same (their tax adviser asks for receipts for fees, say); transfers and contract calls are payments to someone who may have sent a receipt. With kinds named and none of them in the period, POST /eigenbeleg answers 422 (\`code\` no-eigenbeleg-in-period) and nothing is charged; the CSV names for every movement why it is or is not on an Eigenbeleg.
 - **Language of the documents** (\`documentLanguage\`, German by default): \`de\` for German bookkeeping, or \`en\`: the same documents with English words, a decimal point and ISO dates, English throughout, the names too (Self-Issued Receipt, Account Statement, Usage Statement). Choose \`en\` when the person's books are kept in English or they cannot read German; a German tax office may ask for a translation of a document in another language (§ 87 AO), so for German books keep \`de\`. \`language\` is only the mail's.
 
@@ -400,7 +420,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 - email: the files go as attachments (stable names: EB-….pdf, KA-….pdf, EB-….csv; subject "Eigenbeleg EB-… · chain network · period"), so a document management system's inbox can sort them. The answer says \`mail: queued\` (format json) or carries X-Eigenbeleg-Mail: queued. The address is used for that one mail only.
 - As a skill (Agent Skills format, agentskills.io): ${source}/tree/main/plugin/skills/eigenbeleg-api – these steps for Claude Code and other agents that read SKILL.md. Without paying, on the user's own machine (nothing sent here): ${source}/tree/main/plugin/skills/eigenbeleg-local, i.e. \`npm run local\` in a checkout.
 - Help: ${SUPPORT.help}; payments, invoices and credits: ${SUPPORT.payments}. Send the status and \`error\` of the answer and, for a payment, the transaction hash; never documents, names, postal addresses, keys or tokens. Le Space never asks for a seed phrase, passkey, private key or token. Security weaknesses: privately to ${SUPPORT.security}, never in public; the policy: ${base}${SECURITY_PATH}.
-- Privacy (GDPR): Le Space UG (haftungsbeschränkt) is the controller of what this API receives. A request's body (addresses, period, payer, logo, e-mail address) is used for that answer only, never stored or logged${logos ? '; a logo sent with the free preview is kept encrypted for 24 hours, then deleted' : ''}${subs ? '; a subscription keeps chain, network, addresses, payer, logo, e-mail address and options encrypted until its last statement or the cancel link' : ''}${coins.length ? '; what is kept of a payment in a coin is above' : ''}${sales ? '; the operator is told of each paid request (what was bought, for which chain, the payment\'s network and price) and of the day\'s number of previews, without any personal data' : ''}. Logs hold method, path (without query), status and duration. The free web UI is an app without a server backend (a PWA): it computes in the browser and sends this server nothing from its form; only for Akash does the browser read through Le Space's CORS proxy at Cloudflare, which sees the Akash address and keeps nothing. The privacy policy, also for hires through the NEAR AI Agent Market: ${base}/ui/#datenschutz
+- Privacy (GDPR): Le Space UG (haftungsbeschränkt) is the controller of what this API receives. A request's body (addresses, period, payer, logo, e-mail address, a proof of control with its signature and public key) is used for that answer only, never stored or logged${logos ? '; a logo sent with the free preview is kept encrypted for 24 hours, then deleted' : ''}${subs ? '; a subscription keeps chain, network, addresses, payer, logo, e-mail address and options encrypted until its last statement or the cancel link' : ''}${coins.length ? '; what is kept of a payment in a coin is above' : ''}${sales ? '; the operator is told of each paid request (what was bought, for which chain, the payment\'s network and price) and of the day\'s number of previews, without any personal data' : ''}. Logs hold method, path (without query), status and duration. The free web UI is an app without a server backend (a PWA): it computes in the browser and sends this server nothing from its form; only for Akash does the browser read through Le Space's CORS proxy at Cloudflare, which sees the Akash address and keeps nothing. The privacy policy, also for hires through the NEAR AI Agent Market: ${base}/ui/#datenschutz
 - Source (AGPL-3.0-or-later): ${source}
 `);
 	});
@@ -570,13 +590,33 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 		try {
 			res.locals.job = parseRequest(await withKeptLogo(req.body), { blocks });
 			if (res.locals.job.email && !mailer) throw new RequestError('email: this instance sends no mail; leave it out and take the files from the response');
+			// A proof of control is checked before anything is paid (#145): a challenge of this instance for exactly this
+			// account, chain, period and holder, signed by the account's key. On every try, the one without a payment too.
+			if (res.locals.job.proofs) res.locals.job.control = await control.verify(res.locals.job, controlDomain(req));
 			pricedAs(req, res, res.locals.job.document);
 			next();
 		} catch (e) {
-			if (e instanceof RequestError) refuse(res, e);
+			if (e instanceof ControlRefused) res.status(e.status).json({ error: e.message, code: e.code });
+			else if (e instanceof RequestError) refuse(res, e);
 			else next(e);
 		}
 	};
+
+	// The challenge for a proof of control (#145): free, for the body that is to be paid, a few per minute per IP.
+	// Nothing is kept: the challenge's nonce carries an HMAC under this instance's secret (control.js).
+	app.post('/eigenbeleg/challenge', express.json({ limit: BODY_WITH_LOGO }), perIp(previewLimit, 'too many challenges; try again in a minute'), async (req, res) => {
+		try {
+			const { control: _proofs, ...body } = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : { control: undefined };
+			const job = parseRequest(await withKeptLogo(body), { blocks });
+			res.json({
+				challenges: control.challenges(job, controlDomain(req)),
+				next: 'Sign each message with its account\'s key as `how` says, then send the same body to POST /eigenbeleg with "control": { "<account>": { "message": <the message, unchanged>, "signature": "…", "publicKey": "…" (NEAR) } }, before the challenge expires. The proof is checked before the 402; the statement prints it with a QR code to check it again.'
+			});
+		} catch (e) {
+			if (e instanceof RequestError) refuse(res, e);
+			else res.status(500).json({ error: 'internal error' });
+		}
+	});
 	/** @param {import('express').Response} res @param {unknown} e */
 	const failed = (res, e) =>
 		res.status(502).json({ error: `could not read the chain or the rates: ${redact(/** @type {Error} */ (e)?.message ?? e).slice(0, 200)}` });

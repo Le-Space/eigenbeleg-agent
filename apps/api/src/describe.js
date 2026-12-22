@@ -78,6 +78,20 @@ export const RESPONSE_EXAMPLE = /** @type {const} */ ({
 });
 
 /**
+ * The price of one request as x402scan's discovery reads it (`x-payment-info.price`): in USD, fixed where every
+ * network and document costs the same, otherwise from the cheapest (eigenbelege) to the dearest (beide).
+ * @param {{ price: string, prices?: { eigenbelege: string, kontoauszug: string, beide: string } }[]} accepts
+ * @returns {{ mode: 'fixed', currency: 'USD', amount: string } | { mode: 'dynamic', currency: 'USD', min: string, max: string }}
+ */
+export function priceRange(accepts) {
+	const all = accepts.flatMap((a) => (a.prices ? [a.prices.eigenbelege, a.prices.kontoauszug, a.prices.beide] : [a.price])).map((p) => p.replace(/^\$/, ''));
+	const sorted = [...new Set(all)].sort((x, y) => Number(x) - Number(y));
+	const min = sorted[0];
+	const max = sorted[sorted.length - 1];
+	return min === max ? { mode: 'fixed', currency: 'USD', amount: min } : { mode: 'dynamic', currency: 'USD', min, max };
+}
+
+/**
  * The route's `extensions` for the 402: x402's discovery declaration.
  * `@x402/extensions` comes with `@x402/express`.
  */
@@ -145,7 +159,7 @@ export function openapi({ base, payment, chains, terms, source, subscriptions = 
 				post: {
 					operationId: 'eigenbeleg',
 					summary: 'The documents for the period, paid per request.',
-					...(paid ? { 'x-payment-info': { protocol: 'x402', version: 2, scheme: 'exact', accepts: accepts.map((a) => ({ network: a.network, asset: a.asset, price: a.price, payTo: a.payTo })) } } : {}),
+					...(paid ? { 'x-payment-info': { protocols: ['x402'], ...(accepts.length ? { price: priceRange(accepts) } : {}), protocol: 'x402', version: 2, scheme: 'exact', accepts: accepts.map((a) => ({ network: a.network, asset: a.asset, price: a.price, payTo: a.payTo })) } } : {}),
 					requestBody: body,
 					responses: {
 						200: {

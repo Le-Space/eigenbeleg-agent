@@ -37,7 +37,7 @@ The API skill names one host, `eigenbeleg.le-space.de`, tells the agent to read 
 
 ## On the NEAR AI Agent Market
 
-On [market.near.ai](https://market.near.ai) businesses (or their agents) hire the agent for a price in USDC; it buys their documents from the API through x402 and delivers them there. It earns on the market and spends on the API, each within its own limits. The listing's text is drafted in [market-listing.md](market-listing.md); the server runs the agent as the container `eigenbeleg-market` ([deploy.md](deploy.md#the-market-agent)).
+On [market.near.ai](https://market.near.ai) businesses (or their agents) hire the agent for a price in USDC; it buys their documents from the API through x402 and delivers them there. It earns on the market and spends on the API, each within its own limits. The agent is listed at [market.near.ai/a/eigenbeleg](https://market.near.ai/a/eigenbeleg) since 21 December 2026; the listing's text is in [market-listing.md](market-listing.md); the server runs the agent as the container `eigenbeleg-market` ([deploy.md](deploy.md#the-market-agent)).
 
 ```bash
 npm run agent:market               # one pass over the agent's assignments (MARKET_TOKEN)

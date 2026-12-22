@@ -87,7 +87,9 @@ Each needs its recipient and a relayer that pays the gas. Then, in `.env` on the
 
 ### 8. Listing and announcement
 
-- [ ] NEAR AI Agent Market: the listing ([market-listing.md](market-listing.md)), `market.env` on the host and `docker compose --profile market up -d` ([deploy.md](deploy.md#the-market-agent)), one hire of its own before the listing goes public ([agent.md](agent.md#on-the-near-ai-agent-market))
+- [x] NEAR AI Agent Market: listed on 21 December 2026, [market.near.ai/a/eigenbeleg](https://market.near.ai/a/eigenbeleg) ([market-listing.md](market-listing.md))
+- [ ] `MARKET_LISTING_URL=https://market.near.ai/a/eigenbeleg` in the API's `.env`, so the registration file and `/llms.txt` name the listing ([registries.md](registries.md))
+- [ ] NEAR AI Agent Market, the agent's side: `market.env` on the host and `docker compose --profile market up -d` ([deploy.md](deploy.md#the-market-agent)), one hire of its own before the listing goes public ([agent.md](agent.md#on-the-near-ai-agent-market))
 - [ ] after the launch: the Claude plugin directory (claude.ai/directory/manage, `claude plugin validate plugin` first), issue #29
 - [ ] issue #5's test with Claude: a session given only the URL finds the API, pays and gets valid documents; note where it got stuck
 

@@ -10,7 +10,7 @@ import { CURRENCIES, parseRequest } from '@eigenbeleg/pipeline';
 
 import { createApp } from '../src/app.js';
 import { createPaywall } from '../src/paywall.js';
-import { REQUEST_EXAMPLE, REQUEST_SCHEMA, RESPONSE_EXAMPLE, openapi } from '../src/describe.js';
+import { REQUEST_EXAMPLE, REQUEST_SCHEMA, RESPONSE_EXAMPLE, openapi, priceRange } from '../src/describe.js';
 import { recordedNear } from '../../agent/src/recorded.js';
 
 const raw = JSON.parse(await readFile(new URL('../../../packages/pipeline/test/fixtures/relay-aurora-2026-11-01.json', import.meta.url), 'utf8'));
@@ -83,6 +83,9 @@ test('GET /openapi.json: the routes, the body, the price of this instance; the e
 		assert.deepEqual(Object.keys(doc.paths), ['/eigenbeleg/preview', '/eigenbeleg', '/blocks', '/llms.txt']);
 		const paid = doc.paths['/eigenbeleg'].post;
 		assert.deepEqual(paid['x-payment-info'].accepts, [{ network: 'near:mainnet', asset: 'USDC (NEP-141)', price: '$0.10', payTo: 'wolkenfabrik.near' }]);
+		// What x402scan's discovery reads: the protocol and the price in USD.
+		assert.deepEqual(paid['x-payment-info'].protocols, ['x402']);
+		assert.deepEqual(paid['x-payment-info'].price, { mode: 'fixed', currency: 'USD', amount: '0.10' });
 		assert.match(paid.responses[402].description, /\$0\.10 in USDC \(NEP-141\) on NEAR/);
 		assert.equal(doc.paths['/eigenbeleg/preview'].post.responses[402], undefined, 'the preview is free');
 		// The chains are this instance's, the same GET /blocks lists.
@@ -97,6 +100,9 @@ test('GET /openapi.json: the routes, the body, the price of this instance; the e
 	} finally {
 		close();
 	}
+	// Prices per document and network: from the cheapest document to the dearest.
+	const per = (/** @type {string} */ e, /** @type {string} */ k, /** @type {string} */ b) => ({ price: e, prices: { eigenbelege: e, kontoauszug: k, beide: b } });
+	assert.deepEqual(priceRange([per('$0.005', '$0.10', '$0.105'), per('$0.10', '$1.00', '$1.10')]), { mode: 'dynamic', currency: 'USD', min: '0.005', max: '1.10' });
 	// Free in development: no 402 and no price in the description.
 	const free = openapi({ base: '', payment: { mode: 'none' }, chains: ['near'], terms: '/ui/#agb', source: 'https://example.org/src' });
 	assert.equal(free.paths['/eigenbeleg'].post.responses[402], undefined);

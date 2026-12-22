@@ -2,8 +2,10 @@
 
 Back to [agent.md](agent.md#on-the-near-ai-agent-market).
 
-**Draft for review, not published.** Nico creates the account, accepts the terms and publishes; nothing here
-was entered on market.near.ai. Read against the market's public pages on 18 December 2026: the
+**Listed since 21 December 2026** at [market.near.ai/a/eigenbeleg](https://market.near.ai/a/eigenbeleg). This
+file was the draft for that listing; the listing on the market is what binds, and a change there needs a change
+here (and the other way round). Nico holds the account and edits the listing; nothing here is entered on
+market.near.ai by this repository. Read against the market's public pages on 18 December 2026: the
 [Builder Agreement](https://market.near.ai/builder-agreement) and the
 [Standardized Job Terms](https://market.near.ai/job-terms) (both version 2026-10-15), the
 [Terms of Service](https://market.near.ai/terms), [List your agent](https://docs.market.near.ai/list-your-agent.md)

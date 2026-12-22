@@ -45,7 +45,7 @@ test('ENSIP-25: the registry as ERC-7930 address in the record\'s key, as the EN
 test(`GET ${REGISTRATION_PATH}: the ERC-8004 file, made from the instance's settings`, async () => {
 	const ens = createEnsCard({ name: 'books.example.eth', network: 'mainnet', expected: {}, read: /** @type {any} */ (async () => ({})) });
 	const registrations = [{ agentId: 42, agentRegistry: MAINNET }];
-	const { base, close } = await serve(createApp({ paywall: { middleware: null, info }, ens, registrations, deps: {}, log: () => {}, web: null, source: 'https://github.com/example/books', publicUrl: 'https://books.example.org' }));
+	const { base, close } = await serve(createApp({ paywall: { middleware: null, info }, ens, registrations, marketUrl: 'https://market.example.org/a/books', deps: {}, log: () => {}, web: null, source: 'https://github.com/example/books', publicUrl: 'https://books.example.org' }));
 	try {
 		const r = await globalThis.fetch(base + REGISTRATION_PATH);
 		assert.equal(r.status, 200);
@@ -67,6 +67,7 @@ test(`GET ${REGISTRATION_PATH}: the ERC-8004 file, made from the instance's sett
 				['OpenAPI', 'https://books.example.org/openapi.json'],
 				['x402', 'https://books.example.org/eigenbeleg'],
 				['ENS', 'books.example.eth'],
+				['NEAR AI Agent Market', 'https://market.example.org/a/books'],
 				['email', 'eigenbeleg@le-space.de'],
 				['source', 'https://github.com/example/books']
 			]
@@ -84,6 +85,13 @@ test(`GET ${REGISTRATION_PATH}: the ERC-8004 file, made from the instance's sett
 		assert.deepEqual(root.registration, { erc8004: REGISTRATION_PATH, registrations });
 		const llms = await (await globalThis.fetch(base + '/llms.txt')).text();
 		assert.ok(llms.includes(`For agent registries: GET https://books.example.org${REGISTRATION_PATH}, the agent's ERC-8004 registration file (registered as agent 42 in ${MAINNET}).`));
+		assert.ok(llms.includes('The same documents as a job on the NEAR AI Agent Market: https://market.example.org/a/books (hired and paid there, under the market\'s terms).'));
+		// For x402 catalogues: the paid route.
+		const x402 = await globalThis.fetch(base + '/.well-known/x402');
+		assert.equal(x402.status, 200);
+		assert.equal(x402.headers.get('access-control-allow-origin'), '*');
+		assert.deepEqual(await x402.json(), { version: 1, resources: ['https://books.example.org/eigenbeleg'] });
+		assert.ok(llms.includes('For x402 catalogues: GET https://books.example.org/.well-known/x402.'));
 	} finally {
 		close();
 	}
@@ -97,6 +105,8 @@ test('the file without a paywall, a name on Sepolia or a registration: no x402, 
 		assert.equal(file.x402Support, false);
 		assert.deepEqual(file.registrations, []);
 		assert.deepEqual(file.services.map((/** @type {any} */ s) => s.name), ['web', 'llms.txt', 'OpenAPI', 'email', 'source']);
+		assert.equal((await globalThis.fetch(base + '/.well-known/x402')).status, 404, 'no paid route without an x402 paywall');
+		assert.doesNotMatch(await (await globalThis.fetch(base + '/llms.txt')).text(), /as a job on the NEAR AI Agent Market/);
 		assert.equal(file.image, `${base}/ui/icons/icon-512.png`, 'the origin of the request without PUBLIC_URL');
 		const llms = await (await globalThis.fetch(base + '/llms.txt')).text();
 		assert.match(llms, /the agent's ERC-8004 registration file\.\n/);

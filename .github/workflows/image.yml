@@ -24,6 +24,10 @@ on:
 permissions:
   contents: read
   packages: write
+  # build provenance (attest step below): an OIDC token for the Sigstore certificate, and the
+  # attestation stored on GitHub
+  id-token: write
+  attestations: write
 
 concurrency:
   group: image
@@ -53,7 +57,9 @@ jobs:
           echo "sha=${sha::12}" >> "$GITHUB_OUTPUT"
           # the commit's instant, for the footer's build stamp (never the build clock)
           echo "date=$(git show -s --format=%cI "$sha")" >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@v6
+      - name: Build and push
+        id: push
+        uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64
@@ -73,3 +79,14 @@ jobs:
             org.opencontainers.image.licenses=AGPL-3.0-or-later
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # Signed SLSA build provenance for the pushed digest: this workflow, this commit, built it.
+      # `gh attestation verify oci://ghcr.io/le-space/eigenbeleg-agent:main --owner Le-Space`
+      # checks it (docs/deploy.md, "Which code is live").
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.tags.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          # no artifact storage record: it would need one more permission (artifact-metadata)
+          create-storage-record: false

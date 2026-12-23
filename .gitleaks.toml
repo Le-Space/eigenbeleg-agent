@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# gitleaks configuration for .github/workflows/secrets.yml: the default rules, and one exception.
+#
+# Two tests prove that an Alchemy key never shows up in an answer or a log line, and use a made-up
+# key for it. gitleaks's generic-api-key rule takes that placeholder for a key. The exception
+# below lets exactly that string pass, for that rule, in exactly those two files – nothing else.
+# A new finding anywhere else fails the job: never widen this list for a real value, rotate it.
+
+title = "eigenbeleg-agent"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Made-up Alchemy key in the tests that check it never leaks"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+regexes = ['''^wolkenfabrik-test-key-0001$''']
+paths = [
+  '''^apps/api/test/api\.test\.js$''',
+  '''^packages/pipeline/test/evm\.test\.js$''',
+]

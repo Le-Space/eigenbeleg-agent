@@ -106,6 +106,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # deploy.yml attests the provenance of the image it builds
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/deploy.yml
     with:
       ref: ${{ needs.tag.outputs.tag }}

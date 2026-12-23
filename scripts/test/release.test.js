@@ -97,3 +97,25 @@ test('the workflows: a release tests before it tags, deploys the tag, and :stabl
 	assert.doesNotMatch(image, /\}\}:stable/);
 	assert.doesNotMatch(deploy, /^ {2}push:/m);
 });
+
+test('the workflows: every pushed image is attested, by a pinned action; gitleaks runs pinned by checksum', () => {
+	const deploy = read('.github/workflows/deploy.yml');
+	const image = read('.github/workflows/image.yml');
+	const release = read('.github/workflows/release.yml');
+	for (const [name, wf] of [['deploy.yml', deploy], ['image.yml', image]]) {
+		// the action by commit SHA, never by a moving tag
+		assert.match(wf, /uses: actions\/attest-build-provenance@[0-9a-f]{40} # v\d/, `${name} attests, pinned`);
+		assert.match(wf, /subject-digest: \$\{\{ steps\.push\.outputs\.digest \}\}/, `${name} attests the pushed digest`);
+		assert.match(wf, /id-token: write/, `${name} may sign`);
+		assert.match(wf, /attestations: write/, `${name} may store the attestation`);
+	}
+	// deploy.yml runs as release.yml's reusable workflow: the caller grants the same
+	assert.match(release, /^ {2}deploy:\n(?: {4}.*\n)*? {6}id-token: write\n {6}attestations: write$/m);
+	// the release image is attested before :stable moves to it
+	assert.ok(deploy.indexOf('Attest build provenance') < deploy.indexOf('Move :stable to it'));
+	const secrets = read('.github/workflows/secrets.yml');
+	assert.match(secrets, /GITLEAKS_SHA256: [0-9a-f]{64}$/m);
+	assert.match(secrets, /sha256sum -c -/);
+	assert.match(secrets, /--config \.gitleaks\.toml/);
+	assert.doesNotMatch(secrets, /secrets\./);
+});

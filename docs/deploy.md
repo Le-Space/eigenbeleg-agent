@@ -129,6 +129,47 @@ Until this is done the server still runs `:main` and every merge goes live. On t
 3. `docker compose --profile market pull && docker compose --profile market up -d`.
 4. See: `docker compose --profile market ps` shows `eigenbeleg` and `eigenbeleg-market` on `…:stable`, `eigenbeleg-market` healthy within a few minutes; `curl -s -H 'Accept: application/json' https://eigenbeleg.le-space.de/ | jq .version` names the release. From then on a merge to `main` changes nothing on the server.
 
+## Which code is live
+
+Anyone can check that the service is built from this repository by its own workflows, with nothing but `curl`, `git`, `docker` and the GitHub CLI (`gh attestation` needs a login, `gh auth login`). Every image the workflows push gets a signed [SLSA build provenance](https://slsa.dev/spec/v1.0/provenance) attestation ([`actions/attest-build-provenance`](https://github.com/actions/attest-build-provenance), signed through the public Sigstore instance, stored on GitHub and next to the image on ghcr.io): `deploy.yml` for `:vX.Y.Z` (which `:stable` points at), `image.yml` for `:main` and the per-commit tags. It binds the image's digest to the workflow, the run and the commit that built it.
+
+1. **What the service says it is:**
+
+   ```bash
+   curl -s -H 'Accept: application/json' https://eigenbeleg.le-space.de/ | jq '{version, commit, built}'
+   ```
+
+   `version` is `apps/api/package.json`, `commit` the commit the image was built from (the build argument `SOURCE_COMMIT`), `built` that commit's instant.
+2. **The release:** the tag `v<version>` names the same commit, and it is on `main`:
+
+   ```bash
+   git fetch --tags origin && git rev-parse 'v0.4.0^{commit}'    # = commit from step 1
+   ```
+
+   The [GitHub release](https://github.com/Le-Space/eigenbeleg-agent/releases) of that tag holds its changelog.
+3. **The image:** the digest of the release image, and that `:stable` is the same one:
+
+   ```bash
+   docker buildx imagetools inspect ghcr.io/le-space/eigenbeleg-agent:v0.4.0 | sed -n 's/^Digest: *//p'
+   docker buildx imagetools inspect ghcr.io/le-space/eigenbeleg-agent:stable | sed -n 's/^Digest: *//p'
+   ```
+
+4. **Who built it:**
+
+   ```bash
+   gh attestation verify oci://ghcr.io/le-space/eigenbeleg-agent:v0.4.0 --owner Le-Space \
+     --signer-workflow Le-Space/eigenbeleg-agent/.github/workflows/deploy.yml
+   ```
+
+   It fails unless the image's digest carries a valid attestation signed by `deploy.yml` in this repository (for `:main` or a per-commit tag: `image.yml`). With `--format json`, `jq '.[].verificationResult.signature.certificate | {sourceRepositoryRef, sourceRepositoryDigest, runInvocationURI}'` shows the ref, the commit and the run; the run's log shows the tag it checked out and the digest it pushed.
+
+Two limits, so nobody reads more into this than it says:
+
+- **The commit in the attestation is the one the run started from.** A hand-run `deploy.yml` from a tag attests exactly the tag's commit. A release starts on `main` and creates the commit `release: vX.Y.Z` during the run, so its attestation names `refs/heads/main` and the commit before it; `git diff --stat <that commit> v0.4.0` shows only `CHANGELOG.md`, `package-lock.json` and the `apps/*/package.json` versions. `image.yml` attests `main`'s head when it started, normally the commit whose tests passed.
+- **That the server runs this digest, only the host can show:** `docker inspect --format '{{index .RepoDigests 0}}' eigenbeleg` there. From outside, `GET /` names the commit; the attestation proves which workflow built the image for it. Builds on Le Space's runner on Aleph are attested too; the attestation records a self-hosted runner, so `--deny-self-hosted-runners` refuses them.
+
+Secrets: [`secrets.yml`](../.github/workflows/secrets.yml) runs [gitleaks](https://github.com/gitleaks/gitleaks) over the whole history on every pull request and every push to `main`; [`.gitleaks.toml`](../.gitleaks.toml) lets one made-up test key pass in two test files, nothing else.
+
 ## The market agent
 
 The agent on the NEAR AI Agent Market ([agent.md](agent.md#on-the-near-ai-agent-market)) runs from the same image as a second container, `eigenbeleg-market`, in the same `compose.yaml`. It is off unless asked for: a plain `docker compose up -d` leaves it out.

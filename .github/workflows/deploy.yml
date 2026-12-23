@@ -114,6 +114,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # build provenance for a new image (attest step below); release.yml grants the same
+      id-token: write
+      attestations: write
     env:
       TAG: ${{ needs.tag.outputs.tag }}
     steps:
@@ -142,6 +145,7 @@ jobs:
             exit 1
           fi
       - name: Build and push the release image
+        id: push
         if: needs.tag.outputs.built != 'true'
         uses: docker/build-push-action@v6
         with:
@@ -162,6 +166,19 @@ jobs:
             org.opencontainers.image.licenses=AGPL-3.0-or-later
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # Signed SLSA build provenance for the image just built, before it becomes :stable. An image
+      # that was out already (going back) was attested when it was built; it is not attested again.
+      # `gh attestation verify oci://ghcr.io/le-space/eigenbeleg-agent:vX.Y.Z --owner Le-Space`
+      # checks it (docs/deploy.md, "Which code is live").
+      - name: Attest build provenance
+        if: needs.tag.outputs.built != 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.tags.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          # no artifact storage record: it would need one more permission (artifact-metadata)
+          create-storage-record: false
       - name: Move :stable to it
         env:
           IMAGE: ${{ steps.tags.outputs.image }}

@@ -9,6 +9,10 @@ dates that section and deploys it.
 
 ## [Unreleased]
 
+### Added
+
+- **Build provenance and secret scanning.** `deploy.yml` (release images, `:stable`) and `image.yml` (`:main`) attest every image they push with a signed SLSA build provenance (`actions/attest-build-provenance`); `gh attestation verify oci://ghcr.io/le-space/eigenbeleg-agent:vX.Y.Z --owner Le-Space` checks it, and [docs/deploy.md](docs/deploy.md#which-code-is-live) shows how `GET /`, the tag, the image digest and the attestation fit together. `secrets.yml` runs gitleaks over the whole history on every pull request and push to `main`.
+
 ### Changed
 
 - **Only a release goes live** (#71). A merge to `main` still publishes `ghcr.io/le-space/eigenbeleg-agent:main`, but the server now runs `:stable`, which only a release moves. `release.yml`, started by hand with `patch` / `minor` / `major` (or a version), runs the tests, raises the version of `apps/*` (API, page, agent, CLI) together, dates this changelog, tags `vX.Y.Z`, creates the GitHub release and calls `deploy.yml`: the image `:vX.Y.Z`, and `:stable` moved to it. `deploy.yml` by hand from an older tag is the way back. `deploy/compose.yaml` runs `:stable` for both `eigenbeleg` and `eigenbeleg-market`; `EIGENBELEG_TAG` holds a version.

@@ -15,6 +15,7 @@ import { createEnsCard, ensRoute, expectedRecords, hederaEnsNames } from './ens-
 import { DEV_TESTNET_FLAG, isProduction } from './release.js';
 import { join } from 'node:path';
 import { createLogoStore, startLogoSweep } from './logos.js';
+import { keepSecret, redact } from './redact.js';
 import { createStore, startScheduler } from './subscriptions.js';
 
 // A .env next to the repository root, if there is one (no dependency for it).
@@ -28,6 +29,8 @@ try {
 }
 
 const env = process.env;
+// Keys, private keys and keyed URLs never reach a log line or an answer (redact.js), wherever an error names them.
+keepSecret(...Object.entries(env).filter(([k]) => /KEY|SECRET|TOKEN|PASSWORD|RPC|SMTP_URL/.test(k)).map(([, v]) => v));
 // Per network, from the environment: PRICE_EIP155_1 is the price on eip155:1, EVM_RPC_EIP155_8453 its RPC.
 const perNetwork = (/** @type {string} */ prefix) =>
 	Object.fromEntries(
@@ -71,6 +74,8 @@ const paywall = await createPaywall({
 	payToEvm: env.PAY_TO_EVM,
 	evmRelayerKey: env.EVM_RELAYER_KEY,
 	evmRpcUrls: perNetwork('EVM_RPC_'),
+	// The relayer's own Alchemy key (EVM_RELAYER_ALCHEMY_KEY), apart from the reads' ALCHEMY_KEY; else that one.
+	evmRelayerAlchemyKey: env.EVM_RELAYER_ALCHEMY_KEY || undefined,
 	alchemyKey: env.ALCHEMY_KEY,
 	// hedera:mainnet in PAY_NETWORKS: USDC to HEDERA_PAY_TO through a hosted facilitator. With the ledger on
 	// mainnet (HEDERA_LEDGER_NETWORK=mainnet) each sale is written there, without the payer.
@@ -99,7 +104,7 @@ const paywall = await createPaywall({
 			}
 		: undefined
 }).catch((/** @type {Error} */ e) => {
-	console.error(`eigenbeleg API not started: ${e.message}`);
+	console.error(`eigenbeleg API not started: ${redact(e)}`);
 	process.exit(1);
 });
 // The agent's books on Hedera (hedera-ledger.js): with HEDERA_AGENT_ACCOUNT_ID and HEDERA_LEDGER_TOPIC_ID
@@ -131,7 +136,7 @@ try {
 		testnetLedger = createHederaLedger({ network: 'hedera:testnet', accountId: env.TESTNET_HEDERA_AGENT_ACCOUNT_ID ?? '', topicId: env.TESTNET_HEDERA_LEDGER_TOPIC_ID ?? '', key: env.TESTNET_HEDERA_AGENT_KEY || undefined, keyType: env.TESTNET_HEDERA_AGENT_KEY_TYPE, nameOf: testnetNames(), checkInput: /** @type {any} */ (checkInput) });
 	}
 } catch (e) {
-	console.error(`eigenbeleg API not started: ${/** @type {Error} */ (e).message}`);
+	console.error(`eigenbeleg API not started: ${redact(e)}`);
 	process.exit(1);
 }
 // The test route's books: the ledger itself on testnet, else those kept beside the mainnet ledger.
@@ -156,7 +161,7 @@ try {
 		}
 	}
 } catch (e) {
-	console.error(`eigenbeleg API not started: ${/** @type {Error} */ (e).message}`);
+	console.error(`eigenbeleg API not started: ${redact(e)}`);
 	process.exit(1);
 }
 // The test route (POST /testnet/eigenbeleg): testnet data for testnet money, beside the main
@@ -170,7 +175,7 @@ const testnet = await createTestnetPaywall({
 	hedera: { payTo: env.TESTNET_HEDERA_PAY_TO || undefined, facilitatorUrl: env.TESTNET_HEDERA_FACILITATOR_URL || undefined, hbarPerUsd: env.TESTNET_HEDERA_HBAR_PER_USD || undefined, onSettled: testBooks ? (sale) => recordSale(/** @type {any} */ (testBooks), rateInput, sale) : undefined },
 	timeoutSeconds: env.PAY_TIMEOUT_SECONDS ? Number(env.PAY_TIMEOUT_SECONDS) : undefined
 }).catch((/** @type {Error} */ e) => {
-	console.error(`eigenbeleg API not started: ${e.message}`);
+	console.error(`eigenbeleg API not started: ${redact(e)}`);
 	process.exit(1);
 });
 // The files by mail, when a request asks: SMTP_URL and MAIL_FROM; without them the API offers no mail.
@@ -204,7 +209,7 @@ try {
 		ens = createEnsCard({ name: env.ENS_NAME, network: /** @type {any} */ (ensNetwork), rpcUrl: env.ENS_RPC_URL || undefined, expected: expectedRecords({ publicUrl: env.PUBLIC_URL, offers, ledger: Boolean(ledger), route, registrations }) });
 	}
 } catch (e) {
-	console.error(`eigenbeleg API not started: ${/** @type {Error} */ (e).message}`);
+	console.error(`eigenbeleg API not started: ${redact(e)}`);
 	process.exit(1);
 }
 const app = createApp({ paywall, testnet, ledger, testnetLedger, ens, registrations, marketUrl, videoUrl: env.HACKATHON_VIDEO_URL || undefined, filmDir: env.HACKATHON_FILM_DIR || undefined, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos });

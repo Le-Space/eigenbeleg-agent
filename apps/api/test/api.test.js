@@ -1174,3 +1174,28 @@ test('the demo film from HACKATHON_FILM_DIR: served by this instance with byte r
 		close();
 	}
 });
+
+test('an error that names a keyed URL: neither the answer nor the log carries the key', async () => {
+	const key = 'Zx9TestKeyNotReal0123456789abcd';
+	const keyed = `HTTP request failed. URL: https://eth-mainnet.g.alchemy.com/v2/${key}`;
+	const lines = [];
+	// A read that fails (the free preview answers 502 with the reason), and a bug behind the paywall (500, logged).
+	const broken = { ...deps, fetch: async () => { throw new Error(keyed); } };
+	const failing = (/** @type {any} */ _req, /** @type {any} */ _res, /** @type {any} */ next) => next(new Error(keyed));
+	const { base, close } = await serve(createApp({ paywall: { middleware: failing, info: { mode: 'near' } }, deps: broken, log: (l) => lines.push(l), web: null }));
+	try {
+		const { payer: _payer, number: _number, ...free } = job;
+		const preview = await globalThis.fetch(`${base}/eigenbeleg/preview`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(free) });
+		const previewText = await preview.text();
+		assert.equal(preview.status, 502, previewText);
+		assert.ok(!previewText.includes(key), previewText);
+		assert.ok(previewText.includes('[redacted]'), previewText);
+		const paid = await post(base, job);
+		assert.equal(paid.status, 500);
+		assert.ok(!(await paid.text()).includes(key));
+		assert.ok(lines.some((l) => l.includes('internal error') && l.includes('/v2/[redacted]')), lines.join('\n'));
+		assert.ok(!lines.join('\n').includes(key), 'no key in the log');
+	} finally {
+		close();
+	}
+});

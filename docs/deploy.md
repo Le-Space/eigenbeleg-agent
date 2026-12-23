@@ -62,7 +62,8 @@ The API keeps nothing beyond the request, except what it was asked to keep: a su
 | `PRICE_SUBSCRIPTION` | the year's price on `POST /eigenbeleg/subscribe`; default twelve times `PRICE` (per network: `PRICE_SUBSCRIPTION_EIP155_1` etc.). The route per months is always months × `PRICE` | no |
 | `PAY_TO_EVM` | the 0x address that receives the USDC on Base and Ethereum | no |
 | `EVM_RELAYER_KEY` | 0x private key of the account that submits the payer's EIP-3009 transfer on Base and Ethereum and pays its gas (a little ETH on each) | **yes** |
-| `EVM_RPC_EIP155_8453`, `EVM_RPC_EIP155_1` | an RPC per EVM network; else Alchemy with `ALCHEMY_KEY`, else the chain's public RPC | no |
+| `EVM_RPC_EIP155_8453`, `EVM_RPC_EIP155_1`, `EVM_RPC_EIP155_314` | the relayer's RPC per EVM network; else Alchemy with `EVM_RELAYER_ALCHEMY_KEY`, else with `ALCHEMY_KEY`, else the chain's public RPC | no |
+| `EVM_RELAYER_ALCHEMY_KEY` | optional: the relayer's own Alchemy key (Base and Ethereum), apart from the reads' `ALCHEMY_KEY`, so payments and reads do not share one key or quota. Without it the relayer uses `ALCHEMY_KEY` | **yes** |
 | `PAY_TIMEOUT_SECONDS` | how far ahead a signed payment may expire (default 300; browser wallets such as Meteor sign 200 blocks ahead) | no |
 | `PAY_TO` | the NEAR account that receives the USDC; it must be registered with the USDC contract (`storage_deposit`) | no |
 | `RELAYER_ACCOUNT_ID` | the NEAR account that submits the payer's signed delegate action and pays its gas; needs a little NEAR | no |

@@ -18,6 +18,7 @@
 import { x402Client, wrapFetchWithPayment } from '@x402/fetch';
 import { toClientEvmSigner } from '@x402/evm';
 import { ExactEvmScheme } from '@x402/evm/exact/client';
+import { redact } from './redact.js';
 
 /** Base Sepolia, and its test USDC (Circle). */
 export const BASE_SEPOLIA = 'eip155:84532';
@@ -127,7 +128,7 @@ export async function createRateInput({ key, sources = ['stablecoingateways', 'f
 				} catch (e) {
 					// No answer with a settlement: nothing was charged (the client pays only after a 402),
 					// unless the call broke after the payment was sent; the log says which source.
-					log(`rate input: ${name} failed (${/** @type {Error} */ (e).message.slice(0, 160)})`);
+					log(`rate input: ${name} failed (${redact(e).slice(0, 160)})`);
 					if (asked) return null;
 					continue;
 				}
@@ -264,7 +265,7 @@ export function dayCache(input, { recall, now = () => new Date(), log = console.
 								log(`rate input: the rate of ${found.fx.date} (${found.fx.tx}) is read from the ledger, not bought again`);
 							}
 						},
-						(e) => log(`rate input: the ledger could not be read for the last rate (${String(e?.message ?? e).slice(0, 160)}); buying`)
+						(e) => log(`rate input: the ledger could not be read for the last rate (${redact(e?.message ?? e).slice(0, 160)}); buying`)
 					)
 				: Promise.resolve();
 			await recalled;

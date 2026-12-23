@@ -134,6 +134,9 @@ const canonical = (v) =>
 export const requestHash = (txid, body) => createHash('sha256').update(`${txid}\n${canonical(body)}`).digest('hex');
 
 /** Why a payment is not taken, as the 402 says it. */
+/** The refusal of a payment that did not pass the payment step. */
+export const NOT_JUDGED = 'onchain_not_judged: this payment did not pass the payment step';
+
 export const REASONS = Object.freeze({
 	no_payment: 'the payment carries neither a signed transaction (payload.transaction, hex) nor a txid (payload.txid)',
 	no_payment_yet: 'nothing that covers the price has arrived at the address of this request yet',
@@ -625,7 +628,7 @@ export function createOnchain({ network, payTo, xpub, orders = memoryOrders(), g
 		async verify(payload) {
 			const p = payload?.payload ?? {};
 			// The 402 carries the reason as its `error`: a code, then the sentence.
-			if (p.stamp !== stamp) return { isValid: false, invalidReason: 'onchain_not_judged: this payment did not pass the payment step' };
+			if (p.stamp !== stamp) return { isValid: false, invalidReason: NOT_JUDGED };
 			if (p.verdict !== 'ok') return { isValid: false, invalidReason: `onchain_${p.verdict}: ${/** @type {Record<string, string>} */ (REASONS)[p.verdict] ?? 'refused'}` };
 			return { isValid: true };
 		},

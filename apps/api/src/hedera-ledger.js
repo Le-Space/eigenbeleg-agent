@@ -29,6 +29,7 @@
 // summed apart from the account's assets. A sale's entry can carry its value in USD and in euros
 // at the rate bought for it (`usd`, `eur`, `fx`); with a rate bought once per fixing, several sales
 // name the same purchase, and each input says how many (`usedBy`).
+import { redact } from './redact.js';
 
 /** The message format's version. */
 export const LEDGER_VERSION = 1;
@@ -292,7 +293,7 @@ export function createHederaLedger({ accountId, topicId, key, keyType, network =
 				cache = null;
 				return id ?? null;
 			} catch (e) {
-				log(`hedera ledger: the entry for ${mirrorTxId(entry.tx)} was not written (${/** @type {Error} */ (e).message})`);
+				log(`hedera ledger: the entry for ${mirrorTxId(entry.tx)} was not written (${redact(e)})`);
 				return null;
 			}
 		},

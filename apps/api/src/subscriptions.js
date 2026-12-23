@@ -22,6 +22,7 @@ import { join } from 'node:path';
 
 import { RequestError, generate, isUsageStatement, issuerLogoImage, parseRequest } from '@eigenbeleg/pipeline';
 import { composeMail } from './mail.js';
+import { redact } from './redact.js';
 
 /** How many months a subscription buys by default, and at most: a year. */
 export const MONTHS = 12;
@@ -218,7 +219,7 @@ export async function runDue({ store, deps, mailer, log = () => {}, now, source 
 			result.made.push(s.id);
 			log(`${at.toISOString()} subscription ${s.id}: ${s.nextMonth} sent${next.monthsLeft <= 0 ? ', last one; deleted' : ''}`);
 		} catch (e) {
-			const message = String(/** @type {Error} */ (e)?.message ?? e).slice(0, 200);
+			const message = redact(/** @type {Error} */ (e)?.message ?? e).slice(0, 200);
 			const failing = { ...s, failingSince: s.failingSince ?? at.toISOString() };
 			if (!failing.reported && at.getTime() - Date.parse(failing.failingSince) >= REPORT_AFTER_MS) {
 				try {

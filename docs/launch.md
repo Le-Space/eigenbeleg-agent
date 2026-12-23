@@ -41,7 +41,7 @@ Each needs its recipient and a relayer that pays the gas. Then, in `.env` on the
 - [ ] **NEAR:** `PAY_TO` = the mainnet account that receives the USDC; it is registered with the USDC contract `17208628f84f5d6ad33f0da3bbbeb27ffcb398eac501a31bd6ad2011e36133a1` (`storage_deposit`)
 - [ ] **NEAR:** `RELAYER_ACCOUNT_ID` = a mainnet account with a little NEAR for gas (a few NEAR last for many payments); its key as `RELAYER_SECRET_KEY` in `.env`, or its near-cli key file mounted read-only (`compose.yaml`, `NEAR_CREDENTIALS_DIR`). Relayer and recipient may be one account; two is safer (the hot key then holds no income)
 - [ ] **Base / Ethereum:** `PAY_TO_EVM` = the 0x address that receives the USDC (ideally a hardware or multisig wallet; it never signs here)
-- [ ] **Base / Ethereum:** `EVM_RELAYER_KEY` = the key of a separate hot account holding only gas ETH on each network used; `ALCHEMY_KEY` or `EVM_RPC_EIP155_*` for a reliable RPC
+- [ ] **Base / Ethereum:** `EVM_RELAYER_KEY` = the key of a separate hot account holding only gas ETH on each network used; `EVM_RELAYER_ALCHEMY_KEY` (the relayer's own key, apart from the reads' `ALCHEMY_KEY`) or `EVM_RPC_EIP155_*` for a reliable RPC
 - [ ] `TRUST_PROXY` set for Caddy (so the 402 names the `https://` URL); `PUBLIC_URL=https://eigenbeleg.le-space.de`
 - [ ] `SOURCE_URL` is the Le-Space repository
 - [ ] the data volume belongs to the API's user: `docker exec eigenbeleg ls -ld /var/lib/eigenbeleg` shows `node node`. A volume created by an image before this check (root) needs, once: `chown 1000:1000 /var/lib/docker/volumes/deploy_subscriptions/_data`. Otherwise subscriptions, logos and DOI orders fail with EACCES (a 500)

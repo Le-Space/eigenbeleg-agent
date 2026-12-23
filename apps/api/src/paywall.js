@@ -47,9 +47,67 @@ import { coinPriceFor, documentOf, perDocument, priceFor, timesMonths } from '@e
 
 import { nearSecretKey } from './keys.js';
 import { checkOnchain, checkPayments } from './release.js';
-import { coinsOff, createOnchain } from './onchain.js';
+import { NOT_JUDGED, REASONS, coinsOff, createOnchain } from './onchain.js';
 import { MONTHS, MONTH_CHOICES, ROUTE as SUBSCRIBE_ROUTE, routeFor } from './subscriptions.js';
 import { discoveryExtensions } from './describe.js';
+import { keepSecret, redact, redactError } from './redact.js';
+
+/** What a payer reads when a settlement fails: a fixed text, the details go to the server log only. */
+export const SETTLE_FAILED = 'the payment could not be settled; details are in the server log';
+/** What a payer reads when a payment cannot be verified: a fixed text, as above. */
+export const VERIFY_FAILED = 'the payment could not be verified; details are in the server log';
+/** An x402 reason code (snake_case); anything else is replaced, it might be an error's text. */
+const REASON_CODE = /^[a-z][a-z0-9_]{0,79}$/;
+/** The refusals of a payment in a chain's own coin (onchain.js): fixed texts of this server, kept. */
+const ONCHAIN_REASONS = new Set([NOT_JUDGED, ...Object.entries(REASONS).map(([k, v]) => `onchain_${k}: ${v}`)]);
+/** @param {unknown} r */
+const isReason = (r) => typeof r === 'string' && (REASON_CODE.test(r) || ONCHAIN_REASONS.has(r));
+
+/**
+ * A facilitator whose answers carry no error text to the payer. x402 copies `errorMessage` /
+ * `invalidMessage` (and, for a thrown error, its message) into the 402's body and the
+ * PAYMENT-RESPONSE header; those texts come from RPC clients and remote facilitators and may name
+ * a URL with a key. Here they become fixed texts, a reason code stays only where it is one, and
+ * the details go to `log`, without keys (redact.js).
+ * @param {any} f a facilitator client: verify, settle, getSupported
+ * @param {(line: string) => void} log
+ */
+export function guardFacilitator(f, log) {
+	const stamp = () => new Date().toISOString();
+	return {
+		verify: async (/** @type {any} */ payload, /** @type {any} */ req) => {
+			try {
+				const r = await f.verify(payload, req);
+				if (r?.isValid || (r?.invalidMessage === undefined && (r?.invalidReason === undefined || isReason(r.invalidReason)))) return r;
+				log(`${stamp()} x402 verify refused on ${req?.network}: ${redact(r.invalidReason)}${r.invalidMessage ? `: ${redact(r.invalidMessage)}` : ''}`.slice(0, 600));
+				return { ...r, invalidReason: isReason(r.invalidReason) ? r.invalidReason : 'unexpected_verify_error', invalidMessage: VERIFY_FAILED };
+			} catch (e) {
+				log(`${stamp()} x402 verify failed on ${req?.network}: ${redactError(e, 600)}`);
+				return { isValid: false, invalidReason: 'unexpected_verify_error', invalidMessage: VERIFY_FAILED };
+			}
+		},
+		settle: async (/** @type {any} */ payload, /** @type {any} */ req) => {
+			try {
+				const r = await f.settle(payload, req);
+				if (r?.success) return r.errorMessage === undefined ? r : { ...r, errorMessage: undefined };
+				log(`${stamp()} x402 settle failed on ${req?.network}: ${redact(r?.errorReason)}${r?.errorMessage ? `: ${redact(r.errorMessage)}` : ''}`.slice(0, 600));
+				return { ...r, success: false, errorReason: isReason(r?.errorReason) ? r.errorReason : 'unexpected_settle_error', errorMessage: SETTLE_FAILED };
+			} catch (e) {
+				log(`${stamp()} x402 settle failed on ${req?.network}: ${redactError(e, 600)}`);
+				// A thrown SettleError may still name the transaction; keep it (a hash), so the payer can look it up.
+				const ex = /** @type {any} */ (e);
+				return { success: false, errorReason: 'unexpected_settle_error', errorMessage: SETTLE_FAILED, transaction: typeof ex?.transaction === 'string' ? ex.transaction : '', network: req?.network, ...(typeof ex?.payer === 'string' ? { payer: ex.payer } : {}) };
+			}
+		},
+		getSupported: async () => {
+			try {
+				return await f.getSupported();
+			} catch (e) {
+				throw new Error(redact(e));
+			}
+		}
+	};
+}
 
 export const ROUTE = 'POST /eigenbeleg';
 export const DESCRIPTION = 'Eigenbeleg (PDF/A + CSV) for the payments of own blockchain addresses in a period';
@@ -131,8 +189,11 @@ export const HEDERA_MAINNET_FACILITATOR = 'https://api.blocky402.com';
  * @param {string} [c.rpcUrl] a NEAR RPC instead of the default
  * @param {string} [c.payToEvm] the 0x address that receives the USDC on Base and Ethereum
  * @param {string} [c.evmRelayerKey] 0x private key of the account that submits EIP-3009 transfers and pays their gas
- * @param {Record<string, string>} [c.evmRpcUrls] per EVM network, an RPC URL; else Alchemy with alchemyKey, else the chain's public RPC
- * @param {string} [c.alchemyKey]
+ * @param {Record<string, string>} [c.evmRpcUrls] per EVM network, the relayer's RPC URL; else Alchemy with evmRelayerAlchemyKey,
+ *   else with alchemyKey, else the chain's public RPC
+ * @param {string} [c.evmRelayerAlchemyKey] EVM_RELAYER_ALCHEMY_KEY: the relayer's own Alchemy key, apart from the reads' ALCHEMY_KEY
+ * @param {string} [c.alchemyKey] ALCHEMY_KEY, the reads' key; the relayer's only where it has none of its own
+ * @param {(line: string) => void} [c.log] where a failed verification or settlement is told, without keys; default stdout
  * @param {number} [c.timeoutSeconds] how far ahead the payer's signed payment may expire; browser wallets sign with up to 200 NEAR blocks
  * @param {string} [c.pingApiKey]
  * @param {string} [c.pingUrl]
@@ -164,6 +225,8 @@ export const HEDERA_MAINNET_FACILITATOR = 'https://api.blocky402.com';
  * @returns {Promise<{ middleware: import('express').RequestHandler | null, info: Record<string, unknown>, step?: import('express').RequestHandler }>}
  */
 export async function createPaywall(c) {
+	keepSecret(c.alchemyKey, c.evmRelayerAlchemyKey, c.rpcUrl, ...Object.values(c.evmRpcUrls ?? {}), c.hedera?.apiKey, c.pingApiKey);
+	const log = c.log ?? ((/** @type {string} */ l) => console.log(l));
 	const given = c.networks?.length ? c.networks : c.network ? [c.network] : [];
 	const rpcUrls = [c.rpcUrl, ...Object.values(c.evmRpcUrls ?? {})].filter((u) => typeof u === 'string' && u !== '');
 	checkPayments({ production: !!c.production, allowTestnet: !!c.allowTestnet, mode: c.mode, networks: c.mode === 'ping' ? [] : given, rpcUrls: /** @type {string[]} */ (rpcUrls) });
@@ -259,7 +322,7 @@ export async function createPaywall(c) {
 		hosted[HEDERA_MAINNET] = url;
 	}
 
-	const server = new x402ResourceServer(facilitators);
+	const server = new x402ResourceServer(facilitators.map((f) => guardFacilitator(f, log)));
 	for (const [network, scheme] of schemes) server.register(/** @type {any} */ (network), scheme);
 	if (c.hedera?.onSettled && hosted[HEDERA_MAINNET]) {
 		const onSettled = c.hedera.onSettled;
@@ -294,7 +357,8 @@ export async function createPaywall(c) {
 		for (const network of evm) {
 			const meta = /** @type {{ chain: 'base' | 'mainnet' | 'filecoin', alchemy?: string, token?: typeof USDFC }} */ (NETWORKS[/** @type {'eip155:8453' | 'eip155:1' | 'eip155:314'} */ (network)]);
 			const chain = chains[meta.chain];
-			const rpc = c.evmRpcUrls?.[network] ?? (c.alchemyKey && meta.alchemy ? `https://${meta.alchemy}.g.alchemy.com/v2/${c.alchemyKey}` : undefined);
+			const relayerAlchemyKey = c.evmRelayerAlchemyKey || c.alchemyKey;
+			const rpc = c.evmRpcUrls?.[network] ?? (relayerAlchemyKey && meta.alchemy ? `https://${meta.alchemy}.g.alchemy.com/v2/${relayerAlchemyKey}` : undefined);
 			const client = createWalletClient({ account, chain, transport: http(rpc) }).extend(publicActions);
 			const signer = toFacilitatorEvmSigner(/** @type {any} */ (client));
 			facilitator.register(/** @type {any} */ (network), new EvmFacilitatorScheme(signer));
@@ -432,6 +496,7 @@ export function usdOf(asset, amount, hbarPerUsd) {
  * @param {string} [c.relayerKey] TESTNET_RELAYER_SECRET_KEY; else read from the near-cli keychain
  * @param {string} [c.rpcUrl] TESTNET_NEAR_RPC_URL: a NEAR testnet RPC instead of the default
  * @param {number} [c.timeoutSeconds]
+ * @param {(line: string) => void} [c.log] where a failed verification or settlement is told, without keys; default stdout
  * @param {object} [c.hedera] Hedera testnet beside (or instead of) NEAR testnet
  * @param {string} [c.hedera.payTo] TESTNET_HEDERA_PAY_TO: the Hedera testnet account (0.0.x) that is paid
  * @param {string} [c.hedera.facilitatorUrl] TESTNET_HEDERA_FACILITATOR_URL; default Blocky402's testnet
@@ -444,6 +509,8 @@ export function usdOf(asset, amount, hbarPerUsd) {
 export async function createTestnetPaywall(c) {
 	const hedera = c.hedera?.payTo ? c.hedera : null;
 	if (!c.payTo && !hedera) return null;
+	keepSecret(c.rpcUrl);
+	const log = c.log ?? ((/** @type {string} */ l) => console.log(l));
 	const timeout = c.timeoutSeconds ?? 300;
 	/** @type {any[]} */
 	const facilitators = [];
@@ -495,7 +562,7 @@ export async function createTestnetPaywall(c) {
 		}
 	}
 
-	const server = new x402ResourceServer(facilitators);
+	const server = new x402ResourceServer(facilitators.map((f) => guardFacilitator(f, log)));
 	if (hedera?.onSettled) {
 		const onSettled = hedera.onSettled;
 		// After the money moved: tell the ledger, and do not make the payer wait for it.

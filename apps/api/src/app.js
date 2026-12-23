@@ -38,6 +38,7 @@ import { ledgerHtml } from './hedera-ledger.js';
 import { hackathonCsp, hackathonHtml } from './hackathon-page.js';
 import { REGISTRATION_PATH, agentRegistration } from './agent-registration.js';
 import { MONTHS, cancelUrl, dueDate, newSubscription, subscriptionJob, tokenMatches } from './subscriptions.js';
+import { redact, redactError } from './redact.js';
 
 /** The preview image of GET /hackathon, read once. */
 const OG_PNG = readFileSync(new URL('../static/og.png', import.meta.url));
@@ -372,13 +373,13 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 	// With a ledger on mainnet, the test route's books are kept beside it (testnetLedger): GET /ledger shows
 	// both, the mainnet books first; /ledger.json is the mainnet books and names the others under `testnet`.
 	const testBooks = ledger?.info.network === 'hedera:testnet' ? ledger : testnetLedger;
-	const settle = (/** @type {{ read: () => Promise<any> }} */ l) => l.read().then((v) => ({ v }), (/** @type {Error} */ e) => ({ e: e.message }));
+	const settle = (/** @type {{ read: () => Promise<any> }} */ l) => l.read().then((v) => ({ v }), (/** @type {Error} */ e) => ({ e: redact(e) }));
 	const ledgerRead = async (/** @type {any} */ books, /** @type {import('express').Response} */ res, /** @type {(l: any) => void} */ answer) => {
 		if (!books) return void res.status(404).json({ error: 'this instance keeps no ledger on Hedera' });
 		try {
 			answer(await books.read());
 		} catch (e) {
-			res.status(502).json({ error: `the ledger could not be read: ${/** @type {Error} */ (e).message}` });
+			res.status(502).json({ error: `the ledger could not be read: ${redact(e)}` });
 		}
 	};
 	const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -405,7 +406,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 		try {
 			res.json({ what: ENS_WHAT, ...(await ens.read()) });
 		} catch (e) {
-			res.status(502).json({ error: /** @type {Error} */ (e).message, ...ens.info });
+			res.status(502).json({ error: redact(e), ...ens.info });
 		}
 	});
 	// Its preview image for Open Graph and X (static/og.png, 1200×630): no cookies, cached a day.
@@ -426,7 +427,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 	}
 	// One page for the hackathon (hackathon-page.js): the name, the books, how to pay, video, source.
 	app.get('/hackathon', async (req, res) => {
-		const [card, books] = await Promise.all([ens ? ens.read().then((v) => ({ v }), (/** @type {Error} */ e) => ({ e: e.message })) : null, testBooks ? settle(testBooks) : null]);
+		const [card, books] = await Promise.all([ens ? ens.read().then((v) => ({ v }), (/** @type {Error} */ e) => ({ e: redact(e) })) : null, testBooks ? settle(testBooks) : null]);
 		const film = filmOf();
 		res.setHeader('Content-Security-Policy', hackathonCsp(videoUrl, film));
 		res.type('html').send(hackathonHtml({ base: origin(req, publicUrl), source, videoUrl, film, ens: /** @type {any} */ (card)?.v ?? null, ensError: /** @type {any} */ (card)?.e, ledger: /** @type {any} */ (books)?.v ?? null, ledgerError: /** @type {any} */ (books)?.e, ledgerJson: testnetLedger ? '/testnet/ledger.json' : '/ledger.json', offers: /** @type {any[]} */ (testnet?.info.accepts ?? []) }));
@@ -502,7 +503,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 		const s = newSubscription(res.locals.subJob, { now: deps.now?.() ?? new Date(), origin: origin(req, publicUrl), months: res.locals.months });
 		res.on('finish', () => {
 			if (res.statusCode >= 400 || !subs) return;
-			subs.put(s).catch((e) => log(`${new Date().toISOString()} subscription ${s.id}: not stored: ${String(e?.message ?? e).slice(0, 200)}`));
+			subs.put(s).catch((e) => log(`${new Date().toISOString()} subscription ${s.id}: not stored: ${redact(e?.message ?? e).slice(0, 200)}`));
 		});
 		if (paywall.info.mode === 'none') res.setHeader('X-Eigenbeleg-Paywall', 'none (development)');
 		res.json({
@@ -541,7 +542,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 	};
 	/** @param {import('express').Response} res @param {unknown} e */
 	const failed = (res, e) =>
-		res.status(502).json({ error: `could not read the chain or the rates: ${String(/** @type {Error} */ (e)?.message ?? e).slice(0, 200)}` });
+		res.status(502).json({ error: `could not read the chain or the rates: ${redact(/** @type {Error} */ (e)?.message ?? e).slice(0, 200)}` });
 
 	// The free preview: same checks and the same reading as the paid route,
 	// but no payer, no files, and a few per minute per IP (it costs the data
@@ -632,7 +633,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 			res.on('finish', () => {
 				if (res.statusCode >= 400) return;
 				if (test) testMails.n += 1;
-				mailer.send(mail).catch((e) => log(`${new Date().toISOString()} mail failed: ${String(e?.message ?? e).slice(0, 200)}`));
+				mailer.send(mail).catch((e) => log(`${new Date().toISOString()} mail failed: ${redact(e?.message ?? e).slice(0, 200)}`));
 			});
 			res.setHeader('X-Eigenbeleg-Mail', 'queued');
 		}
@@ -706,7 +707,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 	app.use((/** @type {any} */ err, /** @type {any} */ _req, /** @type {any} */ res, /** @type {any} */ _next) => {
 		const status = err?.type === 'entity.too.large' ? 413 : err?.type === 'entity.parse.failed' ? 400 : err?.status === 404 ? 404 : 500;
 		// A 500 is a bug: its message goes to the log (never a request body or an address), not to the caller.
-		if (status === 500) log(`${new Date().toISOString()} internal error: ${String(err?.stack ?? err).slice(0, 400)}`);
+		if (status === 500) log(`${new Date().toISOString()} internal error: ${redactError(err)}`);
 		res.status(status).json({ error: status === 500 ? 'internal error' : status === 404 ? 'not found' : String(err.message) });
 	});
 	return app;

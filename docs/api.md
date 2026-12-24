@@ -30,7 +30,8 @@ With a mainnet account holding USDC, the agent pays it: add `--api https://eigen
 | `GET /` | What the service is, the price and how to pay (JSON). A browser (`Accept: text/html`) is redirected to `/ui/` instead; `curl`, `fetch` and agents get the JSON (and a pointer to `/llms.txt`) |
 | `GET /blocks` | The building blocks by chain, with version and data source |
 | `GET /blocks/<chain>/check` | A live check of that block against public data (cached 10 min) |
-| `POST /eigenbeleg` | The self-issued receipts and the account statement, behind the paywall |
+| `POST /eigenbeleg` | The self-issued receipts and the account statement, behind the paywall. An empty request without a payment (no body, or `{}`) gets the 402: the price of the default document and, in its `bazaar` extension, what to send |
+| `GET /eigenbeleg` | The same 402, for catalogues that look before they post; a GET buys nothing (405 when it carries a payment) |
 | `POST /eigenbeleg/preview` | Free: the summary (self-issued receipt numbers, positions, total, account statement balances) for the same body **without** `payer` (a body with `payer` is refused); 10 per minute per IP |
 | `POST /eigenbeleg/subscribe` | A subscription ([#20](https://github.com/Le-Space/eigenbeleg-agent/issues/20)): twelve monthly account statements by mail, paid once; the same body with `email` and without `period`. Only where the instance offers mail and subscriptions |
 | `POST /eigenbeleg/subscribe/<months>` | The same for 1 to 12 months in advance, at months × the price of one request |

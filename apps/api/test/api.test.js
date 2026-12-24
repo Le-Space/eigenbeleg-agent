@@ -1199,3 +1199,62 @@ test('an error that names a keyed URL: neither the answer nor the log carries th
 		close();
 	}
 });
+
+test('an empty request is asked to pay (402, for catalogues and agents asking the price); with a payment or a body it is checked first', async () => {
+	const { createPaywall } = await import('../src/paywall.js');
+	const { KeyPair } = await import('@near-js/crypto');
+	let verified = 0;
+	const hedera = {
+		verify: async () => (verified++, { isValid: true, payer: '0.0.5678' }),
+		settle: async () => ({ success: false, errorReason: 'not_in_this_test', network: 'hedera:mainnet' }),
+		getSupported: async () => ({ kinds: [{ x402Version: 2, scheme: 'exact', network: 'hedera:mainnet', extra: { feePayer: '0.0.10571514' } }], extensions: [], signers: { 'hedera:*': ['0.0.10571514'] } })
+	};
+	// What production offers today: USDC on NEAR and on Hedera.
+	const pw = await createPaywall({ mode: 'x402', production: true, networks: ['near:mainnet', 'hedera:mainnet'], payTo: 'wolkenfabrik.near', relayerId: 'relayer.near', relayerKey: KeyPair.fromRandom('ed25519').toString(), hedera: { payTo: '0.0.1234', facilitator: hedera } });
+	const { base, close } = await serve(createApp({ paywall: pw, deps, log: () => {}, web: null }));
+	const required = (/** @type {Response} */ r) => JSON.parse(Buffer.from(r.headers.get('payment-required') ?? '', 'base64').toString());
+	const offered = (/** @type {Response} */ r) => required(r).accepts.map((/** @type {any} */ a) => [a.scheme, a.network, a.amount, a.payTo]).sort((/** @type {string[]} */ a, /** @type {string[]} */ b) => a[1].localeCompare(b[1]));
+	const offer = [
+		['exact', 'hedera:mainnet', '5000', '0.0.1234'],
+		['exact', 'near:mainnet', '5000', 'wolkenfabrik.near']
+	];
+	const payment = Buffer.from(JSON.stringify({ x402Version: 2, accepted: { scheme: 'exact', network: 'hedera:mainnet' }, payload: { transaction: 'AAAA' } })).toString('base64');
+	try {
+		// No body at all, and an empty JSON object: the 402 with the price of the default document and what to send.
+		const bare = await globalThis.fetch(`${base}/eigenbeleg`, { method: 'POST' });
+		assert.equal(bare.status, 402);
+		assert.deepEqual(offered(bare), offer);
+		assert.ok(required(bare).extensions?.bazaar?.info?.input, 'the 402 says what to send');
+		const empty = await post(base, {});
+		assert.equal(empty.status, 402);
+		assert.deepEqual(offered(empty), offer);
+		// A GET looks: the same 402, and it buys nothing; one with a payment is told to post, never verified.
+		const look = await globalThis.fetch(`${base}/eigenbeleg`);
+		assert.equal(look.status, 402);
+		assert.deepEqual(offered(look), offer);
+		const paidLook = await globalThis.fetch(`${base}/eigenbeleg`, { headers: { 'PAYMENT-SIGNATURE': payment } });
+		assert.equal(paidLook.status, 405);
+		assert.equal(paidLook.headers.get('allow'), 'POST');
+		// With a payment, an empty or malformed request is refused before the payment is looked at.
+		for (const body of [{}, { ...job, chain: 'x' }]) {
+			const r = await post(base, body, { 'PAYMENT-SIGNATURE': payment });
+			assert.equal(r.status, 400, JSON.stringify(body).slice(0, 40));
+		}
+		// A malformed body without a payment is told what is wrong, as before.
+		assert.equal((await post(base, { ...job, chain: 'x' })).status, 400);
+		assert.equal(verified, 0, 'no payment was verified');
+	} finally {
+		close();
+	}
+});
+
+test('without a paywall an empty request stays a 400, and a GET of the route a 405', async () => {
+	const { base, close } = await serve(createApp({ paywall: { middleware: null, info: { mode: 'none' } }, deps, log: () => {}, web: null }));
+	try {
+		assert.equal((await post(base, {})).status, 400);
+		const look = await globalThis.fetch(`${base}/eigenbeleg`);
+		assert.equal(look.status, 405);
+	} finally {
+		close();
+	}
+});

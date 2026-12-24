@@ -5,6 +5,8 @@
 //   GET  /blocks       the building blocks by chain, for agents
 //   GET  /health
 //   POST /eigenbeleg   the Eigenbeleg, behind the x402 paywall; paid in a chain's own coin (DOI): 202 until its block, then the files
+//        an empty body without a payment gets the 402 (price and what to send), not a 400
+//   GET  /eigenbeleg   the same 402, for crawlers that look first; buys nothing (405 with a payment)
 //   POST /eigenbeleg/preview  free: positions and total, never the payer
 //   POST /eigenbeleg/subscribe  twelve monthly Kontoauszüge by mail, paid once (#20)
 //   POST /eigenbeleg/subscribe/:months  the same for 1 to 12 months, at months × the price
@@ -162,9 +164,11 @@ export function createApp({
 	app.set('strict routing', true);
 	app.use((req, res, next) => {
 		const t0 = Date.now();
+		// As it came: GET /eigenbeleg is handed on as a POST (below).
+		const method = req.method;
 		res.setHeader('X-Content-Type-Options', 'nosniff');
 		res.setHeader('Cache-Control', 'no-store');
-		res.on('finish', () => log(`${new Date().toISOString()} ${req.method} ${req.path} ${res.statusCode} ${Date.now() - t0}ms`));
+		res.on('finish', () => log(`${new Date().toISOString()} ${method} ${req.path} ${res.statusCode} ${Date.now() - t0}ms`));
 		next();
 	});
 
@@ -675,8 +679,34 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 			});
 		}
 	});
+	/** @param {import('express').Request} req */
+	const paysWith = (req) => Boolean(req.get('payment-signature') || req.get('x-payment'));
+	/** @param {unknown} body */
+	const isEmpty = (body) => body === undefined || body === null || (typeof body === 'object' && !Array.isArray(body) && Object.keys(body).length === 0);
+	/**
+	 * An empty request without a payment is a catalogue's crawler (x402scan, Bazaar) or an agent asking
+	 * the price: it gets the 402 with what to pay and what to send, not a 400 about a missing chain.
+	 * Anything else, and a request with a payment above all, is checked first as before. Should the
+	 * paywall ever let an empty request through, the check still refuses it.
+	 * @type {import('express').RequestHandler}
+	 */
+	const priceFirst = (req, res, next) => {
+		if (!paywall.middleware || paysWith(req) || !isEmpty(req.body)) return validate(req, res, next);
+		pay(req, res, () => validate(req, res, next));
+	};
 	// A payment in a chain's own coin is judged first: 202 while it waits for its block (onchain.js).
-	app.post('/eigenbeleg', express.json({ limit: BODY_WITH_LOGO }), validate, paywall.step ?? ((_req, _res, next) => next()), workFirst, pay, deliver());
+	app.post('/eigenbeleg', express.json({ limit: BODY_WITH_LOGO }), priceFirst, paywall.step ?? ((_req, _res, next) => next()), workFirst, pay, deliver());
+
+	// A GET buys nothing: it shows the price, for crawlers that look before they post. Without a payment it
+	// is put to the paywall as the empty POST it stands for (one route, one offer, whose `bazaar` says POST),
+	// so it is never verified or settled; one that carries a payment is told to post.
+	app.get('/eigenbeleg', (req, res) => {
+		const post = () => res.status(405).set('Allow', 'POST').json({ error: 'POST /eigenbeleg with the request as JSON; GET / describes it' });
+		if (!paywall.middleware || paysWith(req)) return post();
+		req.method = 'POST';
+		req.body = {};
+		pay(req, res, post);
+	});
 
 	// The test route: the same work, for testnet addresses only, paid in testnet USDC on its own
 	// paywall. Anything else is refused before the 402, so testnet USDC never buys a mainnet document.

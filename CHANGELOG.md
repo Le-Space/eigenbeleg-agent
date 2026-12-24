@@ -9,6 +9,8 @@ dates that section and deploys it.
 
 ## [Unreleased]
 
+## [0.3.3] – 2026-12-24
+
 ### Added
 
 - **Sale notices.** With Telegram (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) or `ALERT_MAIL_TO` set, the operator hears of each paid request: the route, the chain and network of the documents, the document, the payment's network and the price, and which API answered (`SALES_INSTANCE`: normal or confidential). Once a day comes the number of free previews per chain and network, counted in memory only. Never a customer's address, period, name, body, e-mail, IP or transaction; a notice never delays or fails a request. The privacy policy names Telegram (section 6). `deploy/set-secret.sh` puts secrets into the host's `.env`, typed hidden.

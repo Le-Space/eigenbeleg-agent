@@ -73,6 +73,8 @@ The API keeps nothing beyond the request, except what it was asked to keep: a su
 | `PING_API_KEY` | PingPay key (`PAYWALL=ping`); the NEAR recipient is set in the Ping dashboard | **yes** |
 | `PING_FACILITATOR_URL`, `PING_AMOUNT_OUT` | PingPay facilitator, destination amount in USDC base units (≥ 200000) | no |
 | `NEARBLOCKS_API_KEY` | optional, for NearBlocks' higher rate limits | **yes** |
+| `FASTNEAR_API_KEY` | optional, a FastNEAR API key for NEAR's archival RPC (balances, block times, storage refunds): without one, FastNEAR limits a host to a few requests and a NEAR statement can fail with `NEAR RPC block: 429`. Sent only to a FastNEAR host, in the `authorization` header, never in a URL or a log | **yes** |
+| `NEAR_ARCHIVAL_RPC_URL` | optional, another archival NEAR RPC instead of `archival-rpc.mainnet.fastnear.com` (the FastNEAR key is not sent to it) | no |
 | `ALCHEMY_KEY` | optional: with it the API also serves Ethereum and Base (ETH, USDC, ALEPH and the gas) through Alchemy; without it, it does not offer them. The key goes to Alchemy only, never into an answer, a document or a log. The web UI never gets this key: there, people enter their own | **yes** |
 | `PAY_DOI` | off (unset, the default): payments in DOI are switched off until further notice; [doi-payments.md](doi-payments.md) has the switch and its settings | no |
 | `SOURCE_URL` | where users of this instance get its source (AGPL-3.0-or-later section 13); your fork if you changed it | no |

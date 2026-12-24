@@ -19,6 +19,7 @@ import { blocksFor, generate, parseRequest } from '@eigenbeleg/pipeline';
  * @property {string} [alchemyKey] the user's own Alchemy key: offers Ethereum and Base, goes to their reads only
  * @property {string} [nearblocksKey] the user's own NearBlocks key, for a month with many transactions
  * @property {string} [akashIndexer] an Akash Console indexer URL instead of the default
+ * @property {string} [fastnearKey] the user's own FastNEAR API key, for NEAR's archival RPC (sent to FastNEAR only)
  * @property {string} [esplora] an Esplora API URL instead of mempool.space for Bitcoin (an own node's, http on this machine allowed)
  * @property {typeof fetch} [fetch] tests: a recorded chain
  * @property {import('@le-space/eigenbeleg').Rates} [rates] tests: fixed rates
@@ -52,7 +53,7 @@ export function esploraUrl(value) {
  * @param {LocalOptions} o
  * @returns {Promise<{ summary: any, files: string[] }>} the summary (as the API's `summary`) and the files written
  */
-export async function runLocal({ body, outDir, preview = false, alchemyKey, nearblocksKey, akashIndexer, esplora, fetch, rates, now, today, say = (l) => process.stderr.write(l + '\n') }) {
+export async function runLocal({ body, outDir, preview = false, alchemyKey, nearblocksKey, fastnearKey, akashIndexer, esplora, fetch, rates, now, today, say = (l) => process.stderr.write(l + '\n') }) {
 	// Local: also what is read from a file on this machine (Monero's export), which the API does not take.
 	const blocks = blocksFor({ alchemyKey, local: true });
 	// A wallet's extended key is read here, on this machine (keys).
@@ -60,6 +61,7 @@ export async function runLocal({ body, outDir, preview = false, alchemyKey, near
 	/** @type {Record<string, Record<string, string>>} */
 	const endpoints = {};
 	if (akashIndexer) endpoints.akash = { indexer: akashIndexer };
+	if (fastnearKey) endpoints.near = { rpcKey: fastnearKey };
 	if (esplora) {
 		const api = esploraUrl(esplora);
 		if (!api) throw new Error('--esplora: an http:// or https:// URL of an Esplora API, without user, password, query or #');

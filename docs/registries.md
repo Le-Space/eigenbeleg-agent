@@ -77,9 +77,10 @@ link. `node scripts/ens-records.js` prints every record to set and which are alr
   `x-payment-info` has `protocols: ["x402"]` and `price` in USD (`fixed`, or `dynamic` from the cheapest document
   to the dearest, here 0.005 to 0.105 USDC on NEAR); `/.well-known/x402` is `{ "version": 1, "resources": [...] }`.
   Two things to know before registering:
-  - x402scan probes a route **without a body**. This API checks the body before the 402 (a request that cannot
-    be served is never asked to pay), so a bare probe gets 400, which x402scan counts as a failure. Being listed
-    would need a 402 for an empty body; not changed, to decide.
+  - x402scan probes a route **without a body**. An empty request without a payment (no body, or `{}`), and a
+    `GET /eigenbeleg`, get the 402 with the offer and what to send. Every other request is checked before the 402
+    as before: a request that cannot be served is never asked to pay, and one that carries a payment is checked
+    before the payment is looked at (400 for an empty or malformed body; a `GET` with a payment gets 405).
   - **Ownership proofs** (`x-discovery.ownershipProofs`) are EIP-191 signatures of the origin by the `payTo`
     address. The instance's `payTo` is a NEAR account, so there is nothing to sign with until Base or Ethereum
     is on (`PAY_TO_EVM`). Without a proof the entry is listed unverified. Which networks x402scan shows is not

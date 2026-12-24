@@ -26,9 +26,10 @@ export function expectedRecords({ publicUrl, offers, ledger = false, route = 'te
 	const base = publicUrl.replace(/\/+$/, '');
 	const endpoint = route === 'main' ? base : `${base}/testnet`;
 	// What the name says it takes, HBAR first: a buyer on Hedera needs no token association for it.
-	// The main route takes USDC only, in the order the instance offers its networks.
+	// The main route takes dollars only, in the order the instance offers its networks: USDC, on
+	// Filecoin USDFC (paywall.js), named as the 402 asks for them.
 	const accepts = offers
-		.map((o) => ({ network: o.network, asset: /^HBAR\b/.test(o.asset) ? 'HBAR' : 'USDC', payTo: o.payTo }))
+		.map((o) => ({ network: o.network, asset: /^HBAR\b/.test(o.asset) ? 'HBAR' : /^USDFC\b/.test(o.asset) ? 'USDFC' : 'USDC', payTo: o.payTo }))
 		.sort((a, b) => Number(b.asset === 'HBAR') - Number(a.asset === 'HBAR'));
 	const records = agentRecords({
 		description: ENS_DESCRIPTION,

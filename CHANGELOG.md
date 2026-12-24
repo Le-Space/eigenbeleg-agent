@@ -9,16 +9,11 @@ dates that section and deploys it.
 
 ## [Unreleased]
 
+## [0.3.2] – 2026-12-24
+
 ### Added
 
 - **Sale notices.** With Telegram (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) or `ALERT_MAIL_TO` set, the operator hears of each paid request: the route, the chain and network of the documents, the document, the payment's network and the price, and which API answered (`SALES_INSTANCE`: normal or confidential). Once a day comes the number of free previews per chain and network, counted in memory only. Never a customer's address, period, name, body, e-mail, IP or transaction; a notice never delays or fails a request. The privacy policy names Telegram (section 6). `deploy/set-secret.sh` puts secrets into the host's `.env`, typed hidden.
-
-### Fixed
-
-- **USDFC on the ENS name** (#203). The records the instance expects on its ENS name (`/ens.json`, `scripts/ens-records.js`) name Filecoin's dollar `eip155:314/USDFC`, as the 402 asks for it, not USDC.
-- **The texts name the four networks the API takes.** `/llms.txt` (the price line marks USDFC on Filecoin; how to sign on Hedera, and on Base and Filecoin by name; `@x402/hedera` among the clients; the sale notice in the privacy line), the ERC-8004 registration file's description (USDFC on Filecoin), the web UI's text for agents and the README (Hedera mainnet and its ledger, ERC-8004 agent 58215, prices).
-
-## [0.3.2] – 2026-12-24
 
 ### Added
 

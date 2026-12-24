@@ -2,9 +2,11 @@
 
 Back to the [README](../README.md).
 
-Last updated: 21 December 2026 (the web UI's privacy policy: jobs through the NEAR AI Agent Market, the web UI as an app without a server backend, and the Akash proxy as the one host of ours the browser asks).
+Last updated: 24 December 2026 (the web UI's privacy policy names Hetzner Online GmbH, Germany, as the processor that provides our server; before that, 21 December 2026: jobs through the NEAR AI Agent Market, the web UI as an app without a server backend, and the Akash proxy as the one host of ours the browser asks).
 
 The payer's name and address live only for the request. Nothing is stored, and logs hold method, path, status and duration only. There are no request bodies in the logs, and there is no database. The one exception is a **subscription** ([#20](https://github.com/Le-Space/eigenbeleg-agent/issues/20)), which the API has to keep for a year: chain, network, addresses, payer (with the logo, if one was sent), e-mail address and options, encrypted on disk, deleted after the last statement or on the cancel link; log lines name its id only. The other is a **logo sent with the free preview**: kept encrypted for 24 hours under a random id only the caller has, then deleted by an hourly sweep.
+
+**Our server** (the web UI's files, the API and the market agent) is provided by Hetzner Online GmbH in Germany, as a processor (Art. 28 GDPR); the data stays in Germany.
 
 **In the web UI** nothing reaches this API: the page reads, values and draws in the browser, and asks only the data sources it lists (its Content-Security-Policy allows no other host). Name and postal address never leave the page. The free preview takes no name or address at all. Fixtures are public chain data of protocol accounts; every name and address in examples is made up (*Wolkenfabrik Hosting GmbH*, *Musterstraße 1*).
 

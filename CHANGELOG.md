@@ -9,6 +9,8 @@ dates that section and deploys it.
 
 ## [Unreleased]
 
+## [0.3.1] – 2026-12-24
+
 ### Added
 
 - **Build provenance and secret scanning.** `deploy.yml` (release images, `:stable`) and `image.yml` (`:main`) attest every image they push with a signed SLSA build provenance (`actions/attest-build-provenance`); `gh attestation verify oci://ghcr.io/le-space/eigenbeleg-agent:vX.Y.Z --owner Le-Space` checks it, and [docs/deploy.md](docs/deploy.md#which-code-is-live) shows how `GET /`, the tag, the image digest and the attestation fit together. `secrets.yml` runs gitleaks over the whole history on every pull request and push to `main`.

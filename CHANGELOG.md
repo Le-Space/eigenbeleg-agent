@@ -9,6 +9,15 @@ dates that section and deploys it.
 
 ## [Unreleased]
 
+### Added
+
+- **The relayers' gas is watched.** The API reads the EVM relayer's balance on Base, Ethereum and Filecoin at the start and every 15 minutes. Below a warning line the operator hears of it by Telegram (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, the bot Le Space Credits uses) or mail (`ALERT_MAIL_TO`); below a pause line the network leaves the 402 and a payment on it gets 503 before it is verified, so a dry relayer is never asked to settle; refilled, it is offered again. `GET /health` shows each relayer's balance (`RELAYER_*` in [docs/deploy.md](docs/deploy.md)).
+- **An empty request gets the 402** (#200). `POST /eigenbeleg` without a body and without a payment, and `GET /eigenbeleg`, answer with the offer and what to send, for catalogues such as x402scan; everything else is checked before the 402 as before.
+
+### Fixed
+
+- **What a settlement on Filecoin costs** in [docs/x402.md](docs/x402.md): about 0.0001 to 0.001 FIL, not a few millionths.
+
 ## [0.3.1] – 2026-12-24
 
 ### Added

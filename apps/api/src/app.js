@@ -48,6 +48,8 @@ const OG_PNG = readFileSync(new URL('../static/og.png', import.meta.url));
 /**
  * @param {object} o
  * @param {{ middleware: import('express').RequestHandler | null, info: Record<string, unknown>, step?: import('express').RequestHandler }} o.paywall
+ * @param {ReturnType<typeof import('./relayer-watch.js').createRelayerWatch> | null} [o.relayerWatch] the EVM relayers' gas (relayer-watch.js):
+ *   a network whose relayer is dry leaves the 402, and GET /health shows each relayer's balance
  *   `step`: in front of the middleware, for a payment that is final only after a block (onchain.js)
  * @param {Parameters<typeof generate>[1]} [o.deps] with `alchemyKey` (ALCHEMY_KEY) the API also serves Ethereum and Base;
  *   the key goes to their reads only, never into an answer or a log
@@ -122,6 +124,7 @@ export function createApp({
 	mailer = null,
 	subscriptions = null,
 	logos = null,
+	relayerWatch = null,
 	testnet = null,
 	testnetLimit = { max: 30, windowMs: 3_600_000 },
 	testnetMailsPerDay = TESTNET_MAILS_PER_DAY,
@@ -156,6 +159,8 @@ export function createApp({
 	};
 	/** Payments in a chain's own coin, where this instance offers one (paywall.js, onchain.js). */
 	const coins = /** @type {{ network: string, name: string, asset: string, price: string, prices?: { eigenbelege: string, kontoauszug: string, beide: string }, payTo: string, confirmations: number, wait: string, redeemableDays: number, explorer: string, servers: string[], perOrder: boolean, orderHeader: string | null, orderHours: number }[]} */ (/** @type {any} */ (paywall.info).coins ?? []);
+	// The paywall, with a network whose relayer is dry out of the 402 (relayer-watch.js).
+	const paid = paywall.middleware && relayerWatch ? relayerWatch.guard(paywall.middleware) : paywall.middleware;
 	const app = express();
 	app.disable('x-powered-by');
 	// The paywalls match the exact path: `/eigenbeleg/` or `/EIGENBELEG` must not
@@ -464,7 +469,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 			].join('\n')
 		);
 	});
-	app.get('/health', (_req, res) => res.json({ ok: true, paywall: paywall.info.mode, ...buildFields(build) }));
+	app.get('/health', (_req, res) => res.json({ ok: true, paywall: paywall.info.mode, ...(relayerWatch ? { relayers: relayerWatch.info() } : {}), ...buildFields(build) }));
 
 	/**
 	 * A request that is not taken: 400, or 422 with a `code` for one that is well-formed but asks for
@@ -503,7 +508,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 			else next(e);
 		}
 	};
-	app.post(['/eigenbeleg/subscribe', '/eigenbeleg/subscribe/:months'], express.json({ limit: BODY_WITH_LOGO }), validateSubscription, (req, res, next) => (paywall.middleware ?? ((_r, _s, n) => n()))(req, res, next), (req, res) => {
+	app.post(['/eigenbeleg/subscribe', '/eigenbeleg/subscribe/:months'], express.json({ limit: BODY_WITH_LOGO }), validateSubscription, (req, res, next) => (paid ?? ((_r, _s, n) => n()))(req, res, next), (req, res) => {
 		const s = newSubscription(res.locals.subJob, { now: deps.now?.() ?? new Date(), origin: origin(req, publicUrl), months: res.locals.months });
 		res.on('finish', () => {
 			if (res.statusCode >= 400 || !subs) return;
@@ -589,7 +594,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 	};
 
 	/** @type {import('express').RequestHandler} */
-	const pay = paywall.middleware ?? ((_req, _res, next) => next());
+	const pay = paid ?? ((_req, _res, next) => next());
 
 	// PingPay settles inside its middleware, before the route runs. So for a
 	// request that carries a payment, the work is done first: a run that fails

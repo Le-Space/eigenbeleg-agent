@@ -298,7 +298,7 @@ export function createApp({
 		const byDoc = [...accepts, ...coins].some((a) => a.prices && byDocument(a.prices) !== a.prices.eigenbelege);
 		const price =
 			p.mode === 'x402'
-				? `USDC on ${accepts.map((a) => `${a.name} (${a.network}): ${perDoc(a)} to ${a.payTo}`).join('; ')}. The payer picks one of the 402's accepts; this API's relayer pays the gas on each`
+				? `USDC on ${accepts.map((a) => `${a.name} (${a.network})${/^USDFC\b/.test(a.asset) ? ', in USDFC' : ''}: ${perDoc(a)} to ${a.payTo}`).join('; ')}. The payer picks one of the 402's accepts; this API's relayer pays the gas on each`
 				: p.mode === 'none'
 					? 'free (development mode)'
 					: `paid via ${p.mode}`;
@@ -309,9 +309,16 @@ export function createApp({
 		const sub = p.subscription;
 		// How to sign, only for the networks this instance offers.
 		const near = accepts.some((a) => a.network.startsWith('near:'));
-		const evm = accepts.some((a) => a.network.startsWith('eip155:'));
-		const signs = [near ? 'On NEAR: one NEP-366 delegate action with one `ft_transfer` of USDC (the payer needs USDC and a USDC storage registration, no NEAR).' : '', evm ? 'On Base or Ethereum: one EIP-3009 `transferWithAuthorization` of USDC (the payer needs USDC, no ETH).' : ''].filter(Boolean).join(' ');
-		const clients = [near ? '@x402/near' : '', evm ? '@x402/evm' : ''].filter(Boolean).join(' or ') || '@x402/near or @x402/evm';
+		const evmOffers = accepts.filter((a) => a.network.startsWith('eip155:'));
+		const evm = evmOffers.length > 0;
+		const usdfc = evmOffers.some((a) => /^USDFC\b/.test(a.asset));
+		const hedera = accepts.some((a) => a.network === 'hedera:mainnet');
+		const signs = [
+			near ? 'On NEAR: one NEP-366 delegate action with one `ft_transfer` of USDC (the payer needs USDC and a USDC storage registration, no NEAR).' : '',
+			evm ? `On ${evmOffers.map((a) => a.name).join(' or ')}: one EIP-3009 \`transferWithAuthorization\` of USDC${usdfc ? ' (on Filecoin of USDFC)' : ''} (the payer needs the token, no ${usdfc ? 'ETH or FIL' : 'ETH'}).` : '',
+			hedera ? "On Hedera (@x402/hedera): a TransferTransaction of USDC to payTo whose fee payer is the 402's `extra.feePayer`; the facilitator pays the fee, so the payer needs only the USDC, and its account must be associated with the token." : ''
+		].filter(Boolean).join(' ');
+		const clients = [near ? '@x402/near' : '', evm ? '@x402/evm' : '', hedera ? '@x402/hedera' : ''].filter(Boolean).join(' or ') || '@x402/near or @x402/evm';
 		const base = origin(req, publicUrl);
 		const stamp = [build.version ? `version ${build.version}` : '', build.commit ? `commit ${build.commit.slice(0, 12)} of ${build.date.slice(0, 10)}` : ''].filter(Boolean).join(', ');
 		res.type('text/plain; charset=utf-8').send(`# Eigenbeleg API
@@ -393,7 +400,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 - email: the files go as attachments (stable names: EB-….pdf, KA-….pdf, EB-….csv; subject "Eigenbeleg EB-… · chain network · period"), so a document management system's inbox can sort them. The answer says \`mail: queued\` (format json) or carries X-Eigenbeleg-Mail: queued. The address is used for that one mail only.
 - As a skill (Agent Skills format, agentskills.io): ${source}/tree/main/plugin/skills/eigenbeleg-api – these steps for Claude Code and other agents that read SKILL.md. Without paying, on the user's own machine (nothing sent here): ${source}/tree/main/plugin/skills/eigenbeleg-local, i.e. \`npm run local\` in a checkout.
 - Help: ${SUPPORT.help}; payments, invoices and credits: ${SUPPORT.payments}. Send the status and \`error\` of the answer and, for a payment, the transaction hash; never documents, names, postal addresses, keys or tokens. Le Space never asks for a seed phrase, passkey, private key or token. Security weaknesses: privately to ${SUPPORT.security}, never in public; the policy: ${base}${SECURITY_PATH}.
-- Privacy (GDPR): Le Space UG (haftungsbeschränkt) is the controller of what this API receives. A request's body (addresses, period, payer, logo, e-mail address) is used for that answer only, never stored or logged${logos ? '; a logo sent with the free preview is kept encrypted for 24 hours, then deleted' : ''}${subs ? '; a subscription keeps chain, network, addresses, payer, logo, e-mail address and options encrypted until its last statement or the cancel link' : ''}${coins.length ? '; what is kept of a payment in a coin is above' : ''}. Logs hold method, path (without query), status and duration. The free web UI is an app without a server backend (a PWA): it computes in the browser and sends this server nothing from its form; only for Akash does the browser read through Le Space's CORS proxy at Cloudflare, which sees the Akash address and keeps nothing. The privacy policy, also for hires through the NEAR AI Agent Market: ${base}/ui/#datenschutz
+- Privacy (GDPR): Le Space UG (haftungsbeschränkt) is the controller of what this API receives. A request's body (addresses, period, payer, logo, e-mail address) is used for that answer only, never stored or logged${logos ? '; a logo sent with the free preview is kept encrypted for 24 hours, then deleted' : ''}${subs ? '; a subscription keeps chain, network, addresses, payer, logo, e-mail address and options encrypted until its last statement or the cancel link' : ''}${coins.length ? '; what is kept of a payment in a coin is above' : ''}${sales ? '; the operator is told of each paid request (what was bought, for which chain, the payment\'s network and price) and of the day\'s number of previews, without any personal data' : ''}. Logs hold method, path (without query), status and duration. The free web UI is an app without a server backend (a PWA): it computes in the browser and sends this server nothing from its form; only for Akash does the browser read through Le Space's CORS proxy at Cloudflare, which sees the Akash address and keeps nothing. The privacy policy, also for hires through the NEAR AI Agent Market: ${base}/ui/#datenschutz
 - Source (AGPL-3.0-or-later): ${source}
 `);
 	});

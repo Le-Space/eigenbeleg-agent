@@ -77,11 +77,13 @@ export const ensip25Key = (r) => `agent-registration[${interopAddress(r.agentReg
  */
 export function agentRegistration({ base, payment, ens = null, registrations = [], market, email, source, subscriptions = false, logos = false, pilot }) {
 	const x402 = payment.mode === 'x402';
-	const accepts = /** @type {{ name: string, network: string }[]} */ (x402 ? (payment.accepts ?? []) : []);
+	const accepts = /** @type {{ name: string, network: string, asset?: string }[]} */ (x402 ? (payment.accepts ?? []) : []);
 	const coins = /** @type {{ asset: string }[]} */ (payment.coins ?? []);
 	// The networks named are the ones this instance takes right now: one name per network, in its order.
-	const networks = [...new Set(accepts.map((a) => a.name))];
-	const pay = x402 && networks.length ? `Paid per request with x402: USDC on ${networks.join(', ')}.` : 'Paid per request with x402 where the instance offers it.';
+	const networks = [...new Set(accepts.filter((a) => !/^USDFC\b/.test(a.asset ?? '')).map((a) => a.name))];
+	// Filecoin's dollar is USDFC (paywall.js), named apart.
+	const usdfc = [...new Set(accepts.filter((a) => /^USDFC\b/.test(a.asset ?? '')).map((a) => a.name))];
+	const pay = x402 && (networks.length || usdfc.length) ? `Paid per request with x402: ${[networks.length ? `USDC on ${networks.join(', ')}` : '', usdfc.length ? `USDFC on ${usdfc.join(', ')}` : ''].filter(Boolean).join(', and ')}.` : 'Paid per request with x402 where the instance offers it.';
 	const kept = [
 		'A request\'s body is used for its answer only, never stored or logged',
 		logos ? 'a logo sent with the free preview is kept encrypted for 24 hours' : '',

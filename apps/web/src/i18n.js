@@ -68,7 +68,7 @@ const de = {
 	privacy: 'Die Seite liest die Chain, holt die Kurse und erstellt die PDFs in diesem Browser. Name und Anschrift verlassen das Gerät nie, und kein Server von uns sieht Ihre Adressen. Der Quellcode ist offen (AGPL-3.0), jeder kann prüfen, was die Seite tut.',
 	install: 'Die Seite lässt sich als App installieren (im Browser-Menü „Installieren“ oder „Zum Home-Bildschirm“) und startet dann auch ohne Netz.',
 	hAgents: 'Für Agenten: dieselben Dokumente per API, bezahlt per x402',
-	agentsText: 'Wer einen Agenten für sich arbeiten lässt, nutzt die API. Sie prüft die Anfrage, liest, bewertet und zeichnet mit demselben Code wie diese Seite. Der Agent zahlt je Anfrage per x402 in USDC: auf NEAR ohne Gas, auf Base und Ethereum, wo die API es anbietet; was sie gerade nimmt, steht in /llms.txt. Die Vorschau ist kostenlos, und abgebucht wird nur, wenn die Chain gelesen werden konnte. Auf Wunsch schickt die API die Dateien zusätzlich per E-Mail, etwa an das Postfach eines Dokumentenmanagementsystems.',
+	agentsText: 'Wer einen Agenten für sich arbeiten lässt, nutzt die API. Sie prüft die Anfrage, liest, bewertet und zeichnet mit demselben Code wie diese Seite. Der Agent zahlt je Anfrage per x402: in USDC auf Hedera, NEAR und Base, auf Filecoin in USDFC, jeweils ohne eigenes Gas; was die API gerade nimmt, steht in /llms.txt. Die Vorschau ist kostenlos, und abgebucht wird nur, wenn die Chain gelesen werden konnte. Auf Wunsch schickt die API die Dateien zusätzlich per E-Mail, etwa an das Postfach eines Dokumentenmanagementsystems.',
 	// Shown only where the API offers DOI (PAY_DOI=on; apps/api/src/app.js unhides [data-pay-doi]).
 	agentsDoi: ' Wo die API es anbietet, auch in DOI auf Doichain; die Dokumente kommen dann nach dem Block, etwa 10 Minuten.',
 	hPay: 'Womit Agenten zahlen',
@@ -323,7 +323,7 @@ const en = {
 	privacy: 'The page reads the chain, fetches the rates and makes the PDFs in this browser. Name and address never leave the device, and no server of ours sees your addresses. The source code is open (AGPL-3.0), so anyone can check what the page does.',
 	install: 'The page installs as an app (browser menu: "Install" or "Add to Home Screen") and then starts without a network too.',
 	hAgents: 'For agents: the same documents through the API, paid with x402',
-	agentsText: 'Whoever has an agent work for them uses the API. It checks the request, reads, values and draws with the same code as this page. The agent pays per request with x402 in USDC: on NEAR without gas, on Base and Ethereum where the API offers it; what it takes right now is in /llms.txt. The preview is free, and nothing is charged unless the chain could be read. On request the API also mails the files, say to a document management system\'s inbox.',
+	agentsText: 'Whoever has an agent work for them uses the API. It checks the request, reads, values and draws with the same code as this page. The agent pays per request with x402: in USDC on Hedera, NEAR and Base, in USDFC on Filecoin, each without gas of its own; what the API takes right now is in /llms.txt. The preview is free, and nothing is charged unless the chain could be read. On request the API also mails the files, say to a document management system\'s inbox.',
 	agentsDoi: ' Where the API offers it, in DOI on Doichain too; the documents then come after the block, about 10 minutes.',
 	hPay: 'What agents pay with',
 	payNet: 'Network',

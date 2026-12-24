@@ -64,15 +64,15 @@ No Hedera or ENS code existed before: `git log -S hedera -i e57c8c5` finds nothi
 
 **AI use.** The Hedera and ENS work (code, tests, documents) was written with Claude Code from the builder's written brief, commit by commit; each such commit says so in a `Co-Authored-By` line. The brief, who did what, and where the work departed from it: [docs/hedera-spec.md](docs/hedera-spec.md).
 
-**Limits.** Hedera payments and the ledger run on testnet; no on-chain identity (ERC-8004, HCS-14) and no UCP listing yet. [All of them](docs/hedera.md#limits-said-plainly).
+**Limits at the event.** Hedera payments and the ledger ran on testnet; no on-chain identity and no UCP listing. [All of them](docs/hedera.md#limits-said-plainly). **Since then:** the API takes USDC on Hedera mainnet, and the agent's books are on Hedera mainnet ([`/ledger`](https://eigenbeleg.le-space.de/ledger)); the agent is registered in the ERC-8004 Identity Registry on Ethereum as agent 58215 ([docs/registries.md](docs/registries.md)); no HCS-14 identity and no UCP listing yet.
 
 ## Chains and payments
 
 | | |
 | --- | --- |
 | **Chains read** | NEAR, Akash, Filecoin, Filecoin Pay, Aleph Cloud credits, Doichain, Bitcoin, Hedera, Solana, Nym (NYM, NYX); Ethereum and Base with an Alchemy key; Monero from the wallet's own export, on the web UI and with the CLI ([building blocks](docs/building-blocks.md)) |
-| **Paying the API** | x402: USDC on NEAR (gasless for the payer), and on Base and Ethereum where the instance offers them ([docs/x402.md](docs/x402.md)); on the test route also Hedera testnet, USDC or HBAR ([docs/hedera.md](docs/hedera.md)) |
-| **Prices** | by the document asked for: the Eigenbelege 0.005 USDC per request on NEAR (and Base), 0.10 USDC on Ethereum; the Kontoauszug 0.10 USDC, 1.00 USDC on Ethereum; both (`beide`) the sum. A year's subscription is 12 × that, in USDC (a Kontoauszug, the default: 1.20 USDC, on Ethereum 12.00 USDC) ([`packages/pipeline/src/prices.js`](packages/pipeline/src/prices.js)) |
+| **Paying the API** | x402, gasless for the payer: USDC on Hedera, NEAR and Base, USDFC on Filecoin, as eigenbeleg.le-space.de offers them; Ethereum where an instance offers it ([docs/x402.md](docs/x402.md)); on the test route Hedera testnet, USDC or HBAR ([docs/hedera.md](docs/hedera.md)) |
+| **Prices** | by the document asked for: the Eigenbelege 0.005 USDC per request on Hedera, NEAR and Base (0.005 USDFC on Filecoin), 0.10 USDC on Ethereum; the Kontoauszug 0.10 USDC (USDFC), 1.00 USDC on Ethereum; both (`beide`) the sum. A year's subscription is 12 × that, in USDC (a Kontoauszug, the default: 1.20 USDC, on Ethereum 12.00 USDC) ([`packages/pipeline/src/prices.js`](packages/pipeline/src/prices.js)) |
 
 It consists of open **building blocks** (AGPL-3.0-or-later: chain readers, a neutral booking format, EUR day rates, the documents), an **HTTP API** that sells them per request, and a minimal **agent** that takes a job, checks the building block is current, pays the API within its budget, checks the result and keeps a receipt of what it bought. For a chain it cannot serve, it drafts the missing building block as a pull request with tests instead of buying anything.
 
@@ -82,7 +82,7 @@ It consists of open **building blocks** (AGPL-3.0-or-later: chain readers, a neu
 - [docs/web-ui.md](docs/web-ui.md): the web UI, how to use it and how it is built.
 - [docs/local-run.md](docs/local-run.md): the local run in the terminal, with its options.
 - [docs/api.md](docs/api.md): the hosted API, every route, the request body, mail and the subscription.
-- [docs/x402.md](docs/x402.md): paying with x402 on NEAR, Base and Ethereum, PingPay; your own API on NEAR testnet.
+- [docs/x402.md](docs/x402.md): paying with x402 on NEAR, Base, Ethereum and Filecoin (USDFC), PingPay; your own API on NEAR testnet. Hedera: [docs/hedera.md](docs/hedera.md).
 - [docs/delegate-actions.md](docs/delegate-actions.md): the NEP-366 delegate action, who delegates what to whom.
 - [docs/agent.md](docs/agent.md): the agent, the skills for Claude Code and other agents, the NEAR AI Agent Market, the offline demo.
 - [docs/components.md](docs/components.md): what runs where, and what it talks to.

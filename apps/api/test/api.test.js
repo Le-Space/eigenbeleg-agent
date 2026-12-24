@@ -1260,3 +1260,28 @@ test('without a paywall an empty request stays a 400, and a GET of the route a 4
 		close();
 	}
 });
+
+test('llms.txt names each network the 402 offers: USDFC on Filecoin, how to sign on Hedera, Base and Filecoin, and the sale notice', async () => {
+	const info = {
+		mode: 'x402',
+		scheme: 'exact',
+		accepts: [
+			{ network: 'hedera:mainnet', name: 'Hedera', asset: 'USDC (HTS token 0.0.456858)', price: '$0.005', payTo: '0.0.1234' },
+			{ network: 'eip155:8453', name: 'Base', asset: 'USDC (ERC-20, EIP-3009)', price: '$0.005', payTo: '0x1111111111111111111111111111111111111111' },
+			{ network: 'eip155:314', name: 'Filecoin', asset: 'USDFC (FEVM ERC-20, EIP-3009)', price: '$0.005', payTo: '0x1111111111111111111111111111111111111111' }
+		]
+	};
+	const sales = { sale() {}, preview() {} };
+	const { base, close } = await serve(createApp({ paywall: { middleware: null, info }, deps, log: () => {}, web: null, publicUrl: 'https://eigenbeleg.example.org', sales: /** @type {any} */ (sales) }));
+	try {
+		const text = await (await globalThis.fetch(base + '/llms.txt')).text();
+		assert.match(text, /Filecoin \(eip155:314\), in USDFC: \$0\.005 to 0x1111/);
+		assert.match(text, /On Base or Filecoin: one EIP-3009 `transferWithAuthorization` of USDC \(on Filecoin of USDFC\) \(the payer needs the token, no ETH or FIL\)\./);
+		assert.match(text, /On Hedera \(@x402\/hedera\): a TransferTransaction of USDC/);
+		assert.doesNotMatch(text, /On Base or Ethereum|On NEAR:/);
+		assert.match(text, /@x402\/fetch with @x402\/evm or @x402\/hedera/);
+		assert.match(text, /the operator is told of each paid request[^\n]*without any personal data/);
+	} finally {
+		close();
+	}
+});

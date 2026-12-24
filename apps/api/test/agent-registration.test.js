@@ -148,3 +148,9 @@ test('the page points agents to the registration file and the ENS name, in both 
 	const { TEXTS } = await import('../../web/src/i18n.js');
 	for (const lang of /** @type {const} */ (['de', 'en'])) assert.match(TEXTS[lang].agentsRegistries, /ERC-8004.*eigenbeleg\.eth/);
 });
+
+test('the description names USDFC on Filecoin apart from USDC', async () => {
+	const { agentRegistration } = await import('../src/agent-registration.js');
+	const file = agentRegistration({ base: 'https://books.example.org', payment: { mode: 'x402', accepts: [{ name: 'Hedera', network: 'hedera:mainnet', asset: 'USDC (HTS token 0.0.456858)' }, { name: 'Base', network: 'eip155:8453', asset: 'USDC (ERC-20, EIP-3009)' }, { name: 'Filecoin', network: 'eip155:314', asset: 'USDFC (FEVM ERC-20, EIP-3009)' }] }, email: 'eigenbeleg@example.org', source: 'https://github.com/example/books', pilot: 'Test phase (pilot).' });
+	assert.match(file.description, /Paid per request with x402: USDC on Hedera, Base, and USDFC on Filecoin\./);
+});

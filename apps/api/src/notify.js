@@ -5,7 +5,7 @@
 // only. A failed send never fails anything else: it is logged by its cause, never with the token.
 
 /**
- * @typedef {{ subject: string, text: string, telegram?: string }} Notice
+ * @typedef {{ subject: string, text: string, telegram?: string, quiet?: boolean }} Notice quiet: not named in the server log
  * @typedef {{ channels: { telegram: boolean, mail: boolean }, send: (n: Notice) => Promise<void> }} Notifier
  */
 
@@ -44,7 +44,7 @@ export function createNotifier({ telegram = null, mailer = null, mailTo, fetch: 
 	return {
 		channels: { telegram: Boolean(tg), mail: Boolean(mail) },
 		async send(n) {
-			log(`notice: ${n.subject}`);
+			if (!n.quiet) log(`notice: ${n.subject}`);
 			const results = await Promise.allSettled([sendTelegram(n.telegram ?? `${n.subject}\n${n.text}`), mail ? mail.send({ to: /** @type {string} */ (mailTo), subject: n.subject, text: n.text }) : Promise.resolve()]);
 			['telegram', 'mail'].forEach((name, i) => {
 				const r = results[i];

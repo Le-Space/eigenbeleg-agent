@@ -31,6 +31,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 
 import { CURRENCIES, NO_EIGENBELEG, NoEigenbelegNeeded, RequestError, blocksFor, checkBlock, describeBlocks, generate, issuerLogoImage, parseRequest, PILOT_NOTICES, bundleZip } from '@eigenbeleg/pipeline';
+import { paymentOf } from './sales-notices.js';
 import { VAT, byDocument } from '@eigenbeleg/pipeline/prices';
 import { composeMail } from './mail.js';
 import { apiBuild, buildFields } from './build.js';
@@ -48,6 +49,8 @@ const OG_PNG = readFileSync(new URL('../static/og.png', import.meta.url));
 /**
  * @param {object} o
  * @param {{ middleware: import('express').RequestHandler | null, info: Record<string, unknown>, step?: import('express').RequestHandler }} o.paywall
+ * @param {ReturnType<typeof import('./sales-notices.js').createSalesNotices> | null} [o.sales] notices to the operator
+ *   (sales-notices.js): one per paid request, a daily count of the previews; never a customer's data
  * @param {ReturnType<typeof import('./relayer-watch.js').createRelayerWatch> | null} [o.relayerWatch] the EVM relayers' gas (relayer-watch.js):
  *   a network whose relayer is dry leaves the 402, and GET /health shows each relayer's balance
  *   `step`: in front of the middleware, for a payment that is final only after a block (onchain.js)
@@ -125,6 +128,7 @@ export function createApp({
 	subscriptions = null,
 	logos = null,
 	relayerWatch = null,
+	sales = null,
 	testnet = null,
 	testnetLimit = { max: 30, windowMs: 3_600_000 },
 	testnetMailsPerDay = TESTNET_MAILS_PER_DAY,
@@ -161,6 +165,22 @@ export function createApp({
 	const coins = /** @type {{ network: string, name: string, asset: string, price: string, prices?: { eigenbelege: string, kontoauszug: string, beide: string }, payTo: string, confirmations: number, wait: string, redeemableDays: number, explorer: string, servers: string[], perOrder: boolean, orderHeader: string | null, orderHours: number }[]} */ (/** @type {any} */ (paywall.info).coins ?? []);
 	// The paywall, with a network whose relayer is dry out of the 402 (relayer-watch.js).
 	const paid = paywall.middleware && relayerWatch ? relayerWatch.guard(paywall.middleware) : paywall.middleware;
+	/**
+	 * Tells the operator of a paid request once its answer is out (sales-notices.js): only what was
+	 * bought, for which chain, and what we were paid; settled means a PAYMENT-RESPONSE (x402) or a
+	 * payment in a chain's own coin. Never awaited, never a customer's data.
+	 * @param {import('express').Request} req @param {import('express').Response} res
+	 * @param {{ route: 'documents' | 'subscription' | 'testnet', chain: string, network: string, document: string, months?: number }} what
+	 */
+	const toldOfSale = (req, res, what) => {
+		if (!sales) return;
+		res.on('finish', () => {
+			if (res.statusCode >= 300) return;
+			const settled = res.getHeader('payment-response');
+			const payment = settled ? paymentOf(req.get('payment-signature') ?? req.get('x-payment')) : res.locals.paidOnchain ? { network: 'doichain', paid: 'DOI' } : null;
+			if (payment) sales.sale({ ...what, payNetwork: payment.network, paid: payment.paid });
+		});
+	};
 	const app = express();
 	app.disable('x-powered-by');
 	// The paywalls match the exact path: `/eigenbeleg/` or `/EIGENBELEG` must not
@@ -510,6 +530,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 	};
 	app.post(['/eigenbeleg/subscribe', '/eigenbeleg/subscribe/:months'], express.json({ limit: BODY_WITH_LOGO }), validateSubscription, (req, res, next) => (paid ?? ((_r, _s, n) => n()))(req, res, next), (req, res) => {
 		const s = newSubscription(res.locals.subJob, { now: deps.now?.() ?? new Date(), origin: origin(req, publicUrl), months: res.locals.months });
+		toldOfSale(req, res, { route: 'subscription', chain: s.job.chain, network: s.job.network, document: s.job.document, months: s.monthsLeft });
 		res.on('finish', () => {
 			if (res.statusCode >= 400 || !subs) return;
 			subs.put(s).catch((e) => log(`${new Date().toISOString()} subscription ${s.id}: not stored: ${redact(e?.message ?? e).slice(0, 200)}`));
@@ -572,6 +593,8 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 			const sent = req.body?.issuerLogo !== undefined && req.body?.issuerLogo !== null;
 			const kept = sent && job.issuerLogo && logos ? await logos.put(issuerLogoImage(job.issuerLogo).bytes) : null;
 			res.json({ ...summary, notice: PILOT_NOTICE, ...(kept ? { issuerLogoId: kept.id, issuerLogoUntil: kept.until } : {}) });
+			// Counted for the operator's daily digest: chain and network only (sales-notices.js).
+			sales?.preview({ chain: job.chain, network: job.network });
 		} catch (e) {
 			failed(res, e);
 		}
@@ -632,6 +655,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 			}
 		}
 		if (emptyEigenbeleg(res, out)) return;
+		toldOfSale(req, res, { route: test ? 'testnet' : 'documents', chain: job.chain, network: job.network, document: job.document });
 		if (!test && paywall.info.mode === 'none') res.setHeader('X-Eigenbeleg-Paywall', 'none (development)');
 		// The mail goes out once the response is settled (the x402 middleware turns an
 		// unsettled 200 into a 402 after this handler), so it cannot be awaited here:

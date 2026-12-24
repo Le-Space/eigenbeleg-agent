@@ -5,6 +5,8 @@ import { blocksFor } from '@eigenbeleg/pipeline';
 import { createApp } from './app.js';
 import { listen } from './listen.js';
 import { createMailer } from './mail.js';
+import { createNotifier } from './notify.js';
+import { createRelayerWatch, linesFrom } from './relayer-watch.js';
 import { DOICHAIN } from '@eigenbeleg/onchain-pay/networks';
 import { createOrderStore, createPaymentStore, pendingPayments } from './onchain.js';
 import { createPaywall, createTestnetPaywall } from './paywall.js';
@@ -216,14 +218,28 @@ try {
 	console.error(`eigenbeleg API not started: ${redact(e)}`);
 	process.exit(1);
 }
-const app = createApp({ paywall, testnet, ledger, testnetLedger, ens, registrations, marketUrl, videoUrl: env.HACKATHON_VIDEO_URL || undefined, filmDir: env.HACKATHON_FILM_DIR || undefined, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos });
+// The EVM relayers' gas (relayer-watch.js): read at the start and every RELAYER_CHECK_MINUTES (15);
+// the operator hears of a low or dry relayer by Telegram (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID) and
+// by mail (ALERT_MAIL_TO, through SMTP_URL). A dry relayer's network leaves the 402 until refilled.
+const notifier = createNotifier({ telegram: { token: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHAT_ID }, mailer, mailTo: env.ALERT_MAIL_TO || undefined, log: (l) => console.log(redact(l)) });
+const gasRelayers = /** @type {import('./relayer-watch.js').Relayer[]} */ (/** @type {any} */ (paywall).relayers ?? []);
+let relayerWatch = null;
+try {
+	relayerWatch = gasRelayers.length ? createRelayerWatch({ relayers: gasRelayers, lines: linesFrom(env, gasRelayers.map((r) => r.network)), notify: notifier.send, log: (l) => console.log(redact(l)) }) : null;
+	if (env.RELAYER_CHECK_MINUTES && !(Number(env.RELAYER_CHECK_MINUTES) >= 1)) throw new Error(`RELAYER_CHECK_MINUTES: "${env.RELAYER_CHECK_MINUTES}" is not a number of minutes, at least 1`);
+} catch (e) {
+	console.error(`eigenbeleg API not started: ${redact(e)}`);
+	process.exit(1);
+}
+const app = createApp({ paywall, testnet, ledger, testnetLedger, ens, registrations, marketUrl, videoUrl: env.HACKATHON_VIDEO_URL || undefined, filmDir: env.HACKATHON_FILM_DIR || undefined, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos, relayerWatch });
 // Behind a reverse proxy (Caddy): trust its X-Forwarded-Proto, so the x402
 // resource URL says https. Express's syntax: e.g. "uniquelocal" or a subnet.
 if (env.TRUST_PROXY) app.set('trust proxy', env.TRUST_PROXY);
 const host = env.HOST ?? '127.0.0.1';
 const port = Number(env.PORT ?? 4402);
 listen(app, port, host, () => {
-	console.log(`eigenbeleg API on http://${host}:${port} – ${production ? 'production (mainnet payments only)' : 'development'}, paywall: ${JSON.stringify(paywall.info)}, DOI payments: ${doi.on ? 'on' : redeemDoi && pending ? `off; still redeemed: ${pending.payments} payment(s) (${pending.unredeemed} not yet delivered) and ${pending.orders} open order(s), until ${pending.until}; restart after that, or unset DOI_XPUB/DOI_PAY_TO` : 'off'}, mail: ${mailer ? 'on' : 'off'}, subscriptions: ${subscriptions ? 'on' : 'off'}, preview logos: ${logos ? 'kept 24 hours' : 'not kept'}, test route: ${testnet ? JSON.stringify(testnet.info.accepts) : 'off'}, Hedera ledger: ${ledger ? JSON.stringify(ledger.info) : 'off'}${testnetLedger ? `, test route's books beside it: ${JSON.stringify(testnetLedger.info)}` : ''}, ENS name: ${ens ? `${ens.info.name} (${ens.info.resolvedOn})` : 'none'}`);
+	console.log(`eigenbeleg API on http://${host}:${port} – ${production ? 'production (mainnet payments only)' : 'development'}, paywall: ${JSON.stringify(paywall.info)}, DOI payments: ${doi.on ? 'on' : redeemDoi && pending ? `off; still redeemed: ${pending.payments} payment(s) (${pending.unredeemed} not yet delivered) and ${pending.orders} open order(s), until ${pending.until}; restart after that, or unset DOI_XPUB/DOI_PAY_TO` : 'off'}, mail: ${mailer ? 'on' : 'off'}, subscriptions: ${subscriptions ? 'on' : 'off'}, preview logos: ${logos ? 'kept 24 hours' : 'not kept'}, test route: ${testnet ? JSON.stringify(testnet.info.accepts) : 'off'}, Hedera ledger: ${ledger ? JSON.stringify(ledger.info) : 'off'}${testnetLedger ? `, test route's books beside it: ${JSON.stringify(testnetLedger.info)}` : ''}, ENS name: ${ens ? `${ens.info.name} (${ens.info.resolvedOn})` : 'none'}, relayer watch: ${relayerWatch ? `${gasRelayers.map((r) => r.network).join(', ')} (notices: ${[notifier.channels.telegram && 'telegram', notifier.channels.mail && 'mail'].filter(Boolean).join(', ') || 'log only'})` : 'off'}`);
+	if (relayerWatch) relayerWatch.start(Number(env.RELAYER_CHECK_MINUTES || 15));
 	if (logos) startLogoSweep({ store: logos, log: (l) => console.log(l) });
 	if (subscriptions && mailer) startScheduler({ store: subscriptions, deps: { ...deps, blocks: blocksFor(deps) }, mailer, log: (l) => console.log(l), source: env.SOURCE_URL });
 });

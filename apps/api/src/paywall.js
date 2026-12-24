@@ -348,6 +348,8 @@ export async function createPaywall(c) {
 		relayers[network] = c.relayerId;
 	}
 
+	/** The EVM relayer per network, for relayer-watch.js. @type {import('./relayer-watch.js').Relayer[]} */
+	const gasRelayers = [];
 	const evm = networks.filter((n) => NETWORKS[/** @type {keyof typeof NETWORKS} */ (n)].family === 'evm');
 	if (evm.length) {
 		if (!c.payToEvm || !/^0x[0-9a-fA-F]{40}$/.test(c.payToEvm)) throw new Error(`${evm.join(', ')} need PAY_TO_EVM (the 0x address that receives the USDC, on Filecoin the USDFC)`);
@@ -369,6 +371,8 @@ export async function createPaywall(c) {
 			server.register(/** @type {any} */ (network), scheme);
 			offers.push({ network, payTo: c.payToEvm });
 			relayers[network] = account.address;
+			// Its gas, read by relayer-watch.js: the public address only, through the same RPC.
+			gasRelayers.push({ network, name: meta.chain === 'filecoin' ? 'Filecoin' : NETWORKS[/** @type {keyof typeof NETWORKS} */ (network)].name, coin: meta.chain === 'filecoin' ? 'FIL' : 'ETH', address: account.address, balance: () => client.getBalance({ address: account.address }) });
 		}
 	}
 
@@ -405,6 +409,7 @@ export async function createPaywall(c) {
 	return {
 		middleware: redeem ? (req, res, next) => (res.locals.onchainRedeem ? redeem : main)(req, res, next) : main,
 		step: onchain ? onchain.step : coinsOff,
+		relayers: gasRelayers,
 		info: {
 			mode: 'x402',
 			scheme: 'exact',

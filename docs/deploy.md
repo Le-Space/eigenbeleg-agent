@@ -56,6 +56,9 @@ The API keeps nothing beyond the request, except what it was asked to keep: a su
 | `EIGENBELEG_DEV_TESTNET` | `1`: allow `near:testnet` in `PAY_NETWORKS`. Development and tests only: a production build refuses to start when it is set | no |
 | `EIGENBELEG_PRODUCTION` | `1`: treat this process as a production build outside the image (the image is one anyway). It can only switch production on | no |
 | `PRICE` | price per request in USDC, e.g. `$0.005`, for every document (development only: a production build refuses it, the published prices differ per document); `PRICE_EIP155_1` etc. set one network's own price (Ethereum's gas costs the relayer more) | no |
+| `RELAYER_CHECK_MINUTES`, `RELAYER_WARN_<NETWORK>`, `RELAYER_PAUSE_<NETWORK>` | optional: how often the EVM relayers' gas is read (15 minutes), and the lines in the network's coin (defaults: Base 0.001 / 0.00005 ETH, Ethereum 0.02 / 0.002 ETH, Filecoin 0.3 / 0.01 FIL). Below the warning line the operator hears of it; below the pause line the network also leaves the 402, and a payment on it gets 503 before it is verified, until the relayer is refilled. `GET /health` shows each relayer's balance and verdict (`relayers`) | no |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | optional: notices to the operator (a relayer low, dry or refilled) by Telegram, with the bot Le Space Credits uses. The message names the network, the relayer's public address shortened and its balance; nothing of a buyer | **yes** (the token) |
+| `ALERT_MAIL_TO` | optional: the same notices by mail, through `SMTP_URL` | no |
 | `SMTP_URL`, `MAIL_FROM` | optional: the files by mail when a request asks (`email`); the SMTP account as a URL and the sender. Without them the API offers no mail | **yes** |
 | `SUBSCRIPTION_KEY`, `SUBSCRIPTION_DIR` | optional: subscriptions (needs mail). The key (16+ characters) encrypts the one file per subscription in the directory (the compose volume `/var/lib/eigenbeleg`); losing the key loses them. Without the key no subscriptions | **yes** |
 | `LOGO_DIR` | optional: where a logo sent with the free preview is kept for 24 hours, encrypted with a key made from its id and deleted by an hourly sweep. Default: `SUBSCRIPTION_DIR/logos` where `SUBSCRIPTION_DIR` is set; with neither the preview checks a picture and keeps none |
@@ -227,6 +230,9 @@ The API calls these hosts (HTTPS only):
 | `data-api.ecb.europa.eu` | EUR per USD, for Aleph credits; the euro in the document's currency when it is not EUR (`currency`) |
 | `www.cbr.ru` | only for documents in RUB: the Bank of Russia's official EUR/RUB rate of the day |
 | `eth-mainnet.g.alchemy.com`, `base-mainnet.g.alchemy.com` | only with `ALCHEMY_KEY`: Ethereum and Base history and balances (`@le-space/chains/evm`) |
+| `base-mainnet.g.alchemy.com`, `eth-mainnet.g.alchemy.com` (with `EVM_RELAYER_ALCHEMY_KEY`, else `ALCHEMY_KEY`; or `EVM_RPC_EIP155_*`; else the chain's public RPC) | with `eip155:8453` or `eip155:1` in `PAY_NETWORKS`: the relayer submits the payer's signed transfer and pays its gas; its balance is read every `RELAYER_CHECK_MINUTES` |
+| `api.node.glif.io` (or `EVM_RPC_EIP155_314`) | with `eip155:314` in `PAY_NETWORKS`: the same on Filecoin, for USDFC |
+| `api.telegram.org` | only with `TELEGRAM_BOT_TOKEN`: notices to the operator about the relayers' gas; no buyer's data |
 | `pay.pingpay.io` | only with `PAYWALL=ping` |
 
 The addresses of a request go to the data sources of its chain, and nowhere else. The payer's name and postal address never leave the server: they appear only in the documents sent back. Links in the documents (`nearblocks.io`, `testnet.nearblocks.io`, `mintscan.io`, `filfox.info`, the source repository) are never called by the server.

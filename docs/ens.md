@@ -21,7 +21,7 @@ The networks are named as x402 names them (CAIP-2). `x402-accepts` and `x402-pay
 
 Nothing is hard-coded: the values a seller should publish are made from its own settings ([`ens-card.js`](../apps/api/src/ens-card.js)), and the buyer reads them from ENS at each run.
 
-**Which route a name states** depends on where it is registered. A name on **Ethereum mainnet** (`ENS_NETWORK=mainnet`) states the **main route**: endpoint `https://eigenbeleg.le-space.de`, USDC on each network of `PAY_NETWORKS` (for example `near:mainnet/USDC hedera:mainnet/USDC`), and one `x402-pay-to[…]` per network (`PAY_TO`, `PAY_TO_EVM`, `HEDERA_PAY_TO`). A name on **Sepolia** states the **test route** (`/testnet`, testnet money). A buyer that starts from a mainnet name therefore never pays testnet money, and one that starts from a test name never pays real money. When the instance's name is on mainnet, `/hackathon` gives the test route's URL for its testnet steps instead of the name.
+**Which route a name states** depends on where it is registered. A name on **Ethereum mainnet** (`ENS_NETWORK=mainnet`) states the **main route**: endpoint `https://eigenbeleg.le-space.de`, USDC on each network of `PAY_NETWORKS`, on Filecoin USDFC (for example `near:mainnet/USDC hedera:mainnet/USDC eip155:314/USDFC`), and one `x402-pay-to[…]` per network (`PAY_TO`, `PAY_TO_EVM`, `HEDERA_PAY_TO`). A name on **Sepolia** states the **test route** (`/testnet`, testnet money). A buyer that starts from a mainnet name therefore never pays testnet money, and one that starts from a test name never pays real money. When the instance's name is on mainnet, `/hackathon` gives the test route's URL for its testnet steps instead of the name.
 
 ## How it is read
 

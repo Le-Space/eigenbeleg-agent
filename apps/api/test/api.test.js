@@ -1020,11 +1020,13 @@ test('a name on Ethereum mainnet states the main route (real USDC), never the te
 	assert.deepEqual([ensRoute('mainnet'), ensRoute('sepolia')], ['main', 'testnet']);
 	const main = [
 		{ network: 'near:mainnet', asset: 'USDC (NEP-141)', payTo: 'wolkenfabrik.near' },
-		{ network: 'hedera:mainnet', asset: 'USDC (HTS token 0.0.456858)', payTo: '0.0.1111' }
+		{ network: 'hedera:mainnet', asset: 'USDC (HTS token 0.0.456858)', payTo: '0.0.1111' },
+		{ network: 'eip155:314', asset: 'USDFC (FEVM ERC-20, EIP-3009)', payTo: '0x1111111111111111111111111111111111111111' }
 	];
 	const expected = expectedRecords({ publicUrl: 'https://books.example.org/', offers: main, ledger: true, route: 'main' });
 	assert.equal(expected['agent-endpoint[x402]'], 'https://books.example.org');
-	assert.equal(expected['x402-accepts'], 'near:mainnet/USDC hedera:mainnet/USDC');
+	// Filecoin's dollar is USDFC, as the 402 names it.
+	assert.equal(expected['x402-accepts'], 'near:mainnet/USDC hedera:mainnet/USDC eip155:314/USDFC');
 	assert.deepEqual([expected['x402-pay-to[hedera:mainnet]'], expected['x402-pay-to[near:mainnet]']], ['0.0.1111', 'wolkenfabrik.near']);
 	assert.match(expected['agent-context'], /POST https:\/\/books\.example\.org\/eigenbeleg answers 402/);
 	assert.ok(!Object.values(expected).some((v) => /testnet/.test(v)), 'nothing of the test route');

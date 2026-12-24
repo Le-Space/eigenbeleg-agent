@@ -58,7 +58,7 @@ const offers =
 				.filter(Boolean)
 				// In the order the main paywall offers them (paywall.js): Hedera, then NEAR, then the EVM networks.
 				.sort((x, y) => FAMILY_ORDER.findIndex((f) => x.startsWith(f)) - FAMILY_ORDER.findIndex((f) => y.startsWith(f)))
-				.map((n) => ({ network: n, asset: 'USDC', payTo: mainPayTo(n) ?? '' }))
+				.map((n) => ({ network: n, asset: n === 'eip155:314' ? 'USDFC' : 'USDC', payTo: mainPayTo(n) ?? '' }))
 		: [
 				...(env.TESTNET_PAY_TO ? [{ network: 'near:testnet', asset: 'USDC', payTo: env.TESTNET_PAY_TO }] : []),
 				...(env.TESTNET_HEDERA_PAY_TO ? [{ network: 'hedera:testnet', asset: 'USDC', payTo: env.TESTNET_HEDERA_PAY_TO }] : []),

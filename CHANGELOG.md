@@ -12,6 +12,11 @@ dates that section and deploys it.
 ### Added
 
 - **Build provenance and secret scanning.** `deploy.yml` (release images, `:stable`) and `image.yml` (`:main`) attest every image they push with a signed SLSA build provenance (`actions/attest-build-provenance`); `gh attestation verify oci://ghcr.io/le-space/eigenbeleg-agent:vX.Y.Z --owner Le-Space` checks it, and [docs/deploy.md](docs/deploy.md#which-code-is-live) shows how `GET /`, the tag, the image digest and the attestation fit together. `secrets.yml` runs gitleaks over the whole history on every pull request and push to `main`.
+- **`EVM_RELAYER_ALCHEMY_KEY`.** The relayer that settles USDC payments on Base and Ethereum can use an RPC key of its own instead of `ALCHEMY_KEY`; `EVM_RPC_EIP155_*` still comes first ([.env.example](.env.example), [docs/deploy.md](docs/deploy.md)).
+
+### Fixed
+
+- **Failed payments answer with a fixed text.** A payment that cannot be verified or settled now says so in one fixed sentence with a reason code; the details go only to the server log. Configured keys are kept out of the log and out of error answers.
 
 ### Changed
 

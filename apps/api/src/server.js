@@ -180,7 +180,11 @@ const testnet = await createTestnetPaywall({
 });
 // The files by mail, when a request asks: SMTP_URL and MAIL_FROM; without them the API offers no mail.
 const mailer = createMailer({ smtpUrl: env.SMTP_URL, from: env.MAIL_FROM });
-const deps = { nearblocksKey: env.NEARBLOCKS_API_KEY, alchemyKey: env.ALCHEMY_KEY };
+// NEAR's archival RPC (balances, block times, storage refunds): NEAR_ARCHIVAL_RPC_URL instead of FastNEAR's,
+// and FASTNEAR_API_KEY for FastNEAR's rate limits – @le-space/chains sends the key only to a FastNEAR host,
+// in the authorization header, never in a URL; keepSecret above keeps it out of every log and answer.
+const nearRpc = { ...(env.NEAR_ARCHIVAL_RPC_URL ? { rpc: env.NEAR_ARCHIVAL_RPC_URL } : {}), ...(env.FASTNEAR_API_KEY ? { rpcKey: env.FASTNEAR_API_KEY } : {}) };
+const deps = { nearblocksKey: env.NEARBLOCKS_API_KEY, alchemyKey: env.ALCHEMY_KEY, ...(Object.keys(nearRpc).length ? { endpoints: { near: nearRpc } } : {}) };
 // Subscriptions (#20): only with mail and SUBSCRIPTION_KEY; the files live in SUBSCRIPTION_DIR (a volume).
 const subscriptions = mailer && env.SUBSCRIPTION_KEY ? createStore({ dir: env.SUBSCRIPTION_DIR ?? '/var/lib/eigenbeleg', key: env.SUBSCRIPTION_KEY }) : null;
 // A preview's logo, kept for 24 hours (logos.js): in LOGO_DIR, else beside the subscriptions where

@@ -39,7 +39,8 @@ Options: --chain near|akash|nyx|filecoin|doichain|bitcoin|hedera|solana|filecoin
   DOI has no published rate; without it 0.04 EUR per DOI, printed as the default), --currency EUR|USD|CHF|GBP|SEK|NOK|DKK|PLN|CZK|HUF|RON|ISK|TRY|RUB (the documents' currency, default EUR),
   --document-language de|en (the documents' language: German, the default, for German bookkeeping, or English), --out DIR (default ./out), --preview.
 Keys, all optional and yours: --alchemy-key or ALCHEMY_KEY (Ethereum and Base; goes to Alchemy only),
-  --nearblocks-key or NEARBLOCKS_API_KEY (a month with many NEAR transactions), --akash-indexer URL,
+  --nearblocks-key or NEARBLOCKS_API_KEY (a month with many NEAR transactions), --fastnear-key or FASTNEAR_API_KEY
+  (NEAR's archival RPC; goes to FastNEAR only), --akash-indexer URL,
   --esplora URL (Bitcoin from your own Esplora instead of mempool.space, e.g. http://127.0.0.1:3002; named on the documents).
 The data sources your machine asks: see the web UI's privacy note (eigenbeleg.le-space.de/#datenschutz).`;
 
@@ -71,6 +72,7 @@ const { values: v } = parseArgs({
 		'alchemy-key': { type: 'string' },
 		'nearblocks-key': { type: 'string' },
 		'akash-indexer': { type: 'string' },
+		'fastnear-key': { type: 'string' },
 		esplora: { type: 'string' },
 		'address-type': { type: 'string' },
 		history: { type: 'string', multiple: true }
@@ -132,6 +134,7 @@ try {
 		alchemyKey: v['alchemy-key'] ?? process.env.ALCHEMY_KEY,
 		nearblocksKey: v['nearblocks-key'] ?? process.env.NEARBLOCKS_API_KEY,
 		akashIndexer: v['akash-indexer'],
+		fastnearKey: v['fastnear-key'] ?? process.env.FASTNEAR_API_KEY,
 		esplora: v.esplora
 	});
 	const s = summary;

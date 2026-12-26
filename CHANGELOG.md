@@ -35,9 +35,11 @@ dates that section and deploys it.
 
 - **The relayers' gas is watched.** The API reads the EVM relayer's balance on Base, Ethereum and Filecoin at the start and every 15 minutes. Below a warning line the operator hears of it by Telegram (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, the bot Le Space Credits uses) or mail (`ALERT_MAIL_TO`); below a pause line the network leaves the 402 and a payment on it gets 503 before it is verified, so a dry relayer is never asked to settle; refilled, it is offered again. `GET /health` shows each relayer's balance (`RELAYER_*` in [docs/deploy.md](docs/deploy.md)).
 - **An empty request gets the 402** (#200). `POST /eigenbeleg` without a body and without a payment, and `GET /eigenbeleg`, answer with the offer and what to send, for catalogues such as x402scan; everything else is checked before the 402 as before.
+- **`FASTNEAR_API_KEY` and `NEAR_ARCHIVAL_RPC_URL`** (#199) for NEAR's archival RPC, in the API and the CLI (`--fastnear-key`). The key goes only to a FastNEAR host, in the `authorization` header, never in a URL; another archival RPC can be named instead. `.env.example` and `docs/deploy.md` name both. The key reaches the RPC from 0.3.4 on, with `@le-space/chains` 0.19.0.
 
 ### Fixed
 
+- **The privacy policy names who provides our server** (#198): Hetzner Online GmbH in Germany, as a processor under Art. 28 GDPR, for the page, the API and the market agent; the data stays in Germany. The policy is dated 24 December 2026, also in `docs/privacy.md`.
 - **What a settlement on Filecoin costs** in [docs/x402.md](docs/x402.md): about 0.0001 to 0.001 FIL, not a few millionths.
 
 ## [0.3.1] – 2026-12-24

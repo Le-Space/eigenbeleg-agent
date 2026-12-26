@@ -74,9 +74,10 @@ export const ensip25Key = (r) => `agent-registration[${interopAddress(r.agentReg
  * @param {string} [o.source] the source code
  * @param {boolean} [o.subscriptions] whether this instance sells subscriptions (they keep data until their last statement)
  * @param {boolean} [o.logos] whether a preview's logo is kept for 24 hours
+ * @param {boolean} [o.invoices] whether an invoice is issued for every request paid with x402, and kept (#124)
  * @param {string} o.pilot the test phase's notice
  */
-export function agentRegistration({ base, payment, ens = null, registrations = [], market, x402scan, email, source, subscriptions = false, logos = false, pilot }) {
+export function agentRegistration({ base, payment, ens = null, registrations = [], market, x402scan, email, source, subscriptions = false, logos = false, invoices = false, pilot }) {
 	const x402 = payment.mode === 'x402';
 	const accepts = /** @type {{ name: string, network: string, asset?: string }[]} */ (x402 ? (payment.accepts ?? []) : []);
 	const coins = /** @type {{ asset: string }[]} */ (payment.coins ?? []);
@@ -86,14 +87,14 @@ export function agentRegistration({ base, payment, ens = null, registrations = [
 	const usdfc = [...new Set(accepts.filter((a) => /^USDFC\b/.test(a.asset ?? '')).map((a) => a.name))];
 	const pay = x402 && (networks.length || usdfc.length) ? `Paid per request with x402: ${[networks.length ? `USDC on ${networks.join(', ')}` : '', usdfc.length ? `USDFC on ${usdfc.join(', ')}` : ''].filter(Boolean).join(', and ')}.` : 'Paid per request with x402 where the instance offers it.';
 	const kept = [
-		'A request\'s body is used for its answer only, never stored or logged',
+		invoices ? 'A request\'s body is used for its answer only and never logged; stored is only the invoice of a paid request, encrypted, with the payer\'s name and postal address, for as long as an issuer has to keep invoices' : 'A request\'s body is used for its answer only, never stored or logged',
 		logos ? 'a logo sent with the free preview is kept encrypted for 24 hours' : '',
 		subscriptions ? 'a subscription keeps its details encrypted until its last statement or its cancellation' : '',
 		coins.length ? `of a payment in ${coins.map((c) => c.asset).join(', ')} the transaction id, amount, time and a hash of the request are kept, so that it is redeemed once` : ''
 	].filter(Boolean);
 	const description = [
 		'Account statements and self-issued receipts (Kontoauszug, Eigenbeleg) for your own blockchain addresses, as PDF/A-2b and CSV for German bookkeeping, with each day\'s EUR rate.',
-		`An API for agents acting for a business (§ 14 BGB). ${pay} The preview is free; read ${base}/llms.txt first.`,
+		`An API for agents acting for a business (§ 14 BGB). ${pay}${invoices ? ' An e-invoice (ZUGFeRD / Factur-X, EN 16931) comes with every paid request and can be fetched again, free.' : ''} The preview is free; read ${base}/llms.txt first.`,
 		`${kept.join('; ')}.`,
 		pilot,
 		`People use the free web app at ${base}/ui/, which computes in their browser.`

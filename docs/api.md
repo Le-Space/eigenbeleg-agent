@@ -4,7 +4,7 @@ Back to the [README](../README.md).
 
 ## Try the hosted API
 
-A public instance runs at **https://eigenbeleg.le-space.de** (mainnet payments only: USDC on NEAR, `/llms.txt` says what it takes; open source, AGPL). The paid API is for **businesses only** (§ 14 BGB), under the terms of business at [`/ui/#agb`](https://eigenbeleg.le-space.de/ui/#agb); prices include 19% German VAT, an invoice comes on request. Private persons use the web UI, free. Prices: by the document asked for: the Eigenbelege 0.005 USDC per request on NEAR (and Base), 0.10 USDC on Ethereum; the Kontoauszug 0.10 USDC, 1.00 USDC on Ethereum; both (`beide`) the sum. A year's subscription is 12 × that, in USDC (a Kontoauszug, the default: 1.20 USDC, on Ethereum 12.00 USDC) ([`packages/pipeline/src/prices.js`](../packages/pipeline/src/prices.js), the one list the API, `/llms.txt` and the page use).
+A public instance runs at **https://eigenbeleg.le-space.de** (mainnet payments only: USDC on NEAR, `/llms.txt` says what it takes; open source, AGPL). The paid API is for **businesses only** (§ 14 BGB), under the terms of business at [`/ui/#agb`](https://eigenbeleg.le-space.de/ui/#agb); prices include 19% German VAT. An instance set up for it issues an **e-invoice** for every request paid with x402 ([below](#the-invoice)); one that is not sends an invoice on request, and `GET /` and `/llms.txt` say which of the two holds. Private persons use the web UI, free. Prices: by the document asked for: the Eigenbelege 0.005 USDC per request on NEAR (and Base), 0.10 USDC on Ethereum; the Kontoauszug 0.10 USDC, 1.00 USDC on Ethereum; both (`beide`) the sum. A year's subscription is 12 × that, in USDC (a Kontoauszug, the default: 1.20 USDC, on Ethereum 12.00 USDC) ([`packages/pipeline/src/prices.js`](../packages/pipeline/src/prices.js), the one list the API, `/llms.txt` and the page use).
 
 ```bash
 curl -s https://eigenbeleg.le-space.de/
@@ -37,6 +37,7 @@ With a mainnet account holding USDC, the agent pays it: add `--api https://eigen
 | `POST /eigenbeleg/subscribe` | A subscription ([#20](https://github.com/Le-Space/eigenbeleg-agent/issues/20)): twelve monthly account statements by mail, paid once; the same body with `email` and without `period`. Only where the instance offers mail and subscriptions |
 | `POST /eigenbeleg/subscribe/<months>` | The same for 1 to 12 months in advance, at months × the price of one request |
 | `GET /eigenbeleg/subscribe/<id>/cancel?token=…` | The link in every subscription mail: deletes the subscription |
+| `GET /invoice/<transaction hash>?key=…` | Free: the invoice of a paid request again ([below](#the-invoice)), for the key the paid answer gave; `&format=xml` for the XML alone. Only where the instance issues invoices; 10 per minute per IP, no listing |
 | `GET /ui/` | The web UI (a static PWA that talks to none of these routes), when `npm run web:build` has run |
 | `GET /health` | `ok`, the paywall's mode, and which build answers: `version`, `commit`, `built` (the commit's instant). `GET /` names the same, `/openapi.json` carries them as `info.version`, `x-commit`, `x-built`. The page's footer shows the same commit: page and API are one image |
 | `GET /llms.txt` | For agents: what is sold, the price, the x402 steps and the body, as plain text |
@@ -74,6 +75,27 @@ With a mainnet account holding USDC, the agent pays it: add `--api https://eigen
 3. `POST /eigenbeleg` with the same body and `"control": { "<address>": { "message": "…", "signature": "…", "publicKey": "…" } }` (`publicKey` for NEAR, `ed25519:…`). The proof is checked before the 402: the challenge is this instance's, for exactly this account, chain, period and holder, not expired, and the key controls the account (on NEAR a full-access key of the account at the RPC, on Hedera the account's key at the Mirror Node, on EVM and Bitcoin the address recovered from the signature). A refused proof is a 400 with a code (`control-signature-invalid`, `control-challenge-expired`, `control-challenge-invalid`, `control-key-not-of-account`, `control-key-unsupported`, `control-address-unsupported`), a failed key lookup a 502 (`control-lookup-failed`); neither costs anything.
 
 The statement then prints when and by which standard control was shown, the public key, the challenge's SHA-256 and a QR code of challenge and signature, so a tax adviser can check it without trusting this server. It shows control of the key at that moment, not who owns the account in law. The summary's `kontoauszuege[].control` says the same (`{ "shown": false }` without a proof). Not in the preview, not in a subscription. The verification is the package [@le-space/control](https://github.com/Le-Space/belege/tree/main/packages/control) (browser and Node).
+
+## The invoice
+
+[#124](https://github.com/Le-Space/eigenbeleg-agent/issues/124): where the operator has set it up (`INVOICE_KEY` and the seller's details, [deploy.md](deploy.md#environment)), every request paid with x402 gets its invoice once the payment is settled, and so does a subscription. It is an **e-invoice**: ZUGFeRD / Factur-X, one PDF/A-3b page with the EN 16931 XML embedded (`factur-x.xml`), which a bookkeeping program reads without typing. It names the seller with its tax details, the payer as the buyer (name and address as sent; `payer.country`, a two-letter ISO code, where the address is not in Germany), a consecutive number, the day, the service and its period, net, 19% VAT and gross in EUR, the paid token amount with the day's rate and its source, the network and the transaction hash, and that it is paid.
+
+The amounts follow the payment: the token amount at the day's EUR rate is the gross, and net and VAT are the whole cents whose sum is nearest to it. A request for 0.005 USDC is less than half a cent, so its invoice says 0.00 EUR and names the token amount; nothing is rounded up.
+
+Where it is:
+
+| Answer | The invoice |
+| --- | --- |
+| JSON | `invoice`: `{ number, date, net, vat, gross, currency, file, pdf (base64), url }` |
+| ZIP | one more file, `Rechnung-<number>.pdf`, named in the bundle's notice |
+| one PDF or the CSV | the headers only: fetch it from the link |
+| by mail | one more attachment |
+
+Every paid answer carries the headers `X-Eigenbeleg-Invoice` (the number) and `X-Eigenbeleg-Invoice-Url` (the link to fetch it again). The link is `GET /invoice/<transaction hash>?key=<key>`: free, no payment, as often as needed; `&format=xml` gives the XML alone. The key is 32 random bytes that only the paid answer carries. The transaction hash alone opens nothing, because a hash is public on its chain; an unknown hash, a wrong key and no key get the same 404, and there is no listing. Keep the link: the server holds only a hash of the key and cannot give it out again.
+
+Nothing is issued for the preview, the test route, a refused request or a payment that did not settle, and no number is used up by them: the number is taken only after the settlement. If the day's rate cannot be read, the request fails with 502 before the payment is taken. A payment by the operator's own agent (`INVOICE_OWN_PAYERS`) gets no invoice.
+
+What the server keeps for it is in [privacy.md](privacy.md): the invoice itself, encrypted, and nothing of the documents.
 
 ## By mail
 

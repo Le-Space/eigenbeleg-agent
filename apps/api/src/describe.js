@@ -37,8 +37,8 @@ export const REQUEST_SCHEMA = /** @type {const} */ ({
 		document: { type: 'string', enum: ['eigenbelege', 'kontoauszug', 'beide', 'self-issued-receipts', 'account-statement', 'both'], description: 'In English too: self-issued-receipts = eigenbelege, account-statement = kontoauszug, both = beide. One Eigenbeleg per transaction (default; only for the kinds in includeKinds), the Kontoauszug per address (a wallet\'s network fees of a month, from two on, as one collective line with every fee in its annex; the CSV keeps each fee, column Sammelposten), or both (format json only).' },
 		payer: {
 			type: 'object',
-			description: 'Printed on the documents; used for this response only, never stored or logged.',
-			properties: { name: { type: 'string', minLength: 2, maxLength: 200 }, address: { type: 'string', minLength: 5, maxLength: 500, description: 'The postal address.' } },
+			description: 'Printed on the documents; never logged. Where the instance issues invoices (GET /: invoice), also the buyer on the invoice of the payment, which is kept as an issuer must keep invoices; otherwise used for this response only and never stored.',
+			properties: { name: { type: 'string', minLength: 2, maxLength: 200 }, address: { type: 'string', minLength: 5, maxLength: 500, description: 'The postal address.' }, country: { type: 'string', pattern: '^[A-Z]{2}$', description: 'Optional: the buyer\'s country on the invoice, ISO 3166-1 alpha-2. DE unless given or named in the address\'s last line.' } },
 			required: ['name', 'address']
 		},
 		number: { type: 'string', maxLength: 40, description: 'Optional: the first number of the payer\'s own range, e.g. EB-2026-001.' },
@@ -127,9 +127,15 @@ export async function discoveryExtensions() {
  * @param {string} o.terms where the terms of business are
  * @param {string} o.source the source code
  * @param {boolean} [o.subscriptions]
+ * @param {boolean} [o.invoices] whether this instance issues an invoice for every request paid with x402 (#124)
  * @param {import('./build.js').Build} [o.build] which build this is; its version is the document's
  */
-export function openapi({ base, payment, chains, terms, source, subscriptions = false, build = { version: '', commit: '', date: '' } }) {
+export function openapi({ base, payment, chains, terms, source, subscriptions = false, invoices = false, build = { version: '', commit: '', date: '' } }) {
+	// The invoice of a settled payment: in the answer's headers, and in the JSON and the ZIP (app.js, invoiced).
+	const invoiceHeaders = {
+		'X-Eigenbeleg-Invoice': { schema: { type: 'string' }, description: 'The number of the invoice issued for this payment, e.g. EBA-2026-000001.' },
+		'X-Eigenbeleg-Invoice-Url': { schema: { type: 'string', format: 'uri' }, description: 'Where the invoice is fetched again, free: GET /invoice/{transaction}?key=… . Shown once; keep it.' }
+	};
 	/** @typedef {{ eigenbelege: string, kontoauszug: string, beide: string }} PerDocument */
 	const accepts = /** @type {{ network: string, name: string, asset: string, price: string, prices?: PerDocument, payTo: string }[]} */ (payment.accepts ?? []);
 	const paid = payment.mode === 'x402';
@@ -194,7 +200,8 @@ export function openapi({ base, payment, chains, terms, source, subscriptions = 
 					requestBody: body,
 					responses: {
 						200: {
-							description: 'The files. PAYMENT-RESPONSE names the settled transaction.',
+							description: `The files. PAYMENT-RESPONSE names the settled transaction.${invoices ? ' With them the invoice of the payment, an e-invoice (ZUGFeRD / Factur-X: PDF/A-3b with the EN 16931 XML embedded): the field `invoice` of a JSON answer (number, date, net, vat, gross, pdf as base64, url, key), the file <number>.pdf of a ZIP, and for every format the headers below.' : ''}`,
+							...(invoices ? { headers: invoiceHeaders } : {}),
 							content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } }, 'text/csv': { schema: { type: 'string' } }, 'application/zip': { schema: { type: 'string', format: 'binary' } }, 'application/json': { schema: { type: 'object' }, example: RESPONSE_EXAMPLE } }
 						},
 						400: error,
@@ -211,7 +218,27 @@ export function openapi({ base, payment, chains, terms, source, subscriptions = 
 								operationId: 'subscribe',
 								summary: 'A subscription: monthly Kontoauszüge by mail, paid once. The same body with `email` and without `period`.',
 								requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
-								responses: { 200: { description: 'The subscription and its cancel link.', content: { 'application/json': { schema: { type: 'object' } } } }, 400: error, ...(paid ? { 402: pay } : {}), 422: none }
+								responses: { 200: { description: `The subscription and its cancel link${invoices ? ', and the invoice of the payment in the field `invoice`' : ''}.`, ...(invoices ? { headers: invoiceHeaders } : {}), content: { 'application/json': { schema: { type: 'object' } } } }, 400: error, ...(paid ? { 402: pay } : {}), 422: none }
+							}
+						}
+					}
+				: {}),
+			...(invoices
+				? {
+						'/invoice/{transaction}': {
+							get: {
+								operationId: 'invoice',
+								summary: 'The invoice of a paid request again: free, without a payment, for whoever holds the key the paid answer carried.',
+								parameters: [
+									{ name: 'transaction', in: 'path', required: true, schema: { type: 'string' }, description: 'The payment\'s transaction hash (PAYMENT-RESPONSE), URL-encoded. Public, so it opens nothing alone.' },
+									{ name: 'key', in: 'query', required: true, schema: { type: 'string' }, description: 'The retrieval key of the paid answer (`invoice.key`, or in X-Eigenbeleg-Invoice-Url).' },
+									{ name: 'format', in: 'query', required: false, schema: { type: 'string', enum: ['pdf', 'xml'] }, description: 'pdf (default): the Factur-X PDF/A-3b; xml: the EN 16931 XML it embeds.' }
+								],
+								responses: {
+									200: { description: 'The invoice as issued, byte for byte.', content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } }, 'application/xml': { schema: { type: 'string' } } } },
+									404: { description: 'No such invoice: an unknown transaction and a wrong or missing key answer alike.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+									429: { description: 'Too many tries from this IP; Retry-After says when.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
+								}
 							}
 						}
 					}

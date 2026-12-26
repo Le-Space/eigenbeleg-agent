@@ -42,3 +42,27 @@ jobs:
       - run: npm run demo
       - name: PDF/A-2b (veraPDF)
         run: docker run --rm -v "$PWD/out/demo:/data" verapdf/cli:latest --flavour 2b --format text /data/EB-2026-001.pdf /data/KA-2026-11-01.pdf | tee verapdf.txt && test "$(grep -c '^PASS' verapdf.txt)" = 2
+      # The invoice of a paid request (#124), on made-up samples: every XML against EN 16931 with the
+      # KoSIT validator, every PDF as PDF/A-3b with veraPDF. The KoSIT script and its EN 16931 scenario
+      # are @le-space/einvoice's own (Le-Space/belege, not in the npm package), pinned by commit and SHA-256;
+      # the script pins the validator and its configuration the same way.
+      - run: node scripts/invoice-samples.js out/invoices
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: E-invoice XML, EN 16931 (KoSIT)
+        env:
+          KOSIT: https://raw.githubusercontent.com/Le-Space/belege/2e74118e8a5e7ba5597afe7fa7a51e66aa5356c5/packages/einvoice/scripts
+        run: |
+          mkdir -p "$RUNNER_TEMP/kosit/scripts"
+          cd "$RUNNER_TEMP/kosit"
+          curl -fsSL --retry 3 -o scripts/kosit.sh "$KOSIT/kosit.sh"
+          curl -fsSL --retry 3 -o scripts/kosit-en16931.xml "$KOSIT/kosit-en16931.xml"
+          sha256sum -c - <<'SUMS'
+          0234648fae6df6a32c425a5ba8dfe2231ee8bfbc4e8d1b8d9a7ae3abc127f36a  scripts/kosit.sh
+          98d56399e1783c4364fafe305f632e482b804bd12f4ee9895dce65630c5a0dad  scripts/kosit-en16931.xml
+          SUMS
+          bash scripts/kosit.sh --en16931 "$GITHUB_WORKSPACE"/out/invoices/*.xml
+      - name: E-invoice PDF, PDF/A-3b (veraPDF)
+        run: docker run --rm -v "$PWD/out/invoices:/data" verapdf/cli:v1.30.3@sha256:d74b7026c18a0f171e73c153b617fe6520e1511feb24ca98a348b2bb897669fb --flavour 3b --format text /data/EBA-2026-000001.pdf /data/EBA-2026-000002.pdf /data/EBA-2026-000003.pdf /data/EBA-2026-000004.pdf /data/EBA-2026-000005.pdf /data/EBA-2026-000006.pdf | tee verapdf-invoices.txt && test "$(grep -c '^PASS' verapdf-invoices.txt)" = 6

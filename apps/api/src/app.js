@@ -12,6 +12,7 @@
 //   POST /eigenbeleg/subscribe  twelve monthly Kontoauszüge by mail, paid once (#20)
 //   POST /eigenbeleg/subscribe/:months  the same for 1 to 12 months, at months × the price
 //   GET  /eigenbeleg/subscribe/:id/cancel?token=…  the link in each mail; deletes the subscription
+//   GET  /invoice/:transaction?key=…  the invoice of a paid request again, free, for whoever holds its key (#124)
 //   POST /testnet/eigenbeleg  the test route: testnet data only, paid in testnet USDC, every PDF
 //        marked TESTNET; a few per hour per IP; on only with a testnet paywall (TESTNET_PAY_TO)
 //   GET  /ui/          the web UI (apps/web/dist), when it is built: German; ?lang=en is the English page
@@ -22,16 +23,19 @@
 // No storage beyond the request: the body (payer's name and address, and an
 // e-mail address when the files are wanted by mail) lives in memory until the
 // response is sent and the mail, if any, is out. Logs carry method, path,
-// status and duration only. The one exception is a subscription, kept
-// encrypted until its last month or its cancellation (subscriptions.js), and a
-// payment in a chain's own coin: its txid, amount, time and a hash of the
-// request, so that it is redeemed once (onchain.js).
+// status and duration only. The exceptions: a subscription, kept encrypted
+// until its last month or its cancellation (subscriptions.js); the invoice of
+// a paid request, kept encrypted with the payer's name and postal address for
+// as long as an invoice has to be kept (invoices.js, #124); and a payment in a
+// chain's own coin: its txid, amount, time and a hash of the request, so that
+// it is redeemed once (onchain.js).
 
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 
-import { CURRENCIES, NO_EIGENBELEG, NoEigenbelegNeeded, RequestError, blocksFor, checkBlock, describeBlocks, generate, issuerLogoImage, parseRequest, PILOT_NOTICES, bundleZip } from '@eigenbeleg/pipeline';
+import { CURRENCIES, NO_EIGENBELEG, NoEigenbelegNeeded, RequestError, blocksFor, checkBlock, describeBlocks, generate, isUsageStatement, issuerLogoImage, parseRequest, PILOT_NOTICES, bundleZip } from '@eigenbeleg/pipeline';
+import { isCountryCode } from '@le-space/einvoice';
 import { paymentOf } from './sales-notices.js';
 import { VAT, byDocument } from '@eigenbeleg/pipeline/prices';
 import { composeMail } from './mail.js';
@@ -45,6 +49,8 @@ import { listingsFrom, listingsHtml } from './directories.js';
 import { MONTHS, cancelUrl, dueDate, newSubscription, subscriptionJob, tokenMatches } from './subscriptions.js';
 import { redact, redactError } from './redact.js';
 import { ControlRefused, createControl } from './control.js';
+import { PAID_IN, TRANSACTION } from './invoices.js';
+import { money } from './invoice-document.js';
 
 /** The preview image of GET /hackathon, read once. */
 const OG_PNG = readFileSync(new URL('../static/og.png', import.meta.url));
@@ -88,6 +94,10 @@ const OG_PNG = readFileSync(new URL('../static/og.png', import.meta.url));
  *   file and in the page's list of directories; unset: named nowhere
  * @param {string} [o.publicUrl] this instance's public origin, e.g. https://eigenbeleg.le-space.de, for the share
  *   cards' absolute URLs; unset: taken from the request's Host (and X-Forwarded-Proto)
+ * @param {ReturnType<typeof import('./invoices.js').createInvoices> | null} [o.invoices] the invoices (#124, invoices.js): one
+ *   for every request paid with x402 on a mainnet network, in the answer and at GET /invoice/<transaction>?key=…;
+ *   null: none is issued here, and every text says "on request" as before
+ * @param {{ max: number, windowMs: number }} [o.invoiceLimit] fetches of an invoice per IP
  * @param {ReturnType<typeof createControl>} [o.control] the proof of control (#145, control.js): its secret
  *   (CONTROL_SECRET) and how it reads NEAR's RPC and Hedera's Mirror Node; a fresh secret and `deps`' fetch when not given
  */
@@ -148,6 +158,8 @@ export function createApp({
 	marketUrl,
 	x402scanUrl,
 	publicUrl,
+	invoices = null,
+	invoiceLimit = { max: 10, windowMs: 60_000 },
 	control: controlGiven
 }) {
 	// The blocks this instance serves: the keyless ones, and Ethereum and Base where an Alchemy key is set.
@@ -163,6 +175,8 @@ export function createApp({
 		if (!o) throw new RequestError('control: this request names no plain host (Host header), so no challenge can name it');
 		return new URL(o).host.toLowerCase();
 	};
+	/** Invoices are written for payments this server settles with x402; PingPay and a chain's own coin get none. */
+	const billing = invoices && (paywall.info.mode === 'x402' || paywall.info.mode === 'near') ? invoices : null;
 	/** Subscriptions need somewhere to keep them and a way to send them. */
 	const subs = mailer && subscriptions ? subscriptions : null;
 	const today = () => (deps.now?.() ?? new Date()).toISOString().slice(0, 10);
@@ -200,6 +214,136 @@ export function createApp({
 			if (payment) sales.sale({ ...what, payNetwork: payment.network, paid: payment.paid });
 		});
 	};
+	/** @param {import('express').Request} req */
+	const paysWith = (req) => Boolean(req.get('payment-signature') || req.get('x-payment'));
+	/**
+	 * The buyer's country for the invoice, where the body names one (`payer.country`): an ISO 3166-1 code, checked
+	 * before anything is paid. Without one the invoice takes the country the address ends on, else DE.
+	 * @param {any} body
+	 */
+	const payerCountry = (body) => {
+		const c = body?.payer?.country;
+		if (c === undefined || c === null) return undefined;
+		if (typeof c !== 'string' || !isCountryCode(c)) throw new RequestError('payer.country: an ISO 3166-1 alpha-2 code such as DE or AT (optional; the buyer\'s country on the invoice)');
+		return c;
+	};
+	/**
+	 * Before the payment is settled: what its invoice will say (invoices.js, draft), with the day's euro rate of
+	 * the token the payer chose. Kept in res.locals for `invoiced`, which issues it after the settlement. Nothing
+	 * where this instance writes no invoices, the request carries no payment, or it pays on a testnet.
+	 * @param {import('express').Request} req @param {import('express').Response} res
+	 * @param {{ payer: { name: string, address: string }, service: { title: string, details: string[] }, kept: Record<string, unknown>, language?: 'de' | 'en' }} what
+	 * @throws when the token has no euro rate today: the caller answers 502, and nothing is charged
+	 */
+	const draftInvoice = async (req, res, what) => {
+		if (!billing || !paysWith(req)) return;
+		let accepted;
+		try {
+			accepted = JSON.parse(Buffer.from(String(req.get('payment-signature') ?? req.get('x-payment')), 'base64').toString('utf8'))?.accepted;
+		} catch {
+			return;
+		}
+		if (!accepted || !Object.hasOwn(PAID_IN, String(accepted.network))) return;
+		res.locals.invoiceDraft = await billing.draft({ network: String(accepted.network), amount: String(accepted.amount ?? ''), country: payerCountry(req.body), ...what });
+	};
+	/** What an invoice's service line says of the documents. @param {string} document @param {string} chain @param {'de' | 'en'} lang */
+	const documentName = (document, chain, lang) => {
+		const statement = isUsageStatement(chain) ? (lang === 'de' ? 'Verbrauchsauszug' : 'usage statement') : lang === 'de' ? 'Kontoauszug' : 'account statement';
+		const receipts = lang === 'de' ? 'Eigenbelege' : 'self-issued receipts';
+		return document === 'kontoauszug' ? statement : document === 'eigenbelege' ? receipts : `${receipts} ${lang === 'de' ? 'und' : 'and'} ${statement}`;
+	};
+	/** @param {number} n @param {'de' | 'en'} lang */
+	const addressCount = (n, lang) => (lang === 'de' ? `${n} Blockchain-Adresse${n === 1 ? '' : 'n'}` : `${n} blockchain address${n === 1 ? '' : 'es'}`);
+	/**
+	 * The invoice as the JSON answers carry it: number, amounts, the file, and how to fetch it again.
+	 * @param {{ number: string, key: string, pdf: Uint8Array, date: string, eur: { net: string, vat: string, gross: string }, url: string }} inv
+	 */
+	const invoiceField = (inv) => ({
+		number: inv.number,
+		date: inv.date,
+		currency: 'EUR',
+		net: money(inv.eur.net, 'en').replace('EUR ', ''),
+		vat: money(inv.eur.vat, 'en').replace('EUR ', ''),
+		gross: money(inv.eur.gross, 'en').replace('EUR ', ''),
+		format: 'ZUGFeRD / Factur-X: PDF/A-3b with the EN 16931 XML (factur-x.xml) embedded',
+		file: `${inv.number}.pdf`,
+		pdf: Buffer.from(inv.pdf).toString('base64'),
+		url: inv.url,
+		key: inv.key,
+		note: 'Keep the url (or the transaction hash and the key): it gives this invoice again, free, without a payment. The key is shown only here; the transaction hash alone opens nothing.'
+	});
+	/**
+	 * In front of the paywall on the paid routes: holds the answer back until the payment is settled (the x402
+	 * middleware settles after the route and only then lets the answer out), then issues the invoice of that
+	 * payment and puts it into the answer: a field of a JSON answer, a file of a ZIP (res.locals.withInvoice makes
+	 * the body again), and for every format the headers X-Eigenbeleg-Invoice (the number) and
+	 * X-Eigenbeleg-Invoice-Url (where it is fetched again). An answer that was not settled (a 402, a 4xx, a 5xx)
+	 * passes unchanged and uses no number. Should issuing fail after the money moved, the documents still go
+	 * out, the header says so, and the log names the transaction for the operator.
+	 * @type {import('express').RequestHandler}
+	 */
+	const invoiced = (req, res, next) => {
+		if (!billing || !paysWith(req)) return next();
+		const original = { writeHead: res.writeHead.bind(res), write: res.write.bind(res), end: res.end.bind(res) };
+		/** @type {Buffer[]} */
+		const chunks = [];
+		/** @type {any[] | null} */
+		let head = null;
+		let ended = false;
+		const keep = (/** @type {any} */ chunk, /** @type {any} */ encoding) => {
+			if (chunk && typeof chunk !== 'function') chunks.push(typeof chunk === 'string' ? Buffer.from(chunk, typeof encoding === 'string' ? /** @type {BufferEncoding} */ (encoding) : 'utf8') : Buffer.from(chunk));
+		};
+		const finish = async () => {
+			let body = Buffer.concat(chunks);
+			const draft = res.locals.invoiceDraft;
+			const settled = res.getHeader('payment-response');
+			if (draft && settled && res.statusCode < 300) {
+				let transaction = '';
+				try {
+					const receipt = JSON.parse(Buffer.from(String(settled), 'base64').toString('utf8'));
+					transaction = String(receipt?.transaction ?? '');
+					if (receipt?.network !== draft.network) throw new Error(`settled on ${receipt?.network}, priced for ${draft.network}`);
+					// The operator's own agent paying its own API is no sale: no invoice, nothing kept (invoices.js).
+					if (billing.isOwn(receipt?.payer)) throw new OwnPayment();
+					const inv = await billing.issue(draft, transaction);
+					const url = `${origin(req, publicUrl)}/invoice/${encodeURIComponent(transaction)}?key=${inv.key}`;
+					res.setHeader('X-Eigenbeleg-Invoice', inv.number);
+					res.setHeader('X-Eigenbeleg-Invoice-Url', url);
+					const again = res.locals.withInvoice?.({ ...inv, url });
+					if (again) {
+						body = Buffer.from(again);
+						res.setHeader('Content-Length', String(body.length));
+						res.removeHeader('ETag');
+					}
+					// The files by mail: the invoice goes with them.
+					res.locals.mail?.attachments.push({ filename: `${inv.number}.pdf`, content: Buffer.from(inv.pdf), contentType: 'application/pdf' });
+				} catch (e) {
+					if (e instanceof OwnPayment) res.setHeader('X-Eigenbeleg-Invoice', 'none; the operator\'s own payment');
+					else {
+						log(`${new Date().toISOString()} invoice not issued for the settled payment ${TRANSACTION.test(transaction) ? transaction : '(no transaction)'}: ${redact(/** @type {Error} */ (e)?.message ?? e).slice(0, 200)}`);
+						res.setHeader('X-Eigenbeleg-Invoice', `not issued; write to ${SUPPORT.payments} with the transaction hash`);
+					}
+				}
+			}
+			Object.assign(res, original);
+			if (head) res.writeHead(.../** @type {[number]} */ (head));
+			res.end(body);
+		};
+		res.writeHead = /** @type {any} */ ((/** @type {any[]} */ ...args) => {
+			head = args;
+			res.statusCode = args[0];
+			return res;
+		});
+		res.write = /** @type {any} */ ((/** @type {any} */ chunk, /** @type {any} */ encoding) => (keep(chunk, encoding), true));
+		res.end = /** @type {any} */ ((/** @type {any} */ chunk, /** @type {any} */ encoding) => {
+			if (ended) return res;
+			ended = true;
+			keep(chunk, encoding);
+			void finish();
+			return res;
+		});
+		next();
+	};
 	const app = express();
 	app.disable('x-powered-by');
 	// The paywalls match the exact path: `/eigenbeleg/` or `/EIGENBELEG` must not
@@ -235,7 +379,17 @@ export function createApp({
 			challenge: 'POST /eigenbeleg/challenge (free; the same body as the paid request): per address a challenge to sign with the account\'s key, for control',
 			ui: hasUi ? '/ui/' : null,
 			people: 'the web UI does everything in the browser, free; nothing is sent to this API',
-			customers: `businesses only (§ 14 BGB): the paid API sells to businesses under its terms of business, ${TERMS_PATH} on this host; prices include ${VAT}% German VAT; invoice on request (contact@le-space.de, with the transaction hash). Private persons use the web UI, free.`,
+			customers: `businesses only (§ 14 BGB): the paid API sells to businesses under its terms of business, ${TERMS_PATH} on this host; prices include ${VAT}% German VAT; ${billing ? 'an e-invoice (ZUGFeRD / Factur-X) comes with every request paid with x402, see invoice' : 'invoice on request (contact@le-space.de, with the transaction hash)'}. Private persons use the web UI, free.`,
+			invoice: billing
+				? {
+						what: INVOICE_WHAT,
+						where: 'format json: the field invoice { number, date, net, vat, gross, pdf (base64), url, key }; format zip: the file <number>.pdf after the notice; every format: the headers X-Eigenbeleg-Invoice (the number) and X-Eigenbeleg-Invoice-Url; with email, attached to the mail',
+						again: `GET /invoice/<transaction hash>?key=<key>: the same PDF, free, without a payment (&format=xml: the XML alone). The key is in the paid answer only; the hash alone opens nothing; at most ${invoiceLimit.max} tries per ${Math.round(invoiceLimit.windowMs / 60_000)} minute(s) per IP; no listing`,
+						buyer: 'the request\'s payer (name, address); the country is DE unless payer.country (ISO 3166-1 alpha-2) or the address\'s last line names another',
+						none: 'the preview, the test route, a refused request, a payment that did not settle',
+						kept: INVOICE_KEPT
+					}
+				: 'on request: e-mail to contact@le-space.de with the payment\'s transaction hash and the billing address',
 			terms: TERMS_PATH,
 			support: SUPPORT,
 			agents: '/llms.txt',
@@ -249,7 +403,7 @@ export function createApp({
 				period: { month: 'YYYY-MM' },
 				format: 'pdf | csv | json (all files, PDFs base64) | zip (all files, HINWEIS.txt or NOTICE.txt first)',
 				document: 'eigenbelege (default; one per transaction) | kontoauszug (per address) | beide (format json only)',
-				payer: { name: 'Wolkenfabrik Hosting GmbH', address: 'Musterstraße 1\n12345 Beispielstadt' },
+				payer: { name: 'Wolkenfabrik Hosting GmbH', address: 'Musterstraße 1\n12345 Beispielstadt', ...(billing ? { country: 'DE (optional, ISO 3166-1 alpha-2: the buyer\'s country on the invoice)' } : {}) },
 				number: 'EB-2026-001 (optional, from your own range)',
 				includeKinds: 'optional, none by default: kinds to put on an Eigenbeleg all the same, of the chain\'s kinds in GET /blocks (e.g. ["fee", "storage"]). By default an Eigenbeleg only for value consumed where nobody invoices; fees, rewards, own transfers, swaps and refundable deposits are documented by the Kontoauszug. With no kind (and no whole month of consumption on aleph, filecoin-pay, akash), document eigenbelege is refused (422, code no-eigenbeleg-needed) before any payment, and beide gives the Kontoauszug alone at its price',
 				logo: 'true | false (optional: the chain\'s mark, small, beside the title)',
@@ -281,7 +435,7 @@ export function createApp({
 			...(testnetLedger ? { testnetLedger: { ...testnetLedger.info, page: 'GET /testnet/ledger', json: 'GET /testnet/ledger.json', what: LEDGER_WHAT } } : {}),
 			ens: ens ? { ...ens.info, json: 'GET /ens.json', what: ENS_WHAT } : 'no name set for this instance',
 			blocks: describeBlocks(blocks),
-			privacy: `Nothing is stored beyond the request; logs hold method, path, status and duration only. An e-mail address goes into that one mail and nowhere else. A proof of control (challenge, signature, public key) goes onto the statement and nowhere else; a challenge is kept nowhere.${logos ? ' A logo sent with the free preview is kept encrypted for 24 hours, then deleted.' : ''}${subs ? ' A subscription is the one exception: see subscription.privacy.' : ''}${coins.length ? ` Of a payment in ${coins.map((c) => c.asset).join(', ')} the transaction id, amount and time and a SHA-256 hash of the request are kept, so that it is redeemed once; the paying address is public on the chain.` : ''}`,
+			privacy: `${billing ? `Nothing is stored beyond the request, except the invoice of a paid request: ${INVOICE_KEPT}. L` : 'Nothing is stored beyond the request; l'}ogs hold method, path, status and duration only. An e-mail address goes into that one mail and nowhere else. A proof of control (challenge, signature, public key) goes onto the statement and nowhere else; a challenge is kept nowhere.${logos ? ' A logo sent with the free preview is kept encrypted for 24 hours, then deleted.' : ''}${subs ? ' A subscription is the one exception: see subscription.privacy.' : ''}${coins.length ? ` Of a payment in ${coins.map((c) => c.asset).join(', ')} the transaction id, amount and time and a SHA-256 hash of the request are kept, so that it is redeemed once; the paying address is public on the chain.` : ''}`,
 			data: 'Powered by NearBlocks.io APIs; EUR rates: the price at 00:00 UTC from CoinGecko, else the day\'s VWAP from Kraken (@le-space/rates).',
 			license: 'AGPL-3.0-or-later',
 			source
@@ -292,14 +446,14 @@ export function createApp({
 	// source of the page's list of directories (directories.js), so the two name the same entries.
 	/** @param {string} base */
 	function registrationFile(base) {
-		return agentRegistration({ base, payment: /** @type {Record<string, any>} */ (paywall.info), ens: ens?.info ?? null, registrations, market: marketUrl, x402scan: x402scanUrl, email: SUPPORT.help, source, subscriptions: Boolean(subs), logos: Boolean(logos), pilot: PILOT_NOTICE });
+		return agentRegistration({ base, payment: /** @type {Record<string, any>} */ (paywall.info), ens: ens?.info ?? null, registrations, market: marketUrl, x402scan: x402scanUrl, email: SUPPORT.help, source, subscriptions: Boolean(subs), logos: Boolean(logos), invoices: Boolean(billing), pilot: PILOT_NOTICE });
 	}
 	const usdfc = /** @type {any[]} */ (/** @type {any} */ (paywall.info).accepts ?? []).some((a) => a.network === 'eip155:314');
-	if (hasUi) mountUi(app, /** @type {string} */ (web), publicUrl, { doi: coins.some((c) => c.asset === 'DOI'), usdfc, directories: () => listingsFrom(registrationFile(publicUrl ?? '')) });
+	if (hasUi) mountUi(app, /** @type {string} */ (web), publicUrl, { doi: coins.some((c) => c.asset === 'DOI'), usdfc, invoice: Boolean(billing), directories: () => listingsFrom(registrationFile(publicUrl ?? '')) });
 	// For tools and agents that read a description instead of prose (describe.js).
 	app.get('/openapi.json', (req, res) => {
 		res.setHeader('Cache-Control', 'public, max-age=3600');
-		res.json(openapi({ base: origin(req, publicUrl), payment: /** @type {Record<string, unknown>} */ (paywall.info), chains: Object.keys(blocks), terms: TERMS_PATH, source, subscriptions: Boolean(subs), build }));
+		res.json(openapi({ base: origin(req, publicUrl), payment: /** @type {Record<string, unknown>} */ (paywall.info), chains: Object.keys(blocks), terms: TERMS_PATH, source, subscriptions: Boolean(subs), invoices: Boolean(billing), build }));
 	});
 	// For agent registries (ERC-8004, agent-registration.js): the file the registry entry points to, and the
 	// domain check of the same ERC. Made from this instance's settings, like GET / and /llms.txt.
@@ -356,16 +510,16 @@ People use the web UI at ${base}/ui/ instead: it does everything in their browse
 
 **Test phase (pilot).** ${PILOT_NOTICE.replace(/^Test phase \(pilot\): t/, 'T')} Tell the person so with every delivery; never present the documents as checked.
 
-**Businesses only.** The paid API sells to businesses (§ 14 BGB, German Civil Code) under its terms of business: ${base}${TERMS_PATH} (German binding, English for reading). By paying, the customer confirms they act for their business; buy only for someone who does. Private persons use the web UI, free. Prices include ${VAT}% German VAT; an invoice comes on request (e-mail to contact@le-space.de with the payment's transaction hash and the billing address).
+**Businesses only.** The paid API sells to businesses (§ 14 BGB, German Civil Code) under its terms of business: ${base}${TERMS_PATH} (German binding, English for reading). By paying, the customer confirms they act for their business; buy only for someone who does. Private persons use the web UI, free. Prices include ${VAT}% German VAT; ${billing ? 'an e-invoice comes with every request paid with x402 (below, "Invoice")' : "an invoice comes on request (e-mail to contact@le-space.de with the payment's transaction hash and the billing address)"}.
 
 ## Buy
 
 - POST ${base}/eigenbeleg/preview: free, the same body without \`payer\`; counts and totals, no files. Check here first.
 - POST ${base}/eigenbeleg/challenge: free, the same body as the paid request: per address a challenge for \`control\`, the optional proof that the person controls the account (see the choices below).
-- POST ${base}/eigenbeleg: ${price}${orCoins}.${pricing}${subs ? `\n- POST ${base}/eigenbeleg/subscribe: a subscription, ${MONTHS} monthly Kontoauszüge by mail, paid once: ${sub?.prices ? byDocument(sub.prices) : (sub?.price ?? 'see GET /')} (${MONTHS} × the price of one request for the document, unless set apart); POST ${base}/eigenbeleg/subscribe/<months> buys 1 to ${MONTHS} months in advance at months × the price of one request. The same body as POST /eigenbeleg with \`email\` and without \`period\`; \`document\` is kontoauszug by default. From the 2nd of each month the statement for the month before goes to that address; the answer and every mail carry the cancel link, which deletes everything (no refund of the remaining months). Chain, addresses, payer, e-mail address and options are kept encrypted until the last statement or the cancellation; everything else this API does stays unstored.` : ''}
+- POST ${base}/eigenbeleg: ${price}${orCoins}.${pricing}${subs ? `\n- POST ${base}/eigenbeleg/subscribe: a subscription, ${MONTHS} monthly Kontoauszüge by mail, paid once: ${sub?.prices ? byDocument(sub.prices) : (sub?.price ?? 'see GET /')} (${MONTHS} × the price of one request for the document, unless set apart); POST ${base}/eigenbeleg/subscribe/<months> buys 1 to ${MONTHS} months in advance at months × the price of one request. The same body as POST /eigenbeleg with \`email\` and without \`period\`; \`document\` is kontoauszug by default. From the 2nd of each month the statement for the month before goes to that address; the answer and every mail carry the cancel link, which deletes everything (no refund of the remaining months). Chain, addresses, payer, e-mail address and options are kept encrypted until the last statement or the cancellation; ${billing ? 'beside that the API keeps only the invoices (below, "Invoice")' : 'everything else this API does stays unstored'}.` : ''}
   1. Send the body; the answer is 402 with a \`PAYMENT-REQUIRED\` header (base64 JSON, x402 v2, scheme \`exact\`).
   2. Sign what it asks for and send the same request again with \`PAYMENT-SIGNATURE\`.${signs ? ` ${signs}` : ''}
-  3. The answer carries the files and \`PAYMENT-RESPONSE\` (the transaction). If reading the chain fails, nothing is charged.
+  3. The answer carries the files and \`PAYMENT-RESPONSE\` (the transaction)${billing ? ', and the invoice of the payment (below, "Invoice")' : ''}. If reading the chain fails, nothing is charged.
   Clients: @x402/fetch with ${clients} (JavaScript), or this repository's agent: npm run agent -- --help.
 ${coins.map((c) => `
 ### Paying in ${c.asset} (${c.name})
@@ -376,7 +530,16 @@ POST ${base}/eigenbeleg also takes ${perDoc(c)}${c.perOrder ? '' : ` to ${c.payT
   3. The answer is 202 with the txid, an explorer link, the confirmations so far and \`Retry-After\`. Repeat the same request (the same header, or payload { "txid": "…" }) until it is 200 with the files and \`PAYMENT-RESPONSE\`; the documents are built after ${c.confirmations} confirmation(s).
   The payment belongs to this one request (the same body, byte for byte in its values) and stays redeemable for it for ${c.redeemableDays} days, also when reading the chain failed in between (502) or the same files are wanted again. A 402 on a repeat names the reason in the header's \`error\` (replaced, dropped, too small, another request). Not for subscriptions yet.${c.perOrder ? `
   From a wallet (a QR code) instead: send the request with the header \`${c.orderHeader}\`. The 402's offer then has a \`payTo\` that is this request's alone, the payment URI in \`extra.uri\` and \`extra.payBefore\` (${c.orderHours} hours). Let the person pay it, then send the same request, with that header, with \`PAYMENT-SIGNATURE\` and payload {} until it is 200: the payment is found at the address, no txid needed. Use the offer of that 402, unchanged, as \`accepted\`.` : ' Not from a wallet by itself: the transaction has to come through this server.'} Kept of the payment: txid, amount, time and a SHA-256 hash of the request${c.perOrder ? ' (and of an order its address, that hash and its time)' : ''}; the paying address is public on ${c.name}. Asked about it: ${c.servers.join(', ')} (ElectrumX; they see the transaction and this server's IP address, never the request).
-`).join('')}${testnet ? `\n## Test (testnet)\n\n- POST ${base}/testnet/eigenbeleg: ${TESTNET_WHAT}. GET ${base}/testnet/blocks as well, so a client takes ${base}/testnet as its API base (this repository's agent: --api ${base}/testnet --network testnet). Paid like POST /eigenbeleg (x402 exact), with testnet money: ${testnetPrice(testnet)}.${testnetHedera(testnet)} ${testnetLimits(testnetLimit, testnetMailsPerDay)}. For developing and testing clients; no contract, no invoice, no value.\n` : ''}${ens ? `\n## The agent's ENS name\n\n- ${ens.info.name} (resolved on ${ens.info.resolvedOn}). GET ${base}/ens.json: ${ENS_WHAT}. This repository's agent takes it instead of a URL: --ens ${ens.info.name}.\n` : ''}${ledger ? `\n## The agent's ledger (Hedera)\n\n- GET ${base}/ledger (a page) and GET ${base}/ledger.json: ${LEDGER_WHAT}. Account ${ledger.info.account}, topic ${ledger.info.topic} on ${ledger.info.network}.${testnetLedger ? ` The test route's books, on ${testnetLedger.info.network}: GET ${base}/testnet/ledger and GET ${base}/testnet/ledger.json (account ${testnetLedger.info.account}, topic ${testnetLedger.info.topic}); GET ${base}/ledger shows both.` : ''}\n` : ''}
+`).join('')}${testnet ? `\n## Test (testnet)\n\n- POST ${base}/testnet/eigenbeleg: ${TESTNET_WHAT}. GET ${base}/testnet/blocks as well, so a client takes ${base}/testnet as its API base (this repository's agent: --api ${base}/testnet --network testnet). Paid like POST /eigenbeleg (x402 exact), with testnet money: ${testnetPrice(testnet)}.${testnetHedera(testnet)} ${testnetLimits(testnetLimit, testnetMailsPerDay)}. For developing and testing clients; no contract, no invoice, no value.\n` : ''}${ens ? `\n## The agent's ENS name\n\n- ${ens.info.name} (resolved on ${ens.info.resolvedOn}). GET ${base}/ens.json: ${ENS_WHAT}. This repository's agent takes it instead of a URL: --ens ${ens.info.name}.\n` : ''}${ledger ? `\n## The agent's ledger (Hedera)\n\n- GET ${base}/ledger (a page) and GET ${base}/ledger.json: ${LEDGER_WHAT}. Account ${ledger.info.account}, topic ${ledger.info.topic} on ${ledger.info.network}.${testnetLedger ? ` The test route's books, on ${testnetLedger.info.network}: GET ${base}/testnet/ledger and GET ${base}/testnet/ledger.json (account ${testnetLedger.info.account}, topic ${testnetLedger.info.topic}); GET ${base}/ledger shows both.` : ''}\n` : ''}${billing ? `
+## Invoice
+
+Every request paid with x402 (POST ${base}/eigenbeleg${subs ? ' and the subscription' : ''}) gets its invoice once the payment is settled: ${INVOICE_WHAT}
+- Where: \`format\` json: the field \`invoice\` { number, date, net, vat, gross, pdf (base64), url, key }; \`format\` zip: the file <number>.pdf right after the notice; every format: the headers \`X-Eigenbeleg-Invoice\` (the number) and \`X-Eigenbeleg-Invoice-Url\`${mailer ? '; with `email`, attached to the mail' : ''}. Pass it on to the person with the documents: it is their receipt for what you paid.
+- Again, free: GET ${base}/invoice/<transaction hash>?key=<key> (the \`url\` of the answer) returns the same PDF without a payment; \`&format=xml\` the XML alone. The key is shown once, in the paid answer, so keep the url. The transaction hash is public and opens nothing alone; a wrong key and an unknown hash get the same 404; at most ${invoiceLimit.max} tries per ${Math.round(invoiceLimit.windowMs / 60_000)} minute(s) per IP; there is no list of invoices.
+- The buyer on it is the request's \`payer\` (name and address). Its country is DE unless \`payer.country\` (ISO 3166-1 alpha-2, e.g. "AT") or the address's last line names another; the VAT stays ${VAT}% German VAT either way.
+- Kept: ${INVOICE_KEPT}. Tell the person so before buying.
+- None for: the preview, the test route, a refused request (4xx) and a payment that did not settle. Should the header say \`not issued\`, the documents were delivered and the invoice follows by mail: write to ${SUPPORT.payments} with the transaction hash.
+` : ''}
 The same for tools: GET ${base}/openapi.json (OpenAPI 3.1); every 402 of POST /eigenbeleg also carries the body's JSON Schema and an example (the x402 bazaar extension). For agent registries: GET ${base}${REGISTRATION_PATH}, the agent's ERC-8004 registration file${registrations.length ? ` (registered as ${registrations.map((r) => `agent ${r.agentId} in ${r.agentRegistry}`).join(', ')})` : ''}.${p.mode === 'x402' ? ` For x402 catalogues: GET ${base}/.well-known/x402.` : ''}${marketUrl ? ` The same documents as a job on the NEAR AI Agent Market: ${marketUrl} (hired and paid there, under the market's terms).` : ''}
 
 ## Body
@@ -388,7 +551,7 @@ The same for tools: GET ${base}/openapi.json (OpenAPI 3.1); every 402 of POST /e
   "period": { "month": "YYYY-MM" } or { "from": "YYYY-MM-DD", "to": "YYYY-MM-DD" }   finished days, at most 92,
   "format": "pdf" | "csv" | "json" | "zip", json: every file, PDFs base64; zip: every file, HINWEIS.txt first,
   "document": "eigenbelege" | "kontoauszug" | "beide",
-  "payer": { "name": "…", "address": "street, postcode town" }   printed on the documents; used for this response only, never stored or logged,
+  "payer": { "name": "…", "address": "street, postcode town"${billing ? ', "country": "DE"' : ''} }   printed on the documents${billing ? ' and, as the buyer, on the invoice, which is kept (see Invoice; country optional); never logged' : '; used for this response only, never stored or logged'},
   "number": "EB-2026-001",                    optional, first number of the payer's own range,
   "includeKinds": ["fee", "storage"],         optional, none by default: kinds to put on an Eigenbeleg all the same, of the chain's kinds in GET /blocks (fee, storage, transfer, call, swap; storage is NEAR's); see the choices below
   "logo": false,                              optional: the chain's mark, small, beside the title
@@ -430,7 +593,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 - email: the files go as attachments (stable names: EB-….pdf, KA-….pdf, EB-….csv; subject "Eigenbeleg EB-… · chain network · period"), so a document management system's inbox can sort them. The answer says \`mail: queued\` (format json) or carries X-Eigenbeleg-Mail: queued. The address is used for that one mail only.
 - As a skill (Agent Skills format, agentskills.io): ${source}/tree/main/plugin/skills/eigenbeleg-api – these steps for Claude Code and other agents that read SKILL.md. Without paying, on the user's own machine (nothing sent here): ${source}/tree/main/plugin/skills/eigenbeleg-local, i.e. \`npm run local\` in a checkout.
 - Help: ${SUPPORT.help}; payments, invoices and credits: ${SUPPORT.payments}. Send the status and \`error\` of the answer and, for a payment, the transaction hash; never documents, names, postal addresses, keys or tokens. Le Space never asks for a seed phrase, passkey, private key or token. Security weaknesses: privately to ${SUPPORT.security}, never in public; the policy: ${base}${SECURITY_PATH}.
-- Privacy (GDPR): Le Space UG (haftungsbeschränkt) is the controller of what this API receives. A request's body (addresses, period, payer, logo, e-mail address, a proof of control with its signature and public key) is used for that answer only, never stored or logged${logos ? '; a logo sent with the free preview is kept encrypted for 24 hours, then deleted' : ''}${subs ? '; a subscription keeps chain, network, addresses, payer, logo, e-mail address and options encrypted until its last statement or the cancel link' : ''}${coins.length ? '; what is kept of a payment in a coin is above' : ''}${sales ? '; the operator is told of each paid request (what was bought, for which chain, the payment\'s network and price) and of the day\'s number of previews, without any personal data' : ''}. Logs hold method, path (without query), status and duration. The free web UI is an app without a server backend (a PWA): it computes in the browser and sends this server nothing from its form; only for Akash does the browser read through Le Space's CORS proxy at Cloudflare, which sees the Akash address and keeps nothing. The privacy policy, also for hires through the NEAR AI Agent Market: ${base}/ui/#datenschutz
+- Privacy (GDPR): Le Space UG (haftungsbeschränkt) is the controller of what this API receives. A request's body (addresses, period, payer, logo, e-mail address, a proof of control with its signature and public key) is used for that answer only, never stored or logged${billing ? `; the one exception is the invoice of a paid request: ${INVOICE_KEPT}` : ''}${logos ? '; a logo sent with the free preview is kept encrypted for 24 hours, then deleted' : ''}${subs ? '; a subscription keeps chain, network, addresses, payer, logo, e-mail address and options encrypted until its last statement or the cancel link' : ''}${coins.length ? '; what is kept of a payment in a coin is above' : ''}${sales ? '; the operator is told of each paid request (what was bought, for which chain, the payment\'s network and price) and of the day\'s number of previews, without any personal data' : ''}. Logs hold method, path (without query), status and duration. The free web UI is an app without a server backend (a PWA): it computes in the browser and sends this server nothing from its form; only for Akash does the browser read through Le Space's CORS proxy at Cloudflare, which sees the Akash address and keeps nothing. The privacy policy, also for hires through the NEAR AI Agent Market: ${base}/ui/#datenschutz
 - Source (AGPL-3.0-or-later): ${source}
 `);
 	});
@@ -537,6 +700,10 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 		if (e instanceof NoEigenbelegNeeded) res.status(422).json({ error: e.message, code: e.code });
 		else res.status(400).json({ error: e.message });
 	};
+	/** @param {import('express').Response} res @param {unknown} e */
+	const failed = (res, e) =>
+		res.status(502).json({ error: `could not read the chain or the rates: ${redact(/** @type {Error} */ (e)?.message ?? e).slice(0, 200)}` });
+
 	/**
 	 * The paywall prices the body's `document`; asked for both with no kind on an Eigenbeleg, the statement
 	 * alone is made (request.js), so the body is made to say so and the 402 names the statement's price.
@@ -558,6 +725,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 			if (!Number.isInteger(months) || months < 1 || months > MONTHS) throw new RequestError(`months: 1 to ${MONTHS} (POST /eigenbeleg/subscribe/<months>)`);
 			res.locals.months = months;
 			res.locals.subJob = subscriptionJob(await withKeptLogo(req.body), { today: today(), blocks, months });
+			payerCountry(req.body);
 			pricedAs(req, res, res.locals.subJob.document);
 			next();
 		} catch (e) {
@@ -565,15 +733,32 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 			else next(e);
 		}
 	};
-	app.post(['/eigenbeleg/subscribe', '/eigenbeleg/subscribe/:months'], express.json({ limit: BODY_WITH_LOGO }), validateSubscription, (req, res, next) => (paid ?? ((_r, _s, n) => n()))(req, res, next), (req, res) => {
+	app.post(['/eigenbeleg/subscribe', '/eigenbeleg/subscribe/:months'], express.json({ limit: BODY_WITH_LOGO }), validateSubscription, invoiced, (req, res, next) => (paid ?? ((_r, _s, n) => n()))(req, res, next), async (req, res) => {
 		const s = newSubscription(res.locals.subJob, { now: deps.now?.() ?? new Date(), origin: origin(req, publicUrl), months: res.locals.months });
+		// The invoice of the payment that starts the subscription: for all its months, paid in advance.
+		const lang = s.job.documentLanguage === 'en' ? 'en' : 'de';
+		try {
+			await draftInvoice(req, res, {
+				payer: s.job.payer,
+				language: lang,
+				service: {
+					title: lang === 'de' ? `Eigenbeleg API: Abo, ${s.monthsLeft} Monat${s.monthsLeft === 1 ? '' : 'e'} (${documentName(s.job.document, s.job.chain, lang)})` : `Eigenbeleg API: subscription, ${s.monthsLeft} month${s.monthsLeft === 1 ? '' : 's'} (${documentName(s.job.document, s.job.chain, lang)})`,
+					details: [lang === 'de' ? `${s.job.chain} ${s.job.network}, monatlich ab ${s.nextMonth}, im Voraus bezahlt` : `${s.job.chain} ${s.job.network}, monthly from ${s.nextMonth}, paid in advance`, addressCount(s.job.addresses.length, lang)]
+				},
+				kept: { route: 'subscription', document: s.job.document, chain: s.job.chain, network: s.job.network, months: s.monthsLeft, firstMonth: s.nextMonth, addresses: s.job.addresses.length }
+			});
+		} catch (e) {
+			// No rate, no invoice: a 5xx is not settled, and no subscription is kept.
+			failed(res, e);
+			return;
+		}
 		toldOfSale(req, res, { route: 'subscription', chain: s.job.chain, network: s.job.network, document: s.job.document, months: s.monthsLeft });
 		res.on('finish', () => {
 			if (res.statusCode >= 400 || !subs) return;
 			subs.put(s).catch((e) => log(`${new Date().toISOString()} subscription ${s.id}: not stored: ${redact(e?.message ?? e).slice(0, 200)}`));
 		});
 		if (paywall.info.mode === 'none') res.setHeader('X-Eigenbeleg-Paywall', 'none (development)');
-		res.json({
+		const answer = {
 			subscription: s.id,
 			months: s.monthsLeft,
 			firstMonth: s.nextMonth,
@@ -582,7 +767,9 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 			...(res.locals.asked ? { noEigenbeleg: NO_EIGENBELEG[s.job.language === 'de' ? 'de' : 'en'] } : {}),
 			cancel: cancelUrl(s),
 			note: 'The cancel link deletes every detail; the remaining months are not refunded. Keep it: it is in every mail as well.'
-		});
+		};
+		res.locals.withInvoice = (/** @type {any} */ inv) => JSON.stringify({ ...answer, invoice: invoiceField(inv) });
+		res.json(answer);
 	});
 	app.get('/eigenbeleg/subscribe/:id/cancel', async (req, res) => {
 		const s = subs ? await subs.get(String(req.params.id)) : null;
@@ -603,6 +790,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 			// A proof of control is checked before anything is paid (#145): a challenge of this instance for exactly this
 			// account, chain, period and holder, signed by the account's key. On every try, the one without a payment too.
 			if (res.locals.job.proofs) res.locals.job.control = await control.verify(res.locals.job, controlDomain(req));
+			payerCountry(req.body);
 			pricedAs(req, res, res.locals.job.document);
 			next();
 		} catch (e) {
@@ -627,10 +815,6 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 			else res.status(500).json({ error: 'internal error' });
 		}
 	});
-	/** @param {import('express').Response} res @param {unknown} e */
-	const failed = (res, e) =>
-		res.status(502).json({ error: `could not read the chain or the rates: ${redact(/** @type {Error} */ (e)?.message ?? e).slice(0, 200)}` });
-
 	// The free preview: same checks and the same reading as the paid route,
 	// but no payer, no files, and a few per minute per IP (it costs the data
 	// sources as much as a paid run).
@@ -716,6 +900,26 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 			}
 		}
 		if (emptyEigenbeleg(res, out)) return;
+		// The invoice of this payment (#124), priced before it is settled: without the token's euro rate of the
+		// day there is no invoice, so the request fails here and nothing is charged. Never on the test route.
+		if (!test) {
+			const lang = job.documentLanguage === 'en' ? 'en' : 'de';
+			const { from, to } = job.period;
+			try {
+				await draftInvoice(req, res, {
+					payer: job.payer,
+					language: lang,
+					service: {
+						title: `Eigenbeleg API: ${documentName(job.document, job.chain, lang)}`,
+						details: [`${job.chain} ${job.network}, ${lang === 'de' ? `Zeitraum ${from} bis ${to}` : `period ${from} to ${to}`}`, addressCount(job.addresses.length, lang)]
+					},
+					kept: { route: 'documents', document: job.document, chain: job.chain, network: job.network, period: { from, to }, addresses: job.addresses.length }
+				});
+			} catch (e) {
+				failed(res, e);
+				return;
+			}
+		}
 		toldOfSale(req, res, { route: test ? 'testnet' : 'documents', chain: job.chain, network: job.network, document: job.document });
 		if (!test && paywall.info.mode === 'none') res.setHeader('X-Eigenbeleg-Paywall', 'none (development)');
 		// The mail goes out once the response is settled (the x402 middleware turns an
@@ -724,6 +928,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 		if (job.email && mailer) {
 			const mail = composeMail(job, out, { origin: origin(req, publicUrl), source });
 			if (test) mail.subject = `[TESTNET] ${mail.subject}`;
+			res.locals.mail = mail;
 			res.on('finish', () => {
 				if (res.statusCode >= 400) return;
 				if (test) testMails.n += 1;
@@ -744,21 +949,17 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 			res.type('application/pdf').send(Buffer.from(st.pdf));
 		} else if (job.format === 'zip') {
 			// Every file and, first, HINWEIS.txt / NOTICE.txt: the notice goes with the files when they are passed on.
-			const { name: file, zip } = bundleZip(out, {
-				document: job.document,
-				addresses: job.addresses.length,
-				terms: `${origin(req, publicUrl)}${TERMS_PATH}`,
-				build,
-				created: deps.now?.() ?? new Date(),
-				prefix: test ? 'TEST-' : ''
-			});
+			const bundle = { document: job.document, addresses: job.addresses.length, terms: `${origin(req, publicUrl)}${TERMS_PATH}`, build, created: deps.now?.() ?? new Date(), prefix: test ? 'TEST-' : '' };
+			const { name: file, zip } = bundleZip(out, bundle);
+			// With the invoice, once the payment is settled: the same ZIP with the invoice after the notice.
+			res.locals.withInvoice = (/** @type {any} */ inv) => bundleZip(out, { ...bundle, extra: [{ name: `${inv.number}.pdf`, data: inv.pdf }] }).zip;
 			res.setHeader('Content-Disposition', `attachment; filename="${file}"`);
 			res.type('application/zip').send(Buffer.from(zip));
 		} else if (job.format === 'csv') {
 			res.setHeader('Content-Disposition', `attachment; filename="${name(out.summary.number)}.csv"`);
 			res.type('text/csv; charset=utf-8').send(out.csv);
 		} else {
-			res.json({
+			const answer = {
 				...out.summary,
 				notice: PILOT_NOTICE,
 				...(out.pdf ? { pdf: Buffer.from(out.pdf).toString('base64') } : {}),
@@ -766,11 +967,11 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 				csv: out.csv,
 				...(job.email ? { mail: 'queued' } : {}),
 				...(test ? { testnet: TESTNET_WHAT } : {})
-			});
+			};
+			res.locals.withInvoice = (/** @type {any} */ inv) => JSON.stringify({ ...answer, invoice: invoiceField(inv) });
+			res.json(answer);
 		}
 	});
-	/** @param {import('express').Request} req */
-	const paysWith = (req) => Boolean(req.get('payment-signature') || req.get('x-payment'));
 	/** @param {unknown} body */
 	const isEmpty = (body) => body === undefined || body === null || (typeof body === 'object' && !Array.isArray(body) && Object.keys(body).length === 0);
 	/**
@@ -785,7 +986,22 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 		pay(req, res, () => validate(req, res, next));
 	};
 	// A payment in a chain's own coin is judged first: 202 while it waits for its block (onchain.js).
-	app.post('/eigenbeleg', express.json({ limit: BODY_WITH_LOGO }), priceFirst, paywall.step ?? ((_req, _res, next) => next()), workFirst, pay, deliver());
+	app.post('/eigenbeleg', express.json({ limit: BODY_WITH_LOGO }), priceFirst, paywall.step ?? ((_req, _res, next) => next()), workFirst, invoiced, pay, deliver());
+
+	// The invoice of a paid request again (#124): free, without a payment, for whoever holds the retrieval key the
+	// paid answer carried. The transaction hash is public and opens nothing alone; an unknown hash, a wrong key and
+	// an instance without invoices answer alike; a few tries per minute per IP; no listing. The key is a query
+	// parameter, and the log holds the path without its query.
+	app.get('/invoice/:transaction', perIp(invoiceLimit, 'too many requests for an invoice; try again in a minute'), async (req, res) => {
+		const found = invoices && typeof req.query.key === 'string' ? await invoices.get(String(req.params.transaction), req.query.key) : null;
+		if (!found) return void res.status(404).json({ error: 'no such invoice: the transaction hash and the key of the paid answer give it (the hash alone does not)' });
+		if (req.query.format === 'xml') {
+			res.setHeader('Content-Disposition', `attachment; filename="${found.number}.xml"`);
+			return void res.type('application/xml').send(found.xml);
+		}
+		res.setHeader('Content-Disposition', `attachment; filename="${found.number}.pdf"`);
+		res.type('application/pdf').send(Buffer.from(found.pdf));
+	});
 
 	// A GET buys nothing: it shows the price, for crawlers that look before they post. Without a payment it
 	// is put to the paywall as the empty POST it stands for (one route, one offer, whose `bazaar` says POST),
@@ -833,12 +1049,20 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 	return app;
 }
 
+/** A settled payment from one of the operator's own accounts (INVOICE_OWN_PAYERS): no invoice is written for it. */
+class OwnPayment extends Error {}
+
 /**
  * The body of a request that may carry the issuer's logo (the paid route, the test route, the
  * preview and the subscription): a file of at most 512 kB as base64, about 683 kB of text. Every
  * other body stays within 32 kB.
  */
 const BODY_WITH_LOGO = '720kb';
+
+/** What the invoice of a paid request is (GET /, /llms.txt). */
+export const INVOICE_WHAT = `an e-invoice (ZUGFeRD / Factur-X: a PDF/A-3b a person reads, with the EN 16931 XML factur-x.xml embedded for bookkeeping software) from the operator to the request's payer, numbered consecutively, in EUR: the amount paid at the token's euro rate of the day (the rate's source is named on it), as net, ${VAT}% German VAT and gross in whole cents (a price below half a cent is an invoice of 0.00 EUR; the exact value is on it), with the payment's network and transaction hash, marked paid.`;
+/** What is kept of an invoice, and for how long (GET /, /llms.txt; the privacy policy says the same). */
+export const INVOICE_KEPT = 'the invoice is kept encrypted for as long as an issuer has to keep invoices (eight years; § 14b UStG, § 147 AO): its number and date, the payer\'s name and postal address, what was supplied (document, chain, network, period, the number of addresses; never the addresses), the payment (network, transaction hash, token, amount), the rate and the euro amounts, and a hash of the retrieval key; no blockchain address, no e-mail address, no logo, no document';
 
 /** What the test route sells. */
 /** What GET / and /ens.json say the name is. */
@@ -942,15 +1166,20 @@ export const WEB_DIST = fileURLToPath(new URL('../../web/dist', import.meta.url)
  * The list of directories the agent is in (#directories): its items are made per request from the registration
  * file (directories.js) and put in place of the slot; with none, the block stays hidden.
  *
- * @param {{ doi?: boolean, usdfc?: boolean, directories?: () => import('./directories.js').Listing[] }} [o]
+ * What the page says of the invoice (#124): the build shows "on request" ([data-no-invoice]) and hides "an
+ * e-invoice comes with every paid request" and what is kept for it ([data-invoice]); where this instance issues
+ * invoices, the two are swapped. A static host without the API keeps the build's "on request".
+ *
+ * @param {{ doi?: boolean, usdfc?: boolean, invoice?: boolean, directories?: () => import('./directories.js').Listing[] }} [o]
  */
-function mountUi(app, dir, publicUrl, { doi = false, usdfc = false, directories = () => [] } = {}) {
+function mountUi(app, dir, publicUrl, { doi = false, usdfc = false, invoice = false, directories = () => [] } = {}) {
 	const html = readFileSync(`${dir}/index.html`, 'utf8');
 	// Each language under its own address, for search engines and shared links (apps/web/seo.js):
 	// /ui/ is German, ?lang=en the English markup. ?lang=de is the German page, its canonical /ui/.
 	const shown = (/** @type {string} */ h) => {
 		let out = doi ? h.replaceAll(' data-pay-doi hidden', ' data-pay-doi') : h;
 		if (usdfc) out = out.replaceAll(' data-pay-usdfc hidden', ' data-pay-usdfc');
+		if (invoice) out = out.replaceAll(' data-invoice hidden', ' data-invoice').replaceAll(' data-no-invoice>', ' data-no-invoice hidden>');
 		return out;
 	};
 	const page = shown(html);

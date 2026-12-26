@@ -9,6 +9,10 @@ dates that section and deploys it.
 
 ## [Unreleased]
 
+### Changed
+
+- **ERC-8004 on Base.** The README and [docs/registries.md](docs/registries.md) name the agent's second entry, agent 1242701 on Base, next to 58215 on Ethereum; how two accidental duplicates were retired; and that the API is listed on x402scan.
+
 ## [0.3.4] – 2026-12-26
 
 ### Added

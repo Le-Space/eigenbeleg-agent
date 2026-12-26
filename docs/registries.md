@@ -49,6 +49,15 @@ another one with that wallet's signature. Nothing in this repository signs or se
 After registering: set `ERC8004_REGISTRATIONS=eip155:1:0x8004A169FB4a3325136EB29fA0ceB6D2e539a432:<agentId>` on
 the server (and one entry more per further chain), and the ENS record below.
 
+**This instance's entries:** agent `58215` on Ethereum (`eip155:1`) and agent `1242701` on Base (`eip155:8453`),
+both in the registry above, owned by the same wallet, both with the `agentURI` above. On Base, agents `1242702`
+and `1242703` were minted by mistake in the same session; their `agentURI` was set to a `data:` file named
+"retired: duplicate of Base agent 1242701" with `"active": false`. They are not this agent's entries and are not
+in `ERC8004_REGISTRATIONS`. The registry has no burn: a duplicate can only be retired this way.
+
+Each `register` call mints a new agent. In a block explorer's write page, choose the overload with the single
+`agentURI` argument and send it once.
+
 ## ENS: the name as profile and as the other side of the entry
 
 The name's agent records (description, endpoint, accepts, pay-to) are in [ens.md](ens.md). A name on mainnet
@@ -85,7 +94,9 @@ link. `node scripts/ens-records.js` prints every record to set and which are alr
     address. The instance's `payTo` is a NEAR account, so there is nothing to sign with until Base or Ethereum
     is on (`PAY_TO_EVM`). Without a proof the entry is listed unverified. Which networks x402scan shows is not
     stated; it indexes Base and Solana payments.
-  Not registered.
+  Registered on 24 December 2026, by URL only, no account: its probe found one paid resource, `POST /eigenbeleg`
+  (x402 v2), with the price and the Base pay-to address; the free routes (preview, `/blocks`, `/llms.txt`) were
+  skipped, as they should be.
 - **NEAR AI Agent Market:** listed at [market.near.ai/a/eigenbeleg](https://market.near.ai/a/eigenbeleg)
   ([market-listing.md](market-listing.md)). With `MARKET_LISTING_URL` set, the registration file names the
   listing as a service and `/llms.txt` names it as a way to hire the agent there. The direction is from this

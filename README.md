@@ -64,7 +64,7 @@ No Hedera or ENS code existed before: `git log -S hedera -i e57c8c5` finds nothi
 
 **AI use.** The Hedera and ENS work (code, tests, documents) was written with Claude Code from the builder's written brief, commit by commit; each such commit says so in a `Co-Authored-By` line. The brief, who did what, and where the work departed from it: [docs/hedera-spec.md](docs/hedera-spec.md).
 
-**Limits at the event.** Hedera payments and the ledger ran on testnet; no on-chain identity and no UCP listing. [All of them](docs/hedera.md#limits-said-plainly). **Since then:** the API takes USDC on Hedera mainnet, and the agent's books are on Hedera mainnet ([`/ledger`](https://eigenbeleg.le-space.de/ledger)); the agent is registered in the ERC-8004 Identity Registry on Ethereum as agent 58215 ([docs/registries.md](docs/registries.md)); no HCS-14 identity and no UCP listing yet.
+**Limits at the event.** Hedera payments and the ledger ran on testnet; no on-chain identity and no UCP listing. [All of them](docs/hedera.md#limits-said-plainly). **Since then:** the API takes USDC on Hedera mainnet, and the agent's books are on Hedera mainnet ([`/ledger`](https://eigenbeleg.le-space.de/ledger)); the agent is registered in the ERC-8004 Identity Registry on Ethereum as agent 58215 and on Base as agent 1242701, both owned by the same wallet and both pointing at its registration file ([docs/registries.md](docs/registries.md)); no HCS-14 identity and no UCP listing yet.
 
 ## Chains and payments
 

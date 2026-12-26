@@ -7,7 +7,7 @@ import { ExactNearScheme } from '@x402/near/exact/server';
 import { fixedRates } from '@le-space/eigenbeleg';
 import { sampleJpeg, samplePng } from '@le-space/pdf/testing/sample-images';
 
-import { CURRENCIES } from '@eigenbeleg/pipeline';
+import { CURRENCIES, NO_CONSUMPTION } from '@eigenbeleg/pipeline';
 import { createApp } from '../src/app.js';
 import { documentIn } from '../src/paywall.js';
 import { recordedNear } from '../../agent/src/recorded.js';
@@ -854,9 +854,11 @@ test('no Eigenbeleg needed (#116): refused before the 402 and never charged; bot
 		return { 'PAYMENT-SIGNATURE': Buffer.from(JSON.stringify({ x402Version: 2, resource: required.resource, accepted: required.accepts[0], payload: { signedDelegateAction: 'AAAA' } })).toString('base64') };
 	};
 	try {
-		// The Eigenbelege alone, no kind: 422 with the sentence, no price named, nothing settled – also with a payment sent along.
+		// The Eigenbelege alone, no kind, on a chain without the contract heuristic: 422 with the sentence, no price named,
+		// nothing settled – also with a payment sent along.
+		const hedera = { ...plain, chain: 'hedera', addresses: ['0.0.1234'] };
 		for (const headers of [{}, { 'PAYMENT-SIGNATURE': 'e30=' }]) {
-			const r = await post(base, plain, headers);
+			const r = await post(base, hedera, headers);
 			assert.equal(r.status, 422);
 			assert.equal(r.headers.get('payment-required'), null);
 			const answer = await r.json();
@@ -864,19 +866,30 @@ test('no Eigenbeleg needed (#116): refused before the 402 and never charged; bot
 			assert.match(answer.error, /^Für diesen Zeitraum ist kein Eigenbeleg nötig: Gebühren, Erträge, Depots und Tausch belegt der Kontoauszug\./);
 		}
 		// The free preview says the same.
-		const preview = await globalThis.fetch(`${base}/eigenbeleg/preview`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...plain, payer: undefined }) });
+		const preview = await globalThis.fetch(`${base}/eigenbeleg/preview`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...hedera, payer: undefined }) });
 		assert.equal(preview.status, 422);
 		assert.equal((await preview.json()).code, 'no-eigenbeleg-needed');
 
-		// Both, no kind: the 402 names the statement's price, and the answer is the statement alone, with why.
+		// NEAR has the contract heuristic: the Eigenbelege alone are priced, and once read – only fees in this day, no
+		// payment to a contract – 422 before settlement, with why. Nothing settled.
+		const alone = await post(base, plain);
+		assert.equal(alone.status, 402);
+		const read = await post(base, plain, sign(alone));
+		assert.equal(read.status, 422);
+		const readAnswer = await read.json();
+		assert.equal(readAnswer.code, 'no-eigenbeleg-in-period');
+		assert.match(readAnswer.error, /keine Zahlung ging ohne Gegenwert an einen Vertrag/);
+		assert.equal(settled.length, 0);
+
+		// Both, no kind: priced as both; the answer is the statement alone, with why.
 		const both = { ...plain, format: 'json', document: 'beide', language: 'de' };
 		const unpaid = await post(base, both);
 		assert.equal(unpaid.status, 402);
-		assert.equal(JSON.parse(Buffer.from(unpaid.headers.get('payment-required') ?? '', 'base64').toString()).accepts[0].amount, '100000', '$0.10, the statement');
+		assert.equal(JSON.parse(Buffer.from(unpaid.headers.get('payment-required') ?? '', 'base64').toString()).accepts[0].amount, '105000', '$0.105, both');
 		const paid = await post(base, both, sign(unpaid));
 		assert.equal(paid.status, 200);
 		const answer = await paid.json();
-		assert.equal(answer.noEigenbeleg, 'Für diesen Zeitraum ist kein Eigenbeleg nötig: Gebühren, Erträge, Depots und Tausch belegt der Kontoauszug.');
+		assert.equal(answer.noEigenbeleg, NO_CONSUMPTION.de);
 		assert.deepEqual(answer.eigenbelege, []);
 		assert.ok(!answer.pdf && answer.kontoauszuegePdf.length === 1);
 		assert.match(answer.csv, /;nein;Netzwerkgebühr – belegt durch den Kontoauszug;NG-2026-11-NEAR\r\n/, 'every fee stays a line, naming its collective line (belege#1044)');

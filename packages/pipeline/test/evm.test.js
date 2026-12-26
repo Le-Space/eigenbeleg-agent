@@ -39,11 +39,16 @@ test('Ethereum with the server\'s key: the gas of every transaction sent as Eige
 	t.after(() => alchemy.close());
 	/** @type {string[]} */
 	const asked = [];
+	/** @type {Record<string, string>} code by address; the fake's recipients hold none */
+	const codes = {};
 	// Alchemy's host, sent to the fake on 127.0.0.1.
 	const viaFake = /** @type {typeof globalThis.fetch} */ (
-		(input, init) => {
+		async (input, init) => {
 			const url = String(input);
 			asked.push(url);
+			// Whether a recipient is a contract (the contract heuristic, heuristic.js): here none is.
+			const call = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+			if (call?.method === 'eth_getCode') return new Response(JSON.stringify({ jsonrpc: '2.0', id: call.id, result: codes[call.params[0].toLowerCase()] ?? '0x' }));
 			return globalThis.fetch(url.replace(/^https:\/\/([a-z-]+)\.g\.alchemy\.com\/v2/, (_m, network) => alchemy.baseUrl(network)), init);
 		}
 	);
@@ -68,12 +73,21 @@ test('Ethereum with the server\'s key: the gas of every transaction sent as Eige
 	);
 	const csv = /** @type {string} */ (out.csv);
 	assert.match(csv, /^EB-2026-001;1;2026-09-01;00:20:00;ethereum;mainnet;0x[0-9a-fA-F]{40};Netzwerkgebühr \(Gas\);Gebühr;Ethereum-Netzwerk \(Gas\) \(ethereum\);ETH;native;-0,0001;2000;-0,2;/m);
-	assert.match(csv, /;Überweisung;Ausgang;0x[0-9a-f]{40};USDC;native;-300;0,9;-270;fester Testkurs \(USDC\);.*;nein;Zahlung an ein Konto/);
+	// A payment to an account without code: a person or a company, who may invoice (#116, step 5).
+	assert.match(csv, /;Überweisung;Ausgang;0x[0-9a-f]{40};USDC;native;-300;0,9;-270;fester Testkurs \(USDC\);.*;nein;Zahlung an ein Konto ohne Vertrag/);
 	assert.match(csv, /;Überweisung;Eingang;Vertrag \(interne Transaktion\) \(0x[0-9a-f]{40}\);ETH;native;0,02;/);
 	assert.ok(!csv.includes(EVM.spamToken), 'a token that calls itself USDC is not booked');
 	const pdfs = [/** @type {Uint8Array} */ (out.pdf), ...out.statements.map((s) => s.pdf)].map((b) => new TextDecoder('latin1').decode(b)).join('');
 	assert.ok(!(JSON.stringify(out.summary) + csv + pdfs).includes(KEY), 'the key is in no document');
 	// The live check asks Alchemy with the key and answers without it.
+	// The same recipient holding code: a candidate for consumption, on an Eigenbeleg of its own with its reason.
+	const usdcTo = /;Überweisung;Ausgang;(0x[0-9a-f]{40});USDC;native;-300;/.exec(csv)?.[1] ?? '';
+	codes[usdcTo] = '0x6080604052';
+	const asContract = await generate(req, deps);
+	// On the Eigenbeleg of its transaction, whose gas is on it too (includeKinds fee): still five numbers.
+	assert.equal(asContract.summary.eigenbelege.length, 5);
+	assert.equal(asContract.summary.totalEur, '270.62');
+	assert.match(/** @type {string} */ (asContract.csv), /^EB-2026-\d{3};\d;2026-09-01;00:20:00;.*;Überweisung;Ausgang;0x[0-9a-f]{40};USDC;native;-300;.*;ja;Verbrauch vermutet: Wert ging an einen Vertrag, nichts kam zurück – niemand stellt eine Rechnung;/m);
 	const check = await checkBlock('ethereum', { fetch: viaFake, alchemyKey: KEY, blocks });
 	assert.equal(check.ok, true, JSON.stringify(check));
 	assert.ok(!JSON.stringify(check).includes(KEY));

@@ -60,6 +60,10 @@ export const CHAINS_VERSION = '0.17.1';
  *   the request's `histories`, not from a public source; the address only names it. Such a block is in LOCAL_BLOCKS, served
  *   by the web UI and the CLI only, where the file stays on the person's machine (#149)
  * @property {'alchemyKey'} [needs] a key only the server has (keyed.js); such a block is never in BLOCKS
+ * @property {true} [heuristic] the contract heuristic decides the Eigenbelege (#116, heuristic.js, @le-space/classify):
+ *   an outgoing payment that went to a contract for good and brought nothing back is a candidate for consumption and
+ *   goes on one; one to an own address, a known router, wrap or bridge, one refunded, or one to an account without
+ *   code does not. Every CSV line names its reason. `includeKinds` with transfer or call still puts all of that kind on
  * @property {string} [consumption] what is consumed from a prepaid balance, for the monthly consumption Eigenbeleg
  *   (#116): one per account and whole finished month of the period, its usage in sums per resource, rail or deployment,
  *   numbered after the payments' own Eigenbelege, the usage statement named. Given with `document` eigenbelege or beide
@@ -87,6 +91,9 @@ export const BLOCKS = {
 		// Gas, storage deposits (refundable) and swaps at a DEX are documented by the statement (#116); on an
 		// Eigenbeleg only when the request names them in includeKinds.
 		kinds: ['fee', 'storage', 'transfer', 'call', 'swap'],
+		// A payment to a contract that brought nothing back (a name, a relayer's or an intents fee kept): the
+		// contract heuristic (heuristic.js) puts it on an Eigenbeleg; the request's includeKinds still overrides.
+		heuristic: true,
 		source: 'NearBlocks API v3; balances from the FastNEAR archival RPC',
 		version: CHAINS_VERSION,
 		read: near.readNear,

@@ -11,7 +11,8 @@ import { dayRates, referenceRates } from './rates.js';
 import { BLOCKS } from './blocks.js';
 import { missingRate, withStatementReasons } from './reasons.js';
 import { checkAlephPurchases } from './plausibility.js';
-import { wholeMonths } from './request.js';
+import { contractHeuristic } from './heuristic.js';
+import { NO_CONSUMPTION, wholeMonths } from './request.js';
 
 // The whole months of a period: in request.js, which the page loads without this module.
 export { wholeMonths };
@@ -84,7 +85,14 @@ export async function generate(req, deps = {}, { preview = false, onProgress } =
 	// A payment whose value cannot be right is not printed as if it were (#64, plausibility.js).
 	const { entries: all, checks: priceChecks } = await checkAlephPurchases(await valueEntries(sortEntries([...entries, ...apart]), rates, { currency }), rates, { currency });
 	const apartIds = new Set(apart.map((e) => e.id));
-	const valued = all.filter((e) => !apartIds.has(e.id));
+	const ofAccounts = all.filter((e) => !apartIds.has(e.id));
+	// NEAR, Ethereum, Base: the contract heuristic (#116, heuristic.js) decides which payments were consumption; the
+	// known contracts are named on every document.
+	const heuristic =
+		block.heuristic && wantBelege
+			? await contractHeuristic(ofAccounts, { chain: req.chain, network: req.network, own: req.addresses, includeKinds: req.includeKinds, language: req.documentLanguage ?? 'de', fetch: deps.fetch, alchemyKey: deps.alchemyKey, endpoints: deps.endpoints?.[req.chain] })
+			: null;
+	const valued = heuristic?.entries ?? ofAccounts;
 	const usageApart = all.filter((e) => apartIds.has(e.id));
 	const issuedAt = (deps.now?.() ?? new Date()).toISOString();
 	// The statement each account's consumption Eigenbeleg names: the number its statement has (or would have, when only
@@ -99,7 +107,7 @@ export async function generate(req, deps = {}, { preview = false, onProgress } =
 		}))
 	);
 	// Every movement not on an Eigenbeleg says why; those the statement documents say so (#116, reasons.js).
-	const doc = withStatementReasons(buildDocument({ payer, dataSource, chain: req.chain, network: req.network, period: req.period, entries: valued, number: req.number, includeKinds: req.includeKinds, issuedAt, layout: 'single', currency, language: req.documentLanguage ?? 'de', consumption }), req.includeKinds);
+	const doc = withStatementReasons(buildDocument({ payer, dataSource, chain: req.chain, network: req.network, period: req.period, entries: valued, number: req.number, includeKinds: req.includeKinds, issuedAt, layout: 'single', currency, language: req.documentLanguage ?? 'de', consumption, ...(heuristic ? { decide: heuristic.decide } : {}) }), req.includeKinds);
 	const belege = new Map(doc.transactions.map((t) => [t.hash, t.number]));
 	const includeKinds = new Set(req.includeKinds);
 	const statements = balances.map((b, i) =>
@@ -123,6 +131,8 @@ export async function generate(req, deps = {}, { preview = false, onProgress } =
 			...(b.contracts ? { contracts: b.contracts } : {})
 		})
 	);
+	// The heuristic found nothing for an Eigenbeleg, and the statement was asked for too: the statement alone, and why.
+	const noConsumption = heuristic && wantStatement && doc.transactions.length === 0 && doc.consumption.length === 0 ? NO_CONSUMPTION[req.language === 'de' ? 'de' : 'en'] : null;
 	const summary = {
 		number: doc.number,
 		// Every Eigenbeleg's number: the payments' own, then the months' consumption.
@@ -145,7 +155,7 @@ export async function generate(req, deps = {}, { preview = false, onProgress } =
 			.filter((x) => includeKinds.has(x.entry.kind) && missingRate(x.entry) && !payer.addresses.includes(x.entry.counterparty))
 			.map(({ entry: e }) => ({ hash: e.hash, date: e.date, kind: e.kind, asset: e.asset, amount: e.amount })),
 		// Asked for both, with no kind and no consumption on an Eigenbeleg: the statement alone, and why (request.js).
-		...(req.noEigenbeleg ? { noEigenbeleg: req.noEigenbeleg } : {}),
+		...(req.noEigenbeleg ? { noEigenbeleg: req.noEigenbeleg } : noConsumption ? { noEigenbeleg: noConsumption } : {}),
 		// The monthly consumption Eigenbelege (#116): per account and month, in sums per resource, rail or deployment.
 		consumption: doc.consumption.map((r) => ({
 			number: r.number,
@@ -172,7 +182,7 @@ export async function generate(req, deps = {}, { preview = false, onProgress } =
 	// a chain without a mark gets none).
 	// `req.chart`: the diagram above a statement's bookings, drawn unless the request switches it off.
 	// `req.issuerLogo`: the issuer's own logo (a PNG or JPEG file's bytes), top right in the head of an Eigenbeleg; a statement carries none.
-	const pdf = req.format !== 'csv' && wantBelege ? await eigenbelegPdf(doc, { logo: req.logo, issuerLogo: req.issuerLogo }) : null;
+	const pdf = req.format !== 'csv' && wantBelege && !noConsumption ? await eigenbelegPdf(doc, { logo: req.logo, issuerLogo: req.issuerLogo }) : null;
 	const statementPdfs = [];
 	// A month of tens of thousands of bookings (a large Filecoin Pay payer) takes a while: the statement tells
 	// its progress, and gives the page a moment between, so the page is not frozen (belege#1178).

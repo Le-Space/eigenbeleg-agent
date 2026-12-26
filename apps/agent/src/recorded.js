@@ -13,10 +13,12 @@ const T0 = Date.parse('2026-01-01T00:00:00Z');
 
 /**
  * @param {{ account: string, network: 'mainnet' | 'testnet', txns: any[], ftTxns: any[] }} raw
- * @param {{ opening?: string, now?: number }} [o] NEAR before the day; now: the chain's head time in ms (default: the clock)
+ * @param {{ opening?: string, now?: number, codes?: Record<string, boolean> }} [o] NEAR before the day; now: the chain's head time in ms
+ *   (default: the clock); codes: which accounts hold a contract, for the contract heuristic (`view_account` at the final
+ *   block); one not named holds none
  * @returns {typeof fetch}
  */
-export function recordedNear(raw, { opening = '25', now = Date.now() } = {}) {
+export function recordedNear(raw, { opening = '25', now = Date.now(), codes = {} } = {}) {
 	const entries = mapRaw(raw).filter((e) => e.asset === 'NEAR');
 	const firstMs = Math.min(...entries.map((e) => Date.parse(e.time)));
 	const closing = sum([opening, ...entries.map((e) => e.amount)]);
@@ -35,6 +37,9 @@ export function recordedNear(raw, { opening = '25', now = Date.now() } = {}) {
 				const h = params.finality ? head : Number(params.block_id);
 				return ok({ header: { height: h, timestamp: String(time(h)) } });
 			}
+			// Whether an account holds a contract (the contract heuristic asks at the final block): a code hash, or none.
+			if (method === 'query' && params.request_type === 'view_account' && params.finality)
+				return ok({ amount: '0', locked: '0', code_hash: codes[params.account_id] ? '8kq1TLbvuHkFv2tRCC7f1YVKE2Vng1U1rHKBx5D2bZz5' : '11111111111111111111111111111111' });
 			if (method === 'query' && params.request_type === 'view_account') {
 				const at = Number(time(Number(params.block_id)) / 1_000_000n);
 				const amount = at < firstMs ? opening : closing;

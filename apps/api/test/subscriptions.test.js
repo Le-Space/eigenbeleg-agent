@@ -337,20 +337,26 @@ test('a failed run is retried; after three days the subscriber hears about it on
 });
 
 test('#116: a subscription for Eigenbelege with no kind is refused; one for both becomes statements, and says so; one bought before keeps its kinds', async (t) => {
+	// A chain without the contract heuristic (NEAR, Ethereum and Base have it: there such a subscription is taken).
+	const plain = { ...body, chain: 'hedera', addresses: ['0.0.1234'] };
 	const dir = await mkdtemp(join(tmpdir(), 'eigenbeleg-subs-'));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	const store = createStore({ dir, key: KEY });
 	const { base, close } = await serve(createApp({ paywall: noPay, deps: depsAt(NOV), mailer: { send: async () => {} }, subscriptions: store, log: () => {}, web: null, publicUrl: 'https://eigenbeleg.example.org' }));
 	try {
-		const refused = await subscribe(base, { ...body, document: 'eigenbelege' });
+		const refused = await subscribe(base, { ...plain, document: 'eigenbelege' });
 		assert.equal(refused.status, 422);
 		assert.equal((await refused.json()).code, 'no-eigenbeleg-needed');
-		const r = await subscribe(base, { ...body, document: 'beide', language: 'de' }, {}, '/1');
+		const r = await subscribe(base, { ...plain, document: 'beide', language: 'de' }, {}, '/1');
 		assert.equal(r.status, 200);
 		const answer = await r.json();
 		assert.equal(answer.document, 'kontoauszug');
 		assert.equal(answer.noEigenbeleg, 'Für diesen Zeitraum ist kein Eigenbeleg nötig: Gebühren, Erträge, Depots und Tausch belegt der Kontoauszug.');
-		assert.ok(!('noEigenbeleg' in (await (await subscribe(base, body, {}, '/1')).json())), 'statements asked for: nothing to say');
+		assert.ok(!('noEigenbeleg' in (await (await subscribe(base, plain, {}, '/1')).json())), 'statements asked for: nothing to say');
+		// NEAR: taken, for the heuristic decides after reading.
+		const near = await subscribe(base, { ...body, document: 'eigenbelege' }, {}, '/1');
+		assert.equal(near.status, 200);
+		assert.equal((await near.json()).document, 'eigenbelege');
 		await tick();
 	} finally {
 		close();

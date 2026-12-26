@@ -31,7 +31,13 @@ Explorers such as 8004scan and the agent0 SDK read the registry's events and the
   that people use the free web app, which computes in their browser.
 - `services`: `web` (the page), `llms.txt`, `OpenAPI`, `x402` (the paid route, x402 version 2), `ENS` (the name,
   where the instance reads it on mainnet), `NEAR AI Agent Market` (the listing, where `MARKET_LISTING_URL` is
-  set), `email` and `source`.
+  set), `x402scan` (the resource page, where `X402SCAN_URL` is set), `email` and `source`.
+
+**On the page.** The web UI shows the same directories for people: "Wo Agenten Eigenbeleg finden" / "Where agents
+find this API", a tile per ERC-8004 entry (its page on 8004scan, for the chains 8004scan shows: Ethereum, Base),
+the ENS name in the ENS app, the market listing and x402scan. The server makes the tiles per request from the
+registration file itself ([`directories.js`](../apps/api/src/directories.js)), so the page names no directory the
+file does not; a test checks the page's links against the file. A static host without the API shows no block.
 - `x402Support`: true where the paywall is x402. `active`: true.
 - `registrations`: the agent's entries, from `ERC8004_REGISTRATIONS` (`eip155:<chain id>:<registry>:<agentId>`,
   separated by commas); empty until the agent is registered.

@@ -212,8 +212,12 @@ let registrations = /** @type {{ agentId: number, agentRegistry: string }[]} */ 
 // The agent's page on the NEAR AI Agent Market, e.g. https://market.near.ai/a/eigenbeleg: named in the
 // registration file and /llms.txt.
 const marketUrl = env.MARKET_LISTING_URL || undefined;
+// The agent's resource page on x402scan, e.g. https://www.x402scan.com/server/<id>: named in the registration
+// file and in the page's list of directories.
+const x402scanUrl = env.X402SCAN_URL || undefined;
 try {
 	if (marketUrl && !/^https:\/\/[^\s"<>]+$/.test(marketUrl)) throw new Error(`MARKET_LISTING_URL: "${marketUrl}" is not an https URL`);
+	if (x402scanUrl && !/^https:\/\/[^\s"<>]+$/.test(x402scanUrl)) throw new Error(`X402SCAN_URL: "${x402scanUrl}" is not an https URL`);
 	registrations = parseRegistrations(env.ERC8004_REGISTRATIONS);
 	if (env.ENS_NAME) {
 		if (!env.PUBLIC_URL) throw new Error('ENS_NAME needs PUBLIC_URL: the name\'s records state this instance\'s public address');
@@ -245,7 +249,7 @@ try {
 	console.error(`eigenbeleg API not started: ${redact(e)}`);
 	process.exit(1);
 }
-const app = createApp({ paywall, testnet, ledger, testnetLedger, ens, registrations, marketUrl, videoUrl: env.HACKATHON_VIDEO_URL || undefined, filmDir: env.HACKATHON_FILM_DIR || undefined, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos, relayerWatch, sales, control });
+const app = createApp({ paywall, testnet, ledger, testnetLedger, ens, registrations, marketUrl, x402scanUrl, videoUrl: env.HACKATHON_VIDEO_URL || undefined, filmDir: env.HACKATHON_FILM_DIR || undefined, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos, relayerWatch, sales, control });
 // Behind a reverse proxy (Caddy): trust its X-Forwarded-Proto, so the x402
 // resource URL says https. Express's syntax: e.g. "uniquelocal" or a subnet.
 if (env.TRUST_PROXY) app.set('trust proxy', env.TRUST_PROXY);

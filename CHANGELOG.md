@@ -9,6 +9,10 @@ dates that section and deploys it.
 
 ## [Unreleased]
 
+### Added
+
+- **Where agents find this API, on the page.** The web UI shows a block of tiles, one per agent directory the API is listed in: each ERC-8004 entry on 8004scan (Ethereum, Base), the ENS name, the NEAR AI Agent Market listing and x402scan. The server builds it per request from the ERC-8004 registration file (`apps/api/src/directories.js`), so page and file cannot drift; a test compares the two. New `X402SCAN_URL` names the x402scan page as a service in the registration file.
+
 ### Changed
 
 - **ERC-8004 on Base.** The README and [docs/registries.md](docs/registries.md) name the agent's second entry, agent 1242701 on Base, next to 58215 on Ethereum; how two accidental duplicates were retired; and that the API is listed on x402scan.

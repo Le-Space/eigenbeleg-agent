@@ -41,6 +41,7 @@ import { SECURITY_HTML, SECURITY_MAIL, SECURITY_PATH } from './security-page.js'
 import { ledgerHtml } from './hedera-ledger.js';
 import { hackathonCsp, hackathonHtml } from './hackathon-page.js';
 import { REGISTRATION_PATH, agentRegistration } from './agent-registration.js';
+import { listingsFrom, listingsHtml } from './directories.js';
 import { MONTHS, cancelUrl, dueDate, newSubscription, subscriptionJob, tokenMatches } from './subscriptions.js';
 import { redact, redactError } from './redact.js';
 import { ControlRefused, createControl } from './control.js';
@@ -83,6 +84,8 @@ const OG_PNG = readFileSync(new URL('../static/og.png', import.meta.url));
  *   (ERC8004_REGISTRATIONS), named in its registration file at GET /.well-known/agent-registration.json
  * @param {string} [o.marketUrl] the agent's page on the NEAR AI Agent Market (MARKET_LISTING_URL), named in the
  *   registration file and /llms.txt; unset: named nowhere
+ * @param {string} [o.x402scanUrl] the agent's resource page on x402scan (X402SCAN_URL), named in the registration
+ *   file and in the page's list of directories; unset: named nowhere
  * @param {string} [o.publicUrl] this instance's public origin, e.g. https://eigenbeleg.le-space.de, for the share
  *   cards' absolute URLs; unset: taken from the request's Host (and X-Forwarded-Proto)
  * @param {ReturnType<typeof createControl>} [o.control] the proof of control (#145, control.js): its secret
@@ -143,6 +146,7 @@ export function createApp({
 	filmDir,
 	registrations = [],
 	marketUrl,
+	x402scanUrl,
 	publicUrl,
 	control: controlGiven
 }) {
@@ -284,8 +288,14 @@ export function createApp({
 		});
 	});
 	const hasUi = Boolean(web && existsSync(`${web}/index.html`));
+	// The ERC-8004 registration file, made from this instance's settings: served at REGISTRATION_PATH, and the
+	// source of the page's list of directories (directories.js), so the two name the same entries.
+	/** @param {string} base */
+	function registrationFile(base) {
+		return agentRegistration({ base, payment: /** @type {Record<string, any>} */ (paywall.info), ens: ens?.info ?? null, registrations, market: marketUrl, x402scan: x402scanUrl, email: SUPPORT.help, source, subscriptions: Boolean(subs), logos: Boolean(logos), pilot: PILOT_NOTICE });
+	}
 	const usdfc = /** @type {any[]} */ (/** @type {any} */ (paywall.info).accepts ?? []).some((a) => a.network === 'eip155:314');
-	if (hasUi) mountUi(app, /** @type {string} */ (web), publicUrl, { doi: coins.some((c) => c.asset === 'DOI'), usdfc });
+	if (hasUi) mountUi(app, /** @type {string} */ (web), publicUrl, { doi: coins.some((c) => c.asset === 'DOI'), usdfc, directories: () => listingsFrom(registrationFile(publicUrl ?? '')) });
 	// For tools and agents that read a description instead of prose (describe.js).
 	app.get('/openapi.json', (req, res) => {
 		res.setHeader('Cache-Control', 'public, max-age=3600');
@@ -296,7 +306,7 @@ export function createApp({
 	app.get(REGISTRATION_PATH, (req, res) => {
 		res.setHeader('Cache-Control', 'public, max-age=3600');
 		res.setHeader('Access-Control-Allow-Origin', '*');
-		res.json(agentRegistration({ base: origin(req, publicUrl), payment: /** @type {Record<string, any>} */ (paywall.info), ens: ens?.info ?? null, registrations, market: marketUrl, email: SUPPORT.help, source, subscriptions: Boolean(subs), logos: Boolean(logos), pilot: PILOT_NOTICE }));
+		res.json(registrationFile(origin(req, publicUrl)));
 	});
 	// For x402 catalogues (x402scan's discovery document; it prefers /openapi.json and its x-payment-info): the
 	// paid route of this instance. The subscription is left out: its price depends on the months.
@@ -893,6 +903,20 @@ export function origin(req, publicUrl) {
 	return /^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(host) ? `${proto}://${host}` : '';
 }
 
+/** The slot in apps/web/index.html that the list of directories replaces, and the block it sits in. */
+export const DIRECTORIES_SLOT = '<!--directories-->';
+
+/**
+ * Puts the directories into the page: the list items in place of the slot, and the block shown. Without any,
+ * the page is left as built, the block hidden.
+ * @param {string} html
+ * @param {import('./directories.js').Listing[]} list
+ */
+export function withDirectories(html, list) {
+	if (!list.length || !html.includes(DIRECTORIES_SLOT)) return html;
+	return html.replace(DIRECTORIES_SLOT, listingsHtml(list)).replace('id="directories" class="directories landing" hidden', 'id="directories" class="directories landing"');
+}
+
 /** Where `npm run web:build` puts the UI. */
 export const WEB_DIST = fileURLToPath(new URL('../../web/dist', import.meta.url));
 
@@ -915,9 +939,12 @@ export const WEB_DIST = fileURLToPath(new URL('../../web/dist', import.meta.url)
  * The same for USDFC on Filecoin ([data-pay-usdfc]: the badge beside a Filecoin chain and the row in
  * the table), where PAY_NETWORKS names eip155:314 (#166).
  *
- * @param {{ doi?: boolean, usdfc?: boolean }} [o]
+ * The list of directories the agent is in (#directories): its items are made per request from the registration
+ * file (directories.js) and put in place of the slot; with none, the block stays hidden.
+ *
+ * @param {{ doi?: boolean, usdfc?: boolean, directories?: () => import('./directories.js').Listing[] }} [o]
  */
-function mountUi(app, dir, publicUrl, { doi = false, usdfc = false } = {}) {
+function mountUi(app, dir, publicUrl, { doi = false, usdfc = false, directories = () => [] } = {}) {
 	const html = readFileSync(`${dir}/index.html`, 'utf8');
 	// Each language under its own address, for search engines and shared links (apps/web/seo.js):
 	// /ui/ is German, ?lang=en the English markup. ?lang=de is the German page, its canonical /ui/.
@@ -936,7 +963,7 @@ function mountUi(app, dir, publicUrl, { doi = false, usdfc = false } = {}) {
 		res.setHeader('Cache-Control', 'no-cache');
 		const en = req.query.lang === 'en';
 		res.setHeader('Content-Language', en ? 'en' : 'de');
-		res.type('html').send((en ? english : page).replaceAll('__PUBLIC_URL__', origin(req, publicUrl)));
+		res.type('html').send(withDirectories((en ? english : page).replaceAll('__PUBLIC_URL__', origin(req, publicUrl)), directories()));
 	});
 	// For crawlers: what may be read, and the page's addresses. Cancel links of subscriptions stay out.
 	app.get('/robots.txt', (req, res) => {

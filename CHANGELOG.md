@@ -17,6 +17,12 @@ dates that section and deploys it.
 
 - **What is stored: the invoice of a paid request** (#124). An instance that issues invoices keeps each one for eight years (§ 14b UStG, § 147 AO), encrypted like a subscription: number, date, the payer's name and postal address, service, chain and period, amounts, network and transaction hash, and a hash of the key. The addresses, the documents, the e-mail address and the paying account are not kept. The privacy policy (§ 6), the terms of business (§ 5), `GET /`, `/llms.txt`, `/openapi.json`, the ERC-8004 registration and [docs/privacy.md](docs/privacy.md) say so, and say "invoice on request" and "nothing is stored" only on an instance without invoices; the page shows the text that holds for the instance that serves it.
 
+## [0.3.6] – 2026-12-26
+
+### Changed
+
+- **The page's first screen says what is free and what is paid, and that the code is open.** "Free, no account" stood beside the link to the paid API; it now reads "The app is free, no account", the link "For agents: through the API, paid per request", and a fourth point names the licence, _Open source (AGPL-3.0)_, with a link to the source.
+
 ## [0.3.5] – 2026-12-26
 
 ### Added

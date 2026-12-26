@@ -7,9 +7,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-import { ed25519 } from '@noble/curves/ed25519';
-import { secp256k1 } from '@noble/curves/secp256k1';
-import { keccak_256 } from '@noble/hashes/sha3';
+import { ed25519 } from '@noble/curves/ed25519.js';
+import { secp256k1 } from '@noble/curves/secp256k1.js';
+import { keccak_256 } from '@noble/hashes/sha3.js';
 import { base58, base64 } from '@scure/base';
 import { fixedRates } from '@le-space/eigenbeleg';
 import { nep413Digest } from '@le-space/control/near';
@@ -192,8 +192,9 @@ test('another instance with another secret does not take the challenge; one with
 	const evmJob = /** @type {any} */ ({ chain: 'base', network: 'mainnet', addresses: [account], period: { from: '2026-11-01', to: '2026-11-30' }, payer: { name: 'Wolkenfabrik Hosting GmbH' }, document: 'kontoauszug' });
 	const [c] = createControl({ secret: /** @type {Uint8Array} */ (secret), now }).challenges(evmJob, 'api.example.com');
 	assert.equal(c.standard, 'EIP-191 (personal_sign)');
-	const sig = secp256k1.sign(eip191Digest(c.message), key);
-	const signature = `0x${Buffer.from(sig.toCompactRawBytes()).toString('hex')}${(27 + sig.recovery).toString(16)}`;
+	// @noble/curves 2: a recovered signature is the recovery bit, then r and s; EIP-191 wants r, s, then v.
+	const sig = secp256k1.sign(eip191Digest(c.message), key, { prehash: false, format: 'recovered' });
+	const signature = `0x${Buffer.from(sig.subarray(1)).toString('hex')}${(27 + sig[0]).toString(16)}`;
 	const withProof = { ...evmJob, proofs: { [account]: { message: c.message, signature } } };
 	const shown = await createControl({ secret: /** @type {Uint8Array} */ (secret), now }).verify(withProof, 'api.example.com');
 	assert.equal(shown[account].shown, true);
@@ -211,7 +212,7 @@ test('Hedera through the same checks; a chain without a proof, an address BIP-32
 	const control = createControl({ fetch: mirror, now });
 	const hederaJob = /** @type {any} */ ({ chain: 'hedera', network: 'testnet', addresses: ['0.0.1234567'], period: { from: '2026-11-01', to: '2026-11-30' }, payer: { name: 'Wolkenfabrik Hosting GmbH' }, document: 'beide' });
 	const [c] = control.challenges(hederaJob, 'api.example.com');
-	const signature = Buffer.from(secp256k1.sign(keccak_256(hederaMessageBytes(c.message)), priv).toCompactRawBytes()).toString('hex');
+	const signature = Buffer.from(secp256k1.sign(keccak_256(hederaMessageBytes(c.message)), priv, { prehash: false })).toString('hex');
 	const shown = await control.verify({ ...hederaJob, proofs: { '0.0.1234567': { message: c.message, signature } } }, 'api.example.com');
 	assert.equal(/** @type {any} */ (shown['0.0.1234567']).standard, 'hedera_signMessage');
 

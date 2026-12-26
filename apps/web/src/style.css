@@ -300,6 +300,15 @@ main { max-width: 62rem; }
 @media (prefers-reduced-motion: reduce) { .paper img { transform: none; } }
 
 .chains { margin-top: 0.5rem; margin-bottom: 2rem; }
+/* The directories the agent is in (#directories): tiles, filled by the server from the registration file. */
+.directories { max-width: 46rem; margin: 0 auto 1.5rem; padding-top: 0.9rem; border-top: 1px solid var(--line); }
+.directories h2 { font-size: 1.1rem; margin: 0 0 0.3rem; }
+.directories .note { margin: 0 0 0.8rem; }
+.directories ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.6rem; }
+.directories a { display: flex; flex-direction: column; gap: 0.2rem; height: 100%; box-sizing: border-box; padding: 0.7rem 0.9rem; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; background: var(--surface); color: var(--fg); text-decoration: none; }
+.directories a:hover, .directories a:focus-visible { border-color: var(--accent); box-shadow: var(--shadow); }
+.directories strong { font-weight: 600; }
+.directories span { font-family: var(--mono); font-size: 0.82rem; color: var(--muted); }
 .chains h2 { font-size: 0.9rem; font-weight: 500; color: var(--muted); margin: 0 0 0.6rem; }
 .chains ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .chains a { display: inline-block; padding: 0.35rem 0.9rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--fg); text-decoration: none; font-size: 0.92rem; }

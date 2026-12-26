@@ -9,6 +9,10 @@ dates that section and deploys it.
 
 ## [Unreleased]
 
+### Changed
+
+- **The page's first screen says what is free and what is paid, and that the code is open.** "Free, no account" stood beside the link to the paid API; it now reads "The app is free, no account", the link "For agents: through the API, paid per request", and a fourth point names the licence, _Open source (AGPL-3.0)_, with a link to the source.
+
 ## [0.3.5] – 2026-12-26
 
 ### Added

@@ -50,7 +50,11 @@ details until its end (see `GET /`).
   its terms of business at https://eigenbeleg.le-space.de/ui/#agb. Buy only for
   a person acting for their business, and say so before paying. Private persons
   get the same documents for free in the web UI or with `eigenbeleg-local`;
-  point them there. Prices include 19% German VAT; an invoice comes on request.
+  point them there. Prices include 19% German VAT. Whether an e-invoice comes
+  with the paid answer or an invoice comes on request is in `/llms.txt`
+  ("Invoice"); where it comes, it is kept by the seller for eight years with
+  the payer's name and address, so say that before paying, and keep the link
+  from the `X-Eigenbeleg-Invoice-Url` header: it fetches the invoice again, free.
 - Only one host is involved: `eigenbeleg.le-space.de`. The payment itself goes
   to the blockchain through the x402 client, not through the API.
 

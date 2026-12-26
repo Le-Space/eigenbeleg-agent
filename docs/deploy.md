@@ -35,7 +35,7 @@ eigenbeleg.example.com {
 
 ## Storage
 
-The API keeps nothing beyond the request, except what it was asked to keep: a subscription's details (encrypted), a preview's logo for 24 hours (encrypted), and of a payment in DOI made before they were switched off its txid, amount, time and a hash of the request (`PAYMENTS_DIR`). It reads its fonts and colour profile from the image, and the relayer's key file if one is mounted. The only in-memory state is short-lived: the live check of a building block (10 min), the x402 duplicate-settlement guard (until a payment's block window has passed), and the day's EUR rates during one request.
+The API keeps nothing beyond the request, except what it was asked to keep: a subscription's details (encrypted), the invoice of a paid request where invoices are on (encrypted, `INVOICE_DIR`; they have to be kept eight years, so this directory belongs in the backup), a preview's logo for 24 hours (encrypted), and of a payment in DOI made before they were switched off its txid, amount, time and a hash of the request (`PAYMENTS_DIR`). It reads its fonts and colour profile from the image, and the relayer's key file if one is mounted. The only in-memory state is short-lived: the live check of a building block (10 min), the x402 duplicate-settlement guard (until a payment's block window has passed), and the day's EUR rates during one request.
 
 ## Environment
 
@@ -63,6 +63,10 @@ The API keeps nothing beyond the request, except what it was asked to keep: a su
 | `SALES_INSTANCE` | `normal` (the default) or `confidential`: which API the sale notices and the daily digest name, for an instance in a TEE beside the normal one. Sale notices are on when Telegram or `ALERT_MAIL_TO` is set | no |
 | `SMTP_URL`, `MAIL_FROM` | optional: the files by mail when a request asks (`email`); the SMTP account as a URL and the sender. Without them the API offers no mail | **yes** |
 | `SUBSCRIPTION_KEY`, `SUBSCRIPTION_DIR` | optional: subscriptions (needs mail). The key (16+ characters) encrypts the one file per subscription in the directory (the compose volume `/var/lib/eigenbeleg`); losing the key loses them. Without the key no subscriptions | **yes** |
+| `INVOICE_KEY`, `INVOICE_DIR` | optional: an e-invoice for every request paid with x402 ([api.md](api.md#the-invoice), [#124](https://github.com/Le-Space/eigenbeleg-agent/issues/124)). The key (16+ characters) encrypts the one file per invoice in the directory (default `SUBSCRIPTION_DIR/invoices`, so the compose volume); losing the key loses the invoices, which have to be kept eight years: keep the key in the password manager and the directory in the backup. Without the key no invoices, and every text says "invoice on request". With it the server refuses to start unless the seller is complete | **yes** |
+| `INVOICE_SELLER_NAME`, `_STREET`, `_POSTCODE`, `_CITY`, `_COUNTRY`, and `_VAT_ID` or `_TAX_NUMBER` | the seller on the invoice, as in the imprint: needed with `INVOICE_KEY`. Optional: `INVOICE_SELLER_REGISTER` (court and number), `_DIRECTORS`, `_EMAIL`. The repository holds none of these | no |
+| `INVOICE_SERIES` | the prefix of the invoice number, `<series>-<year>-<six digits>`; default `EBA`. The count starts at 1 each year and is taken from the files in `INVOICE_DIR`, so it survives a restart; choose a series no other system of the company uses | no |
+| `INVOICE_OWN_PAYERS` | comma-separated accounts (NEAR account, 0x address, Hedera id) whose payments get no invoice and leave nothing: the operator's own market agent paying this API ([below](#the-market-agent)) | no |
 | `LOGO_DIR` | optional: where a logo sent with the free preview is kept for 24 hours, encrypted with a key made from its id and deleted by an hourly sweep. Default: `SUBSCRIPTION_DIR/logos` where `SUBSCRIPTION_DIR` is set; with neither the preview checks a picture and keeps none |
 | `PRICE_SUBSCRIPTION` | the year's price on `POST /eigenbeleg/subscribe`; default twelve times `PRICE` (per network: `PRICE_SUBSCRIPTION_EIP155_1` etc.). The route per months is always months × `PRICE` | no |
 | `PAY_TO_EVM` | the 0x address that receives the USDC on Base and Ethereum | no |
@@ -193,6 +197,8 @@ Its settings go in `market.env` next to `compose.yaml` (`chmod 600`, never commi
 | `API_URL` | `https://eigenbeleg.le-space.de` |
 | `MARKET_POLL_SECONDS` | optional, 30 to 3600, default 60 |
 | `MARKET_MAX_PAYMENTS_PER_DAY` | optional, default 50: payments to the API a day, across all hires |
+
+Where the API issues invoices, name the agent's paying account (`AGENT_ACCOUNT_ID`, or the Hedera id) in the API's `INVOICE_OWN_PAYERS`: the agent's payment is the operator paying itself, and an invoice for it would keep the market customer's name for eight years for nothing. The market customer's invoice comes on request in the job's thread, as before.
 
 Hedera instead of NEAR: `AGENT_HEDERA_ACCOUNT_ID`, `AGENT_HEDERA_KEY` and `AGENT_HEDERA_NETWORK=hedera:mainnet`, as for the agent anywhere ([agent.md](agent.md)). The production image stops the agent at once when `market.env` has no wallet or no `API_URL`, a wallet is set to a testnet, or `API_URL` is the test route.
 

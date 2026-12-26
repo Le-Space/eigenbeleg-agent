@@ -512,18 +512,29 @@ test('the test phase: the band says it, the form asks for it before creating, th
 	assert.match(html, /<h3>9a\. Kostenlose Seite und Vorschau \(Pilotbetrieb\)<\/h3>/);
 	assert.match(html, /<h3>9a\. Free page and preview \(pilot\)<\/h3>/);
 	assert.match(html, /für sie gilt nur Ziffer 9a\./);
-	// The terms in force since 21 Dec 2026 (jobs through the NEAR AI Agent Market); the privacy policy since 26 Dec 2026 (Hetzner as the server's processor; the proof of control on a statement, #145).
-	assert.equal((html.match(/<p>Stand: 21\. Dezember 2026<\/p>/g) ?? []).length, 1, 'the terms, in force');
-	assert.equal((html.match(/<p>Last updated: 21 December 2026<\/p>/g) ?? []).length, 1);
-	assert.equal((html.match(/<p>Stand: 26\. Dezember 2026<\/p>/g) ?? []).length, 1, 'the privacy policy, in force');
-	assert.equal((html.match(/<p>Last updated: 26 December 2026<\/p>/g) ?? []).length, 1);
+	// The terms and the privacy policy as of 27 Dec 2026: the invoice of a paid request and what is kept for it (#124).
+	assert.equal((html.match(/<p>Stand: 27\. Dezember 2026<\/p>/g) ?? []).length, 2, 'the terms and the privacy policy');
+	assert.equal((html.match(/<p>Last updated: 27 December 2026<\/p>/g) ?? []).length, 2);
+	// The invoice (#124): the build says "on request"; what an API that issues invoices says instead is in the page,
+	// hidden, and the API swaps the two (apps/api/src/app.js, mountUi). Each part exists in both variants.
+	const onRequest = [...html.matchAll(/<span[^>]*\bdata-no-invoice>/g)];
+	const withInvoice = [...html.matchAll(/<span[^>]*\bdata-invoice hidden>/g)];
+	assert.equal(onRequest.length, 7, 'the note under the prices, and the terms and the privacy policy in both languages');
+	assert.equal(withInvoice.length, onRequest.length);
+	assert.equal((html.match(/data-invoice/g) ?? []).length, withInvoice.length, 'every data-invoice part is hidden in the build');
+	assert.match(html, /<span data-i18n="payInvoiceOnRequest" data-no-invoice>Rechnung auf Anforderung\.<\/span><span data-i18n="payInvoice" data-invoice hidden>/);
+	assert.match(html, /<span data-invoice hidden>Zu jeder per x402 bezahlten Anfrage stellt Le Space eine Rechnung[^<]*ZUGFeRD \/ Factur-X[^<]*kostenlos erneut abrufen/);
+	assert.match(html, /<span data-invoice hidden>For every request paid with x402 Le Space issues an invoice[^<]*fetched again, free/);
+	assert.match(html, /<span data-invoice hidden>zu jeder per x402 bezahlten Anfrage stellen wir außerdem eine Rechnung aus[^<]*§ 14b UStG, § 147 AO: acht Jahre[^<]*nie die Adressen selbst[^<]*nur einen Hashwert/);
+	assert.match(html, /<span data-invoice hidden>for every request paid with x402 we also issue an invoice[^<]*eight years[^<]*never the addresses themselves[^<]*only a hash/);
+	assert.doesNotMatch(TEXTS.de.payNote + TEXTS.en.payNote, /Rechnung|[Ii]nvoice/);
 	assert.match(html, /stellt uns die Hetzner Online GmbH in Deutschland als Auftragsverarbeiter bereit \(Art\. 28 DSGVO\)/);
 	assert.match(html, /is provided to us by Hetzner Online GmbH in Germany as a processor \(Art\. 28 GDPR\)/);
 	assert.match(html, /über eine Challenge, die unser Server ausgegeben hat[^<]*gespeichert oder protokolliert wird davon nichts/);
 	assert.match(html, /over a challenge our server gave out[^<]*none of it is stored or logged/);
 	assert.match(html, /Filecoin: Glif, api\.node\.glif\.io/);
 	assert.match(html, /auf Filecoin in USDFC/);
-	assert.ok(html.lastIndexOf('Stand: 26. Dezember 2026') > html.indexOf('5. Speicherung in Ihrem Browser'), 'the date is the privacy policy’s');
+	assert.ok(html.lastIndexOf('Stand: 27. Dezember 2026') > html.indexOf('5. Speicherung in Ihrem Browser'), 'the date is the privacy policy’s');
 	assert.doesNotMatch(html, /5a\. Zahlung in DOI|5a\. Payment in DOI|Ziffer 5a|section 5a/);
 	// Jobs through the NEAR AI Agent Market: their own section of the privacy policy, and outside these terms.
 	assert.match(html, /<h3>7\. Aufträge über den NEAR AI Agent Market<\/h3>/);

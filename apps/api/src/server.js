@@ -21,6 +21,8 @@ import { createLogoStore, startLogoSweep } from './logos.js';
 import { keepSecret, redact } from './redact.js';
 import { createStore, startScheduler } from './subscriptions.js';
 import { controlSecret, createControl } from './control.js';
+import { dayRates } from '@eigenbeleg/pipeline/rates';
+import { createInvoiceStore, createInvoices, sellerFromEnv } from './invoices.js';
 
 // A .env next to the repository root, if there is one (no dependency for it).
 try {
@@ -199,6 +201,25 @@ if (env.CONTROL_SECRET && !controlKey) {
 const control = createControl(controlKey ? { secret: controlKey } : {});
 // Subscriptions (#20): only with mail and SUBSCRIPTION_KEY; the files live in SUBSCRIPTION_DIR (a volume).
 const subscriptions = mailer && env.SUBSCRIPTION_KEY ? createStore({ dir: env.SUBSCRIPTION_DIR ?? '/var/lib/eigenbeleg', key: env.SUBSCRIPTION_KEY }) : null;
+// An invoice for every request paid with x402 (#124, invoices.js): only with INVOICE_KEY, which seals the kept
+// invoices in INVOICE_DIR (default: invoices/ beside the subscriptions), and with the seller's own details
+// (INVOICE_SELLER_*), as the operator's imprint has them. Nothing is made up: with the key set and a detail
+// missing, the API does not start. Without the key no invoice is issued, and every text says "on request".
+let invoices = null;
+if (env.INVOICE_KEY) {
+	try {
+		const { seller, problems } = sellerFromEnv(env);
+		if (problems.length) throw new Error(`INVOICE_KEY is set, so invoices are issued, but the seller on them is incomplete: ${problems.join('; ')}`);
+		const store = createInvoiceStore({ dir: env.INVOICE_DIR || join(env.SUBSCRIPTION_DIR ?? '/var/lib/eigenbeleg', 'invoices'), key: env.INVOICE_KEY, ...(env.INVOICE_SERIES ? { series: env.INVOICE_SERIES } : {}) });
+		// The token's euro rate of the day, as the documents take it (@le-space/rates); a fresh reader per
+		// question, so a day without a rate yet is asked again (invoices.js keeps the rates it got).
+		// INVOICE_OWN_PAYERS: the operator's own paying accounts (its agent on the NEAR AI Agent Market), by commas.
+		invoices = createInvoices({ store, seller, rates: { rateFor: (asset, date) => dayRates().rateFor(asset, date) }, ownPayers: (env.INVOICE_OWN_PAYERS ?? '').split(',') });
+	} catch (e) {
+		console.error(`eigenbeleg API not started: ${redact(e)}`);
+		process.exit(1);
+	}
+}
 // A preview's logo, kept for 24 hours (logos.js): in LOGO_DIR, else beside the subscriptions where
 // their directory is set; with neither the preview checks a picture and keeps none.
 const logoDir = env.LOGO_DIR || (env.SUBSCRIPTION_DIR ? join(env.SUBSCRIPTION_DIR, 'logos') : '');
@@ -249,14 +270,14 @@ try {
 	console.error(`eigenbeleg API not started: ${redact(e)}`);
 	process.exit(1);
 }
-const app = createApp({ paywall, testnet, ledger, testnetLedger, ens, registrations, marketUrl, x402scanUrl, videoUrl: env.HACKATHON_VIDEO_URL || undefined, filmDir: env.HACKATHON_FILM_DIR || undefined, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos, relayerWatch, sales, control });
+const app = createApp({ paywall, testnet, ledger, testnetLedger, ens, registrations, marketUrl, x402scanUrl, videoUrl: env.HACKATHON_VIDEO_URL || undefined, filmDir: env.HACKATHON_FILM_DIR || undefined, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos, relayerWatch, sales, control, invoices });
 // Behind a reverse proxy (Caddy): trust its X-Forwarded-Proto, so the x402
 // resource URL says https. Express's syntax: e.g. "uniquelocal" or a subnet.
 if (env.TRUST_PROXY) app.set('trust proxy', env.TRUST_PROXY);
 const host = env.HOST ?? '127.0.0.1';
 const port = Number(env.PORT ?? 4402);
 listen(app, port, host, () => {
-	console.log(`eigenbeleg API on http://${host}:${port} – ${production ? 'production (mainnet payments only)' : 'development'}, paywall: ${JSON.stringify(paywall.info)}, DOI payments: ${doi.on ? 'on' : redeemDoi && pending ? `off; still redeemed: ${pending.payments} payment(s) (${pending.unredeemed} not yet delivered) and ${pending.orders} open order(s), until ${pending.until}; restart after that, or unset DOI_XPUB/DOI_PAY_TO` : 'off'}, mail: ${mailer ? 'on' : 'off'}, subscriptions: ${subscriptions ? 'on' : 'off'}, preview logos: ${logos ? 'kept 24 hours' : 'not kept'}, test route: ${testnet ? JSON.stringify(testnet.info.accepts) : 'off'}, Hedera ledger: ${ledger ? JSON.stringify(ledger.info) : 'off'}${testnetLedger ? `, test route's books beside it: ${JSON.stringify(testnetLedger.info)}` : ''}, ENS name: ${ens ? `${ens.info.name} (${ens.info.resolvedOn})` : 'none'}, sale notices: ${sales ? env.SALES_INSTANCE || 'normal' : 'off'}, relayer watch: ${relayerWatch ? `${gasRelayers.map((r) => r.network).join(', ')} (notices: ${[notifier.channels.telegram && 'telegram', notifier.channels.mail && 'mail'].filter(Boolean).join(', ') || 'log only'})` : 'off'}`);
+	console.log(`eigenbeleg API on http://${host}:${port} – ${production ? 'production (mainnet payments only)' : 'development'}, paywall: ${JSON.stringify(paywall.info)}, DOI payments: ${doi.on ? 'on' : redeemDoi && pending ? `off; still redeemed: ${pending.payments} payment(s) (${pending.unredeemed} not yet delivered) and ${pending.orders} open order(s), until ${pending.until}; restart after that, or unset DOI_XPUB/DOI_PAY_TO` : 'off'}, mail: ${mailer ? 'on' : 'off'}, subscriptions: ${subscriptions ? 'on' : 'off'}, invoices: ${invoices ? `on (seller ${invoices.seller.name})` : 'off (no INVOICE_KEY): on request'}, preview logos: ${logos ? 'kept 24 hours' : 'not kept'}, test route: ${testnet ? JSON.stringify(testnet.info.accepts) : 'off'}, Hedera ledger: ${ledger ? JSON.stringify(ledger.info) : 'off'}${testnetLedger ? `, test route's books beside it: ${JSON.stringify(testnetLedger.info)}` : ''}, ENS name: ${ens ? `${ens.info.name} (${ens.info.resolvedOn})` : 'none'}, sale notices: ${sales ? env.SALES_INSTANCE || 'normal' : 'off'}, relayer watch: ${relayerWatch ? `${gasRelayers.map((r) => r.network).join(', ')} (notices: ${[notifier.channels.telegram && 'telegram', notifier.channels.mail && 'mail'].filter(Boolean).join(', ') || 'log only'})` : 'off'}`);
 	if (sales) sales.start();
 	if (relayerWatch) relayerWatch.start(Number(env.RELAYER_CHECK_MINUTES || 15));
 	if (logos) startLogoSweep({ store: logos, log: (l) => console.log(l) });

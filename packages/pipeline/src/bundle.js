@@ -122,11 +122,13 @@ export function noticeFile({ language = 'de', chain, network, period, addresses,
  * @param {BundleBuild} [o.build]
  * @param {Date} [o.created]
  * @param {string} [o.prefix]
+ * @param {BundleFile[]} [o.extra] files that go with the documents, right after the notice (the API's invoice of the request)
  * @returns {{ name: string, zip: Uint8Array }}
  */
-export function bundleZip(out, { document, addresses, terms, build, created = new Date(), prefix = '' }) {
+export function bundleZip(out, { document, addresses, terms, build, created = new Date(), prefix = '', extra = [] }) {
 	const s = out.summary;
-	const files = bundleFiles(out, { document, prefix });
+	const documents = bundleFiles(out, { document, prefix });
+	const files = [...extra.map((f) => ({ name: safe(f.name), data: f.data })), ...documents];
 	const notice = noticeFile({
 		language: s.documentLanguage,
 		chain: s.chain,
@@ -142,6 +144,6 @@ export function bundleZip(out, { document, addresses, terms, build, created = ne
 	/** @type {Record<string, [Uint8Array, { mtime: Date }]>} */
 	const entries = { [notice.name]: [strToU8(`﻿${notice.text}`), { mtime: created }] };
 	for (const f of files) entries[f.name] = [f.data, { mtime: created }];
-	const base = files[0]?.name.replace(/\.[a-z]+$/, '') ?? `${prefix}${safe(s.number)}`;
+	const base = documents[0]?.name.replace(/\.[a-z]+$/, '') ?? `${prefix}${safe(s.number)}`;
 	return { name: `${base}.zip`, zip: zipSync(entries, { level: 6 }) };
 }

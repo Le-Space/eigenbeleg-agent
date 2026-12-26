@@ -9,6 +9,14 @@ dates that section and deploys it.
 
 ## [Unreleased]
 
+### Added
+
+- **An invoice for every paid request** (#124). An instance set up for it (`INVOICE_KEY` and the seller's details, `INVOICE_SELLER_*`) issues an e-invoice once an x402 payment is settled, for a single request and for a subscription: ZUGFeRD / Factur-X, a PDF/A-3b page with the EN 16931 XML embedded, built with `@le-space/einvoice` and `@le-space/pdf`. It names the seller with its tax details, the payer as the buyer, a consecutive number (`EBA-<year>-<six digits>`), the day, the service and its period, net, 19% VAT and gross in EUR, the paid token amount with the day's rate and its source, the network and the transaction hash, and that it is paid. The JSON answer carries it as `invoice`, the ZIP as one more file, the mail as one more attachment; every paid answer names it in the headers `X-Eigenbeleg-Invoice` and `X-Eigenbeleg-Invoice-Url`. `GET /invoice/<transaction hash>?key=…` gives it again, free: the key is in the paid answer only, the hash alone opens nothing, an unknown hash and a wrong key get the same 404, 10 tries per minute per IP, no listing. The number is taken only after the settlement, by an exclusive file link, so it is consecutive across restarts and under concurrent payments, and the preview, the test route, a refused request and a failed settlement use none. `payer.country` (ISO 3166-1 alpha-2) names the buyer's country where the address is not in Germany. Payments of the operator's own agent (`INVOICE_OWN_PAYERS`) get no invoice. CI checks sample invoices with the KoSIT validator (EN 16931) and veraPDF (PDF/A-3b).
+
+### Changed
+
+- **What is stored: the invoice of a paid request** (#124). An instance that issues invoices keeps each one for eight years (§ 14b UStG, § 147 AO), encrypted like a subscription: number, date, the payer's name and postal address, service, chain and period, amounts, network and transaction hash, and a hash of the key. The addresses, the documents, the e-mail address and the paying account are not kept. The privacy policy (§ 6), the terms of business (§ 5), `GET /`, `/llms.txt`, `/openapi.json`, the ERC-8004 registration and [docs/privacy.md](docs/privacy.md) say so, and say "invoice on request" and "nothing is stored" only on an instance without invoices; the page shows the text that holds for the instance that serves it.
+
 ## [0.3.6] – 2026-12-26
 
 ### Changed

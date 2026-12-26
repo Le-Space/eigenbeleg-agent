@@ -9,6 +9,8 @@ dates that section and deploys it.
 
 ## [Unreleased]
 
+## [0.3.4] – 2026-12-26
+
 ### Added
 
 - **Proof of control on the account statement** (#145). Chain data is public, so anyone can order a statement for any account. A Kontoauszug now says whether control of the account was shown. `POST /eigenbeleg/challenge` (free, for the body that is to be paid) gives one challenge per address. It names this host, the account, chain, period and holder, and holds ten minutes. Its nonce carries an HMAC under `CONTROL_SECRET`, so nothing is stored. `POST /eigenbeleg` takes the signed challenge as `control` and checks it before the 402. The standards are EIP-191 on Ethereum and Base, NEP-413 with a full-access key on NEAR, `hedera_signMessage` on Hedera, and BIP-322 or BIP-137 on Bitcoin. A refused proof is a 400 `control-*` and costs nothing. The statement prints when and by which standard control was shown, with the public key, the challenge's hash and a QR code of challenge and signature. Without a proof it says "nicht nachgewiesen". The check is `@le-space/control` 0.1.0. The proof is not offered in the preview or in a subscription. The privacy policy (dated 26 December 2026), `llms.txt`, OpenAPI and the docs say what is processed. No new outbound host.

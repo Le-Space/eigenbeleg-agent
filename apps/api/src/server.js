@@ -20,6 +20,7 @@ import { join } from 'node:path';
 import { createLogoStore, startLogoSweep } from './logos.js';
 import { keepSecret, redact } from './redact.js';
 import { createStore, startScheduler } from './subscriptions.js';
+import { controlSecret, createControl } from './control.js';
 
 // A .env next to the repository root, if there is one (no dependency for it).
 try {
@@ -188,6 +189,14 @@ const mailer = createMailer({ smtpUrl: env.SMTP_URL, from: env.MAIL_FROM });
 // in the authorization header, never in a URL; keepSecret above keeps it out of every log and answer.
 const nearRpc = { ...(env.NEAR_ARCHIVAL_RPC_URL ? { rpc: env.NEAR_ARCHIVAL_RPC_URL } : {}), ...(env.FASTNEAR_API_KEY ? { rpcKey: env.FASTNEAR_API_KEY } : {}) };
 const deps = { nearblocksKey: env.NEARBLOCKS_API_KEY, alchemyKey: env.ALCHEMY_KEY, ...(Object.keys(nearRpc).length ? { endpoints: { near: nearRpc } } : {}) };
+// The proof of control's challenges (#145) carry an HMAC under this secret; unset, a fresh one per start
+// (a restart voids the challenges still open, which hold ten minutes). Several instances need the same.
+const controlKey = controlSecret(env.CONTROL_SECRET);
+if (env.CONTROL_SECRET && !controlKey) {
+	console.error('eigenbeleg API not started: CONTROL_SECRET must be at least 64 hex digits (openssl rand -hex 32)');
+	process.exit(1);
+}
+const control = createControl(controlKey ? { secret: controlKey } : {});
 // Subscriptions (#20): only with mail and SUBSCRIPTION_KEY; the files live in SUBSCRIPTION_DIR (a volume).
 const subscriptions = mailer && env.SUBSCRIPTION_KEY ? createStore({ dir: env.SUBSCRIPTION_DIR ?? '/var/lib/eigenbeleg', key: env.SUBSCRIPTION_KEY }) : null;
 // A preview's logo, kept for 24 hours (logos.js): in LOGO_DIR, else beside the subscriptions where
@@ -236,7 +245,7 @@ try {
 	console.error(`eigenbeleg API not started: ${redact(e)}`);
 	process.exit(1);
 }
-const app = createApp({ paywall, testnet, ledger, testnetLedger, ens, registrations, marketUrl, videoUrl: env.HACKATHON_VIDEO_URL || undefined, filmDir: env.HACKATHON_FILM_DIR || undefined, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos, relayerWatch, sales });
+const app = createApp({ paywall, testnet, ledger, testnetLedger, ens, registrations, marketUrl, videoUrl: env.HACKATHON_VIDEO_URL || undefined, filmDir: env.HACKATHON_FILM_DIR || undefined, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos, relayerWatch, sales, control });
 // Behind a reverse proxy (Caddy): trust its X-Forwarded-Proto, so the x402
 // resource URL says https. Express's syntax: e.g. "uniquelocal" or a subnet.
 if (env.TRUST_PROXY) app.set('trust proxy', env.TRUST_PROXY);

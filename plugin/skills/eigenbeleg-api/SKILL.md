@@ -121,6 +121,7 @@ The request has choices that change what the person gets. Take each from what th
   Statement). Choose `en` when the person's books are kept in English or they
   cannot read German; a German tax office may ask for a translation of a document in another
   language (§ 87 AO), so for German books keep `de`.
+- **Proof of control** (`control`, none by default; a Kontoauszug on Ethereum, Base, NEAR, Hedera or Bitcoin): without it the statement says that control of the account was not shown. Where the person holds the account's key and wants it shown, ask `POST https://eigenbeleg.le-space.de/eigenbeleg/challenge` with the very body you will pay for; per address it answers the `message`, the standard and `how`. The person signs the message unchanged in their own wallet (never ask for a seed phrase or key); send the same body with `"control": { "<address>": { "message", "signature", "publicKey" (NEAR) } }` within ten minutes. A refused proof is a 400 before anything is paid. It shows control of the key, not ownership in law. The challenge, signature and public key are printed on the statement and kept nowhere.
 
 After the preview, say what you are about to buy – document, period, these choices, the price – and buy only then.
 

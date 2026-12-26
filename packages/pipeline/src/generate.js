@@ -33,7 +33,9 @@ export const reconciled = (difference) => (difference === null ? null : /^-?0(\.
  */
 
 /**
- * @param {ReturnType<typeof import('./request.js').parseRequest>} req
+ * @param {ReturnType<typeof import('./request.js').parseRequest> & { control?: Record<string, import('@le-space/eigenbeleg').StatementControl> }} req
+ *   control: per address, the proof of control the API checked (apps/api/src/control.js, #145); an address
+ *   without one gets "not shown" on its statement
  * @param {{ fetch?: typeof fetch, rates?: import('@le-space/eigenbeleg').Rates, nearblocksKey?: string, alchemyKey?: string, blocks?: Record<string, import('./blocks.js').Block>, now?: () => Date, probeDay?: string, endpoints?: Record<string, Record<string, string>>, connect?: (url: string) => Promise<any> }} [deps]
  *   connect: instead of a WebSocket to an ElectrumX server (Doichain), for tests
  *   blocks: what this side serves (BLOCKS when not given; the API with an Alchemy key: `blocksFor(deps)`, keyed.js)
@@ -55,7 +57,7 @@ export async function generate(req, deps = {}, { preview = false, onProgress } =
 	const dataSource = deps.endpoints?.[req.chain] ? block.dataSource?.(deps.endpoints[req.chain]) : undefined;
 	/** @type {import('@le-space/ledger').LedgerEntry[]} */
 	const entries = [];
-	/** @type {{ account: string, opening: Record<string, string>, closing: Record<string, string>, method: 'archive' | 'derived' | 'wallet' | 'sum', at: any, contracts?: Record<string, string> }[]} */
+	/** @type {{ address: string, account: string, opening: Record<string, string>, closing: Record<string, string>, method: 'archive' | 'derived' | 'wallet' | 'sum', at: any, contracts?: Record<string, string> }[]} */
 	const balances = [];
 	// The monthly consumption Eigenbelege (#116): per account and whole month of the period, with the Eigenbelege.
 	const months = wantBelege && block.consumption ? wholeMonths(req.period) : [];
@@ -69,7 +71,7 @@ export async function generate(req, deps = {}, { preview = false, onProgress } =
 			const st = await block.statement({ ...read, account, ...(req.histories ? { history: req.histories[account] } : {}) });
 			entries.push(...st.entries);
 			// `contracts`: a token not in the list by its contract (EVM, #93), also one without a booking in the period.
-			balances.push({ account: accountOf(account), opening: st.opening, closing: st.closing, method: st.method, at: st.at, ...(st.contracts ? { contracts: st.contracts } : {}) });
+			balances.push({ address: account, account: accountOf(account), opening: st.opening, closing: st.closing, method: st.method, at: st.at, ...(st.contracts ? { contracts: st.contracts } : {}) });
 		} else entries.push(...(await block.read({ ...read, account, ...(req.histories ? { history: req.histories[account] } : {}) })));
 	}
 	onProgress?.({ step: 'rates' });
@@ -95,6 +97,8 @@ export async function generate(req, deps = {}, { preview = false, onProgress } =
 	const valued = heuristic?.entries ?? ofAccounts;
 	const usageApart = all.filter((e) => apartIds.has(e.id));
 	const issuedAt = (deps.now?.() ?? new Date()).toISOString();
+	/** @param {string} address @returns {import('@le-space/eigenbeleg').StatementControl} */
+	const controlOf = (address) => (req.control && Object.hasOwn(req.control, address) ? req.control[address] : { shown: false });
 	// The statement each account's consumption Eigenbeleg names: the number its statement has (or would have, when only
 	// the Eigenbelege were asked for), as below.
 	const statementNumberOf = (/** @type {number} */ i) => (req.addresses.length > 1 ? `${req.statementNumber}-${i + 1}` : req.statementNumber);
@@ -128,7 +132,9 @@ export async function generate(req, deps = {}, { preview = false, onProgress } =
 			issuedAt,
 			currency,
 			language: req.documentLanguage ?? 'de',
-			...(b.contracts ? { contracts: b.contracts } : {})
+			...(b.contracts ? { contracts: b.contracts } : {}),
+			// Whether the requester showed control of the account (#145): what the API checked, or plainly not shown.
+			control: controlOf(b.address)
 		})
 	);
 	// The heuristic found nothing for an Eigenbeleg, and the statement was asked for too: the statement alone, and why.
@@ -173,7 +179,9 @@ export async function generate(req, deps = {}, { preview = false, onProgress } =
 			method: s.method,
 			// A token not in the list: its contract, which names it; the symbol is the token's own claim.
 			// `unvalued`: bookings without a value (no rate for the day, an unknown token), not in its sums in money.
-			assets: s.sections.map((x) => ({ asset: x.asset, ...(x.contract ? { contract: x.contract } : {}), opening: x.opening, closing: x.closing, reconciled: reconciled(x.difference), unvalued: x.unvalued, monthly: x.monthly }))
+			assets: s.sections.map((x) => ({ asset: x.asset, ...(x.contract ? { contract: x.contract } : {}), opening: x.opening, closing: x.closing, reconciled: reconciled(x.difference), unvalued: x.unvalued, monthly: x.monthly })),
+			// Whether control of the account was shown (#145), as the statement says; the QR text stays on the document.
+			control: s.control?.shown ? { shown: true, standard: s.control.standard, publicKey: s.control.publicKey, at: s.control.at, challengeHash: s.control.challengeHash } : { shown: false }
 		}))
 	};
 	if (preview) return { summary, pdf: null, statements: [], csv: null };

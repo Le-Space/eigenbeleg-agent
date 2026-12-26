@@ -83,6 +83,7 @@ The API keeps nothing beyond the request, except what it was asked to keep: a su
 | `PAY_DOI` | off (unset, the default): payments in DOI are switched off until further notice; [doi-payments.md](doi-payments.md) has the switch and its settings | no |
 | `SOURCE_URL` | where users of this instance get its source (AGPL-3.0-or-later section 13); your fork if you changed it | no |
 | `PUBLIC_URL` | this instance's public origin, e.g. `https://eigenbeleg.le-space.de`, for the share cards (Open Graph, X) on `/ui/`; unset: taken from the request's Host and `X-Forwarded-Proto` | no |
+| `CONTROL_SECRET` | the proof of control on a statement ([api.md](api.md#proof-of-control)): the secret of the challenges' HMAC, 64 hex digits (`openssl rand -hex 32`); unset: a fresh one per start, so a restart voids the open challenges (they hold ten minutes); several instances behind one host need the same; a value that is not 64 hex digits stops the start | **yes** |
 | `TRUST_PROXY` | behind a proxy: whose `X-Forwarded-*` to trust (Express syntax, e.g. `uniquelocal`), so the x402 resource URL is https | no |
 | `HOST`, `PORT` | listen address; the image uses `0.0.0.0:3000` | no |
 
@@ -209,7 +210,7 @@ The API calls these hosts (HTTPS only):
 | Host | For |
 | --- | --- |
 | `api.nearblocks.io`, `api-testnet.nearblocks.io` | NEAR account history (`@le-space/chains/near`) |
-| `archival-rpc.mainnet.fastnear.com`, `archival-rpc.testnet.fastnear.com` | NEAR balances at a block (account statement), storage refunds |
+| `archival-rpc.mainnet.fastnear.com`, `archival-rpc.testnet.fastnear.com` | NEAR balances at a block (account statement), storage refunds; for a proof of control, whether the signing key is a full-access key of the account |
 | `rpc.mainnet.fastnear.com`, `rpc.testnet.fastnear.com` (or `NEAR_RPC_URL`) | x402 verification and settlement: chain state, submitting the relayed payment |
 | `api.testnet.blocky402.com` (or `TESTNET_HEDERA_FACILITATOR_URL`) | the test route on Hedera testnet: the facilitator verifies and settles the payer's transfer; it sees the signed transaction, never the request ([hedera.md](hedera.md)) |
 | `api.stablecoingateways.com`, `finanz-seo-x402.vercel.app` | with `INPUT_RATE_SOURCES`: the ECB's EUR/USD, bought over x402 per sale (or per ECB fixing with `INPUT_RATE_CACHE=day`); they see the two currencies asked for (EUR, USD) and the paying wallet, nothing of the sale or the payer |
@@ -224,7 +225,7 @@ The API calls these hosts (HTTPS only):
 | `api2.aleph.im` | Aleph Cloud credit history and balance (`@le-space/chains/aleph`) |
 | the ElectrumX servers at `*.doi.works` (or `DOI_ELECTRUM`) | Doichain history and balance (`@le-space/chains/doichain`) |
 | `mempool.space` | Bitcoin history and balance, the Esplora API (`@le-space/chains/bitcoin-address`) |
-| `mainnet.mirrornode.hedera.com`, `testnet.mirrornode.hedera.com` | Hedera history and balance of the accounts read, the public Mirror Node (`@le-space/chains/hedera`) |
+| `mainnet.mirrornode.hedera.com`, `testnet.mirrornode.hedera.com` | Hedera history and balance of the accounts read, the public Mirror Node (`@le-space/chains/hedera`); for a proof of control, the account's key |
 | `api.mainnet-beta.solana.com` | Solana history, balance and token accounts of the wallets read, the public JSON-RPC node (`@le-space/chains/solana`) |
 | `rpc.nymtech.net`, `api.nymtech.net` | Nym's Nyx history and balance of the addresses read, Nym's own nodes (`@le-space/chains/nyx`) |
 | `rpc.nyx.nodes.guru`, `api.nyx.nodes.guru` | Nym's Nyx, only for a period older than Nym's pruned node keeps: Nodes Guru's nodes with the whole chain |

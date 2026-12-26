@@ -10,7 +10,8 @@
     "@eigenbeleg/onchain-pay": "0.1.0",
     "@eigenbeleg/pipeline": "0.1.0",
     "@hiero-ledger/sdk": "2.90.1",
-    "@le-space/eigenbeleg": "0.22.0",
+    "@le-space/control": "0.1.0",
+    "@le-space/eigenbeleg": "0.23.0",
     "@pingpay/agentpay-middleware": "^0.2.0",
     "@x402/core": "^2.33.0",
     "@x402/evm": "^2.33.0",
@@ -24,6 +25,9 @@
     "viem": "^2.57.17"
   },
   "devDependencies": {
-    "@le-space/pdf": "0.2.0"
+    "@le-space/pdf": "0.2.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "@scure/base": "2.4.0"
   }
 }

@@ -17,12 +17,12 @@
     "./prices": "./src/prices.js"
   },
   "dependencies": {
-    "@le-space/chains": "0.17.1",
+    "@le-space/chains": "0.19.0",
     "@le-space/classify": "0.1.0",
     "@le-space/eigenbeleg": "0.23.0",
     "@le-space/ledger": "0.5.0",
     "@le-space/pdf": "0.2.0",
-    "@le-space/rates": "0.13.1",
+    "@le-space/rates": "0.14.0",
     "fflate": "0.8.2"
   },
   "devDependencies": {

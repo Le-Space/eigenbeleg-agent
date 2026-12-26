@@ -9,6 +9,16 @@ dates that section and deploys it.
 
 ## [Unreleased]
 
+### Added
+
+- **Proof of control on the account statement** (#145). Chain data is public, so anyone can order a statement for any account. A Kontoauszug now says whether control of the account was shown. `POST /eigenbeleg/challenge` (free, for the body that is to be paid) gives one challenge per address. It names this host, the account, chain, period and holder, and holds ten minutes. Its nonce carries an HMAC under `CONTROL_SECRET`, so nothing is stored. `POST /eigenbeleg` takes the signed challenge as `control` and checks it before the 402. The standards are EIP-191 on Ethereum and Base, NEP-413 with a full-access key on NEAR, `hedera_signMessage` on Hedera, and BIP-322 or BIP-137 on Bitcoin. A refused proof is a 400 `control-*` and costs nothing. The statement prints when and by which standard control was shown, with the public key, the challenge's hash and a QR code of challenge and signature. Without a proof it says "nicht nachgewiesen". The check is `@le-space/control` 0.1.0. The proof is not offered in the preview or in a subscription. The privacy policy (dated 26 December 2026), `llms.txt`, OpenAPI and the docs say what is processed. No new outbound host.
+
+### Changed
+
+- **Payments to contracts on NEAR, Ethereum and Base go through the contract heuristic** (#116, `@le-space/classify` 0.1.0). These are outgoing payments that went to a contract for good and brought nothing back. They are candidates for consumption and get an Eigenbeleg by default. Own transfers, swaps, wraps, deposits, refunds and known routers or bridges get none. A known service (ENS) is named. Every CSV line and every Eigenbeleg gives its reason. Whether a recipient holds code is asked through Alchemy or the FastNEAR RPC, which the blocks already use. With no candidate, the paid route answers 422 `no-eigenbeleg-in-period` before settlement. `includeKinds: ["transfer"]` or `["call"]` works as before, and other chains are unchanged.
+- **A new look for statements** (`@le-space/eigenbeleg` 0.23.0). A Kontoauszug's and a Verbrauchsauszug's values show the currency's own decimals, two for the euro, instead of four. A value that would round to nothing reads `< 0,01`. Title, rules and section headings are night blue on every document. The rate, the annex of network fees and the CSV keep their digits.
+- **`@le-space/chains` 0.19.0** (with `@le-space/rates` 0.14.0). NEAR's archival RPC now gets the `FASTNEAR_API_KEY` that the server already passes. A `Retry-After` from the RPC is honoured. `CHAINS_VERSION` and `GET /blocks` say 0.19.0.
+
 ## [0.3.3] – 2026-12-24
 
 ### Added

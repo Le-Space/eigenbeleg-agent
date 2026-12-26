@@ -20,7 +20,7 @@ import * as monero from './readers/monero.js';
 import { akashUsage } from './readers/akash-usage.js';
 
 /** The version of @le-space/chains the blocks are built on (a test holds it against the installed package). */
-export const CHAINS_VERSION = '0.17.1';
+export const CHAINS_VERSION = '0.19.0';
 
 /**
  * @typedef {object} Block

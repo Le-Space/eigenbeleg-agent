@@ -10,6 +10,7 @@ Read on 21 December 2026; the standards named here are drafts unless said otherw
 | `GET /llms.txt` | what is sold, the price, the x402 flow and the choices to settle with the person (the main text for agents) |
 | `GET /openapi.json` | the same for tools (OpenAPI 3.1); every 402 also carries the body's JSON Schema (the x402 bazaar extension) |
 | `GET /.well-known/agent-registration.json` | the agent's **registration file** for [ERC-8004](https://eips.ethereum.org/EIPS/eip-8004) |
+| `POST /mcp` | the same routes as tools, for agents that work through MCP ([mcp.md](mcp.md)); 404 unless `MCP_ENABLED=1` |
 | `GET /.well-known/x402` | the paid route, for x402 catalogues such as x402scan (404 without an x402 paywall) |
 | `GET /ens.json` | what the agent's ENS name states, read live, beside what this instance expects ([ens.md](ens.md)) |
 
@@ -30,7 +31,9 @@ Explorers such as 8004scan and the agent0 SDK read the registry's events and the
   request's body is not; a subscription's details are, encrypted, until its last statement), and that people use
   the free web app, which computes in their browser. It sends the reader to `/llms.txt` for the terms and the
   notes to pass on to the person; the test phase is told there and in every answer, not on a directory's card.
-- `services`: `web` (the page), `llms.txt`, `OpenAPI`, `x402` (the paid route, x402 version 2), `ENS` (the name,
+- `services`: `web` (the page), `llms.txt`, `OpenAPI`, `MCP` (the endpoint, where the instance serves it:
+  8004scan counts an entry's MCP or A2A service and whether it answers, and none of the others below),
+  `x402` (the paid route, x402 version 2), `ENS` (the name,
   where the instance reads it on mainnet), `NEAR AI Agent Market` (the listing, where `MARKET_LISTING_URL` is
   set), `x402scan` (the resource page, where `X402SCAN_URL` is set), `email` and `source`.
 

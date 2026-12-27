@@ -26,7 +26,7 @@ async function serve(app) {
 }
 
 test('the directories follow the registration file: an 8004scan entry per ERC-8004 entry, then ENS, market, x402scan', () => {
-	const file = agentRegistration({ base: 'https://books.example.org', payment: { mode: 'none' }, ens: ens.info, registrations, market, x402scan, pilot: 'Test phase.' });
+	const file = agentRegistration({ base: 'https://books.example.org', payment: { mode: 'none' }, ens: ens.info, registrations, market, x402scan });
 	assert.deepEqual(file.services.find((s) => s.name === 'x402scan'), { name: 'x402scan', endpoint: x402scan });
 	assert.deepEqual(listingsFrom(file), [
 		{ key: 'erc8004:ethereum', name: '8004scan', detail: 'ERC-8004 · Ethereum · Agent 101', url: 'https://8004scan.io/agents/ethereum/101' },

@@ -162,7 +162,7 @@ export function openapi({ base, payment, chains, terms, source, subscriptions = 
 			...(build.commit ? { 'x-commit': build.commit, 'x-built': build.date } : {}),
 			summary: 'Eigenbelege and Kontoauszüge for the payments of own blockchain addresses, paid per request with x402.',
 			description:
-				'Kontoauszüge (account statements) and Eigenbelege (self-issued proofs of payment for German bookkeeping; never invoices) for a person\'s own blockchain addresses: an Eigenbeleg only where value was consumed and nobody invoices, since network fees, rewards, own transfers, swaps and deposits are documented by the Kontoauszug; as PDF/A-2b and CSV with the EUR rate of each payment\'s day. The paid routes sell to businesses only (§ 14 BGB) under the terms of business. People use the web UI at /ui/ instead, free, in their browser.',
+				'Account statements (Kontoauszüge) and self-issued receipts (Eigenbelege: proofs of payment, never invoices) for a person\'s own blockchain addresses, as PDF/A-2b and CSV with the EUR rate of each payment\'s day. An Eigenbeleg is made only where value was consumed and nobody invoices; network fees, rewards, own transfers, swaps and deposits are documented by the Kontoauszug. The paid routes sell to businesses only (§ 14 BGB) under the terms of business. People use the web UI at /ui/ instead, free, in their browser.',
 			termsOfService: `${base}${terms}`,
 			contact: { name: 'Le Space UG (haftungsbeschränkt)', email: 'eigenbeleg@le-space.de', url: 'https://le-space.de' },
 			license: { name: 'AGPL-3.0-or-later', identifier: 'AGPL-3.0-or-later' }

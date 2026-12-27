@@ -8,7 +8,12 @@
 // registered by the owner, from a wallet, with register(agentURI) on the Identity Registry; the agentId
 // that call gives goes into ERC8004_REGISTRATIONS, and from then on into `registrations` here.
 //
-// No `supportedTrust`: the ERC reads a file without it as one for discovery only, which is what it is.
+// `supportedTrust` is `reputation`: a customer may rate a request in the ERC's Reputation Registry, and this
+// agent stands by that record. No validator checks its work, so no other trust model is named.
+//
+// The description is what a directory shows: what is sold, to whom, how it is paid, what is kept. The notes an
+// agent has to pass on to the person (the test phase among them) are in /llms.txt, which the description sends
+// every reader to, and in every answer of the API; a directory's card is not where a buyer agrees to anything.
 
 /** The file's type, as the ERC names it. */
 export const REGISTRATION_TYPE = 'https://eips.ethereum.org/EIPS/eip-8004#registration-v1';
@@ -18,6 +23,10 @@ export const IDENTITY_REGISTRY = '0x8004A169FB4a3325136EB29fA0ceB6D2e539a432';
 
 /** Where this instance serves the file. */
 export const REGISTRATION_PATH = '/.well-known/agent-registration.json';
+
+/** What directories file the agent under (8004scan reads `tags` and `categories`; the ERC names neither). */
+export const TAGS = ['bookkeeping', 'accounting', 'account-statement', 'receipts', 'pdf-a', 'blockchain', 'x402'];
+export const CATEGORIES = ['Finance'];
 
 const ENTRY = /^(eip155:[1-9]\d{0,9}:0x[0-9a-fA-F]{40}):(0|[1-9]\d{0,30})$/;
 
@@ -75,9 +84,8 @@ export const ensip25Key = (r) => `agent-registration[${interopAddress(r.agentReg
  * @param {boolean} [o.subscriptions] whether this instance sells subscriptions (they keep data until their last statement)
  * @param {boolean} [o.logos] whether a preview's logo is kept for 24 hours
  * @param {boolean} [o.invoices] whether an invoice is issued for every request paid with x402, and kept (#124)
- * @param {string} o.pilot the test phase's notice
  */
-export function agentRegistration({ base, payment, ens = null, registrations = [], market, x402scan, email, source, subscriptions = false, logos = false, invoices = false, pilot }) {
+export function agentRegistration({ base, payment, ens = null, registrations = [], market, x402scan, email, source, subscriptions = false, logos = false, invoices = false }) {
 	const x402 = payment.mode === 'x402';
 	const accepts = /** @type {{ name: string, network: string, asset?: string }[]} */ (x402 ? (payment.accepts ?? []) : []);
 	const coins = /** @type {{ asset: string }[]} */ (payment.coins ?? []);
@@ -93,10 +101,9 @@ export function agentRegistration({ base, payment, ens = null, registrations = [
 		coins.length ? `of a payment in ${coins.map((c) => c.asset).join(', ')} the transaction id, amount, time and a hash of the request are kept, so that it is redeemed once` : ''
 	].filter(Boolean);
 	const description = [
-		'Account statements and self-issued receipts (Kontoauszug, Eigenbeleg) for your own blockchain addresses, as PDF/A-2b and CSV for German bookkeeping, with each day\'s EUR rate.',
-		`An API for agents acting for a business (§ 14 BGB). ${pay}${invoices ? ' An e-invoice (ZUGFeRD / Factur-X, EN 16931) comes with every paid request and can be fetched again, free.' : ''} The preview is free; read ${base}/llms.txt first.`,
+		'Account statements and self-issued receipts (Kontoauszug, Eigenbeleg) for your own blockchain addresses, as PDF/A-2b and CSV for bookkeeping, with each day\'s EUR rate.',
+		`An API for agents acting for a business (§ 14 BGB). ${pay}${invoices ? ' An e-invoice (ZUGFeRD / Factur-X, EN 16931) comes with every paid request and can be fetched again, free.' : ''} The preview is free; read ${base}/llms.txt first: it has the terms and the notes to pass on to the person.`,
 		`${kept.join('; ')}.`,
-		pilot,
 		`People use the free web app at ${base}/ui/, which computes in their browser.`
 	].join(' ');
 	/** @type {{ name: string, endpoint: string, version?: string }[]} */
@@ -119,6 +126,9 @@ export function agentRegistration({ base, payment, ens = null, registrations = [
 		services,
 		x402Support: x402,
 		active: true,
-		registrations
+		registrations,
+		supportedTrust: ['reputation'],
+		tags: TAGS,
+		categories: CATEGORIES
 	};
 }

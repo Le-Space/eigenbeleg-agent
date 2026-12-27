@@ -446,7 +446,7 @@ export function createApp({
 	// source of the page's list of directories (directories.js), so the two name the same entries.
 	/** @param {string} base */
 	function registrationFile(base) {
-		return agentRegistration({ base, payment: /** @type {Record<string, any>} */ (paywall.info), ens: ens?.info ?? null, registrations, market: marketUrl, x402scan: x402scanUrl, email: SUPPORT.help, source, subscriptions: Boolean(subs), logos: Boolean(logos), invoices: Boolean(billing), pilot: PILOT_NOTICE });
+		return agentRegistration({ base, payment: /** @type {Record<string, any>} */ (paywall.info), ens: ens?.info ?? null, registrations, market: marketUrl, x402scan: x402scanUrl, email: SUPPORT.help, source, subscriptions: Boolean(subs), logos: Boolean(logos), invoices: Boolean(billing) });
 	}
 	const usdfc = /** @type {any[]} */ (/** @type {any} */ (paywall.info).accepts ?? []).some((a) => a.network === 'eip155:314');
 	if (hasUi) mountUi(app, /** @type {string} */ (web), publicUrl, { doi: coins.some((c) => c.asset === 'DOI'), usdfc, invoice: Boolean(billing), directories: () => listingsFrom(registrationFile(publicUrl ?? '')) });

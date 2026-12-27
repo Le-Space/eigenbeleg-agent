@@ -563,3 +563,27 @@ test('the texts follow the instance: "an e-invoice with every paid request" only
 	t.after(none.close);
 	assert.match(JSON.parse(await get(none.base, '/')).invoice, /^on request/);
 });
+
+test('bought through the MCP tool: the same invoice, its number and its address in the summary, its PDF as one more file', async (t) => {
+	const invoices = createInvoices({ store: createInvoiceStore({ dir: await tempDir(t), key: KEY }), seller, rates, now: deps.now });
+	const { middleware, settled } = paywall();
+	const { base, close } = await serve(createApp({ paywall: { middleware, info: { mode: 'x402' } }, deps, invoices, log: () => {}, web: null, mcp: true }));
+	t.after(close);
+	const call = async (/** @type {object} */ params) => (await (await globalThis.fetch(`${base}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params }) })).json()).result;
+	const required = (await call({ name: 'buy', arguments: job })).structuredContent;
+	const accepted = required.accepts.find((/** @type {any} */ a) => a.network === 'eip155:8453');
+	const paid = await call({ name: 'buy', arguments: job, _meta: { 'x402/payment': { x402Version: 2, resource: required.resource, accepted, payload: { signed: 'AAAA' } } } });
+	assert.ok(!paid.isError);
+	assert.equal(paid._meta['x402/payment-response'].transaction, TX['eip155:8453']);
+	assert.equal(settled.length, 1);
+	const inv = paid.structuredContent.invoice;
+	assert.match(inv.number, /^EBA-2026-\d{6}$/);
+	assert.ok(inv.url && inv.key && !('pdf' in inv), 'how to fetch it again is in the summary; the file is not');
+	const file = paid.content.find((/** @type {any} */ c) => c.type === 'resource' && c.resource.uri === `eigenbeleg://documents/${inv.number}.pdf`);
+	assert.ok(file && paid.structuredContent.files.includes(`${inv.number}.pdf`));
+	assertFacturX(Buffer.from(file.resource.blob, 'base64'));
+	// The address the tool names gives the same invoice again, free.
+	const again = await globalThis.fetch(`${base}${new URL(inv.url).pathname}${new URL(inv.url).search}`);
+	assert.equal(again.status, 200);
+	assert.equal(Buffer.from(await again.arrayBuffer()).toString('base64'), file.resource.blob);
+});

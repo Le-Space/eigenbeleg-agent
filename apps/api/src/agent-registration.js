@@ -83,9 +83,10 @@ export const ensip25Key = (r) => `agent-registration[${interopAddress(r.agentReg
  * @param {string} [o.source] the source code
  * @param {boolean} [o.subscriptions] whether this instance sells subscriptions (they keep data until their last statement)
  * @param {boolean} [o.logos] whether a preview's logo is kept for 24 hours
+ * @param {boolean} [o.mcp] whether this instance serves its MCP endpoint (mcp.js)
  * @param {boolean} [o.invoices] whether an invoice is issued for every request paid with x402, and kept (#124)
  */
-export function agentRegistration({ base, payment, ens = null, registrations = [], market, x402scan, email, source, subscriptions = false, logos = false, invoices = false }) {
+export function agentRegistration({ base, payment, ens = null, registrations = [], market, x402scan, email, source, subscriptions = false, logos = false, invoices = false, mcp = false }) {
 	const x402 = payment.mode === 'x402';
 	const accepts = /** @type {{ name: string, network: string, asset?: string }[]} */ (x402 ? (payment.accepts ?? []) : []);
 	const coins = /** @type {{ asset: string }[]} */ (payment.coins ?? []);
@@ -111,6 +112,7 @@ export function agentRegistration({ base, payment, ens = null, registrations = [
 		{ name: 'web', endpoint: `${base}/ui/` },
 		{ name: 'llms.txt', endpoint: `${base}/llms.txt` },
 		{ name: 'OpenAPI', endpoint: `${base}/openapi.json`, version: '3.1.0' },
+		...(mcp ? [{ name: 'MCP', endpoint: `${base}/mcp`, version: '2025-06-18' }] : []),
 		...(x402 ? [{ name: 'x402', endpoint: `${base}/eigenbeleg`, version: '2' }] : []),
 		...(ens && ens.resolvedOn === 'Ethereum mainnet' ? [{ name: 'ENS', endpoint: ens.name, version: 'v1' }] : []),
 		...(market ? [{ name: 'NEAR AI Agent Market', endpoint: market }] : []),

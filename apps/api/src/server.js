@@ -297,7 +297,13 @@ try {
 	process.exit(1);
 }
 if (paywall.lightning) console.log(`Bitcoin over Lightning (${paywall.lightning.network}): built, not released; on for this development instance, ${paywall.lightning.ready ? 'the node answers' : 'the node does not answer yet, so no 402 offers it'}`);
-const app = createApp({ paywall, testnet, ledger, testnetLedger, ens, registrations, marketUrl, x402scanUrl, videoUrl: env.HACKATHON_VIDEO_URL || undefined, filmDir: env.HACKATHON_FILM_DIR || undefined, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos, relayerWatch, sales, control, invoices });
+// The API as an MCP server at POST /mcp (mcp.js): off unless MCP_ENABLED is 1.
+const mcp = env.MCP_ENABLED === '1';
+if (env.MCP_ENABLED && !mcp && env.MCP_ENABLED !== '0') {
+	console.error(`eigenbeleg API not started: MCP_ENABLED: "${redact(env.MCP_ENABLED)}" is neither 1 nor 0`);
+	process.exit(1);
+}
+const app = createApp({ paywall, mcp, testnet, ledger, testnetLedger, ens, registrations, marketUrl, x402scanUrl, videoUrl: env.HACKATHON_VIDEO_URL || undefined, filmDir: env.HACKATHON_FILM_DIR || undefined, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos, relayerWatch, sales, control, invoices });
 // Behind a reverse proxy (Caddy): trust its X-Forwarded-Proto, so the x402
 // resource URL says https. Express's syntax: e.g. "uniquelocal" or a subnet.
 if (env.TRUST_PROXY) app.set('trust proxy', env.TRUST_PROXY);

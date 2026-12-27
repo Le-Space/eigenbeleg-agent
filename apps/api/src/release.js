@@ -14,7 +14,8 @@
 //   - a payment RPC (NEAR_RPC_URL, EVM_RPC_*) that names a test network,
 //   - the development flag EIGENBELEG_DEV_TESTNET,
 //   - a payment in a chain's own coin (PAY_DOI=on with DOI_XPUB or DOI_PAY_TO, onchain.js) at another price than the
-//     published one, with no confirmation, or through a server on this machine.
+//     published one, with no confirmation, or through a server on this machine,
+//   - any LN_* setting: payment over Lightning (lightning.js) is built, but not released.
 // Outside production a testnet payment network needs EIGENBELEG_DEV_TESTNET=1.
 //
 // The one place testnet USDC is taken in production is the test route,
@@ -96,4 +97,32 @@ export function checkOnchain({ production, mode, symbol, price, published, confi
 	if (confirmations < 1) no(`${symbol}_CONFIRMATIONS is ${confirmations}; a payment counts after at least one block`);
 	const bad = servers.filter((u) => !u.startsWith('wss://') || TEST_RPC.test(u));
 	if (bad.length) no(`${bad.length} of the ${symbol}_ELECTRUM servers are unencrypted, on this machine or of a test network`);
+}
+
+/** The settings of a payment over Lightning (lightning.js). */
+export const LIGHTNING_SETTINGS = /** @type {const} */ (['LN_INVOICE_URL', 'LN_INVOICE_PASSWORD', 'LN_PAYTO']);
+
+/**
+ * Payment over Lightning (lightning.js): built, and switched off. Returns whether it is configured;
+ * throws when the settings are not allowed. A production build refuses every LN_* setting: the terms,
+ * the privacy policy and the served texts do not name Lightning yet, so production must not offer it.
+ *
+ * @param {object} c
+ * @param {boolean} c.production
+ * @param {boolean} c.allowTestnet EIGENBELEG_DEV_TESTNET=1
+ * @param {string} c.mode PAYWALL
+ * @param {Record<string, string | undefined>} c.env
+ * @returns {boolean}
+ */
+export function checkLightning({ production, allowTestnet, mode, env }) {
+	const set = Object.keys(env).filter((k) => k.startsWith('LN_') && (env[k] ?? '').trim() !== '');
+	if (!set.length) return false;
+	if (production) throw new Error(`production build: ${set.join(', ')} is set, but payment over Lightning is not released yet. Unset every LN_* setting (apps/api/src/release.js).`);
+	const missing = LIGHTNING_SETTINGS.filter((k) => !set.includes(k));
+	if (missing.length) throw new Error(`payment over Lightning needs ${LIGHTNING_SETTINGS.join(', ')} together; missing: ${missing.join(', ')}`);
+	if (mode !== 'x402' && mode !== 'near') throw new Error('payment over Lightning needs PAYWALL=x402: its offer stands in the same 402');
+	const network = (env.LN_NETWORK ?? 'mainnet').trim();
+	if (network !== 'mainnet' && network !== 'testnet') throw new Error('LN_NETWORK: mainnet (the default) or testnet');
+	if (network === 'testnet' && !allowTestnet) throw new Error(`LN_NETWORK=testnet: set ${DEV_TESTNET_FLAG}=1 to take test payments (development only)`);
+	return true;
 }

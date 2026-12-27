@@ -57,7 +57,7 @@ const OG_PNG = readFileSync(new URL('../static/og.png', import.meta.url));
 
 /**
  * @param {object} o
- * @param {{ middleware: import('express').RequestHandler | null, info: Record<string, unknown>, step?: import('express').RequestHandler }} o.paywall
+ * @param {{ middleware: import('express').RequestHandler | null, info: Record<string, unknown>, step?: import('express').RequestHandler, keepBody?: (req: any, res: any, buf: Buffer) => void }} o.paywall
  * @param {ReturnType<typeof import('./sales-notices.js').createSalesNotices> | null} [o.sales] notices to the operator
  *   (sales-notices.js): one per paid request, a daily count of the previews; never a customer's data
  * @param {ReturnType<typeof import('./relayer-watch.js').createRelayerWatch> | null} [o.relayerWatch] the EVM relayers' gas (relayer-watch.js):
@@ -714,6 +714,9 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 		res.locals.asked = req.body.document;
 		req.body.document = document;
 	};
+	// The body of a paid route. Where the paywall ties a payment to the request's bytes (Lightning, lightning.js;
+	// off by default), it keeps them as they came; otherwise the parser is the one of every other route.
+	const paidJson = express.json({ limit: BODY_WITH_LOGO, ...(paywall.keepBody ? { verify: paywall.keepBody } : {}) });
 	// The subscription (#20): checked like a paid request before a price is named; stored only once the
 	// payment is settled (the x402 middleware turns an unsettled 200 into a 402 after this handler).
 	/** @type {import('express').RequestHandler} */
@@ -733,7 +736,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 			else next(e);
 		}
 	};
-	app.post(['/eigenbeleg/subscribe', '/eigenbeleg/subscribe/:months'], express.json({ limit: BODY_WITH_LOGO }), validateSubscription, invoiced, (req, res, next) => (paid ?? ((_r, _s, n) => n()))(req, res, next), async (req, res) => {
+	app.post(['/eigenbeleg/subscribe', '/eigenbeleg/subscribe/:months'], paidJson, validateSubscription, invoiced, (req, res, next) => (paid ?? ((_r, _s, n) => n()))(req, res, next), async (req, res) => {
 		const s = newSubscription(res.locals.subJob, { now: deps.now?.() ?? new Date(), origin: origin(req, publicUrl), months: res.locals.months });
 		// The invoice of the payment that starts the subscription: for all its months, paid in advance.
 		const lang = s.job.documentLanguage === 'en' ? 'en' : 'de';
@@ -986,7 +989,7 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 		pay(req, res, () => validate(req, res, next));
 	};
 	// A payment in a chain's own coin is judged first: 202 while it waits for its block (onchain.js).
-	app.post('/eigenbeleg', express.json({ limit: BODY_WITH_LOGO }), priceFirst, paywall.step ?? ((_req, _res, next) => next()), workFirst, invoiced, pay, deliver());
+	app.post('/eigenbeleg', paidJson, priceFirst, paywall.step ?? ((_req, _res, next) => next()), workFirst, invoiced, pay, deliver());
 
 	// The invoice of a paid request again (#124): free, without a payment, for whoever holds the retrieval key the
 	// paid answer carried. The transaction hash is public and opens nothing alone; an unknown hash, a wrong key and
@@ -1011,6 +1014,8 @@ ${blocks.base ? "- ethereum, base: ETH, USDC and ALEPH (the token Aleph Cloud is
 		if (!paywall.middleware || paysWith(req)) return post();
 		req.method = 'POST';
 		req.body = {};
+		// It stands for another request than the one it is: an offer tied to the request itself (Lightning) is left out.
+		res.locals.priceOnly = true;
 		pay(req, res, post);
 	});
 

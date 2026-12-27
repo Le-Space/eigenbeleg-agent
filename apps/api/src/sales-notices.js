@@ -104,6 +104,8 @@ export function paymentOf(header) {
 		const amount = String(a?.amount ?? a?.maxAmountRequired ?? '');
 		// HBAR on Hedera's test route: tinybars.
 		if (a?.asset === '0.0.0' && /^\d+$/.test(amount)) return { network, paid: `${Number(amount) / 1e8} HBAR` };
+		// Lightning (lightning.js): millisatoshis.
+		if (network.startsWith('lnbtc:') && /^\d+$/.test(amount)) return { network, paid: `${Number(amount) / 1000} sat` };
 		const decimals = network === 'eip155:314' ? 18 : 6;
 		const usd = /^\d+$/.test(amount) ? Number(BigInt(amount) * 10_000n / 10n ** BigInt(decimals)) / 10_000 : NaN;
 		return { network, paid: Number.isFinite(usd) ? `$${usd.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')}` : 'unbekannt' };

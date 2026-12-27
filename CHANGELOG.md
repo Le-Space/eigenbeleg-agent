@@ -9,6 +9,10 @@ dates that section and deploys it.
 
 ## [Unreleased]
 
+### Added
+
+- **Bitcoin over Lightning: built, and switched off.** The paywall can take x402 `exact` on `lnbtc` (the spec at x402-foundation/x402 commit `6fe0d4bf`) beside USDC, with this server as its own facilitator: a fresh BOLT11 invoice per 402 whose description hash ties it to the request (JCS, `http:1`), every check of the spec on the invoice and the preimage done locally, a replay store in `PAYMENTS_DIR/lnbtc`, and a payment whose read failed stays redeemable for its request for 7 days. The price is the published USD price in satoshis at Kraken's BTC/USD rate of the moment (kept 60 seconds at most), rounded up; without a rate, or while the node creates no invoice, the offer is left out of the 402. The receiver is a node on another machine, reached with a credential that only creates invoices (`packages/ln-pay`: phoenixd's limited-access password). **No instance offers it:** it needs `LN_INVOICE_URL`, `LN_INVOICE_PASSWORD` and `LN_PAYTO`, a production build refuses to start with any `LN_*` setting, and without them the 402 and every served text are what they were. The terms, the privacy policy, `/llms.txt`, `/openapi.json` and the page do not name it; [docs/x402.md](docs/x402.md#bitcoin-over-lightning-built-switched-off) describes it for developers.
+
 ## [0.3.7] – 2026-12-26
 
 ### Added

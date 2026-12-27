@@ -28,6 +28,10 @@
 //           `onchain`, or (with DOI_XPUB) a wallet pays the address of its
 //           order. Final only after a block, so the answer is 202 first;
 //           only on POST /eigenbeleg, not for subscriptions.
+//         - Bitcoin over Lightning (lnbtc:…, lightning.js): built, and switched off. Only with
+//           LN_INVOICE_URL, LN_INVOICE_PASSWORD and LN_PAYTO, never in a production build. The 402
+//           carries a fresh invoice tied to the request; the payer sends back its preimage, which
+//           is checked here without asking the node. Without those settings nothing below changes.
 //   ping  PingPay Agent Pay: the agent pays USDC on Base (or another origin
 //         chain), NEAR Intents settles to the NEAR recipient configured in the
 //         Ping dashboard. Mainnet only: NEAR Intents has no testnet.
@@ -47,6 +51,7 @@ import { coinPriceFor, documentOf, perDocument, priceFor, timesMonths } from '@e
 
 import { nearSecretKey } from './keys.js';
 import { checkOnchain, checkPayments } from './release.js';
+import { createLightning } from './lightning.js';
 import { NOT_JUDGED, REASONS, coinsOff, createOnchain } from './onchain.js';
 import { MONTHS, MONTH_CHOICES, ROUTE as SUBSCRIBE_ROUTE, routeFor } from './subscriptions.js';
 import { discoveryExtensions } from './describe.js';
@@ -212,6 +217,9 @@ export const HEDERA_MAINNET_FACILITATOR = 'https://api.blocky402.com';
  * @param {string[]} [c.onchain.servers] ElectrumX servers instead of the network's
  * @param {Parameters<typeof createOnchain>[0]['open']} [c.onchain.open] a test's fake server
  * @param {() => Date} [c.onchain.now]
+ * @param {Omit<Parameters<typeof createLightning>[0], 'usdFor' | 'timeoutSeconds' | 'log'>} [c.lightning] Bitcoin over Lightning
+ *   beside USDC (lightning.js): the node that creates invoices, its public key, the replay store, the rate. Unset: not
+ *   offered, and nothing of it in any answer. server.js sets it only outside production (release.js, checkLightning)
  * @param {boolean} [c.production] a production build (release.js): mainnet payments only
  * @param {boolean} [c.allowTestnet] EIGENBELEG_DEV_TESTNET=1: testnet payments, outside production only
  * @param {object} [c.hedera] hedera:mainnet in PAY_NETWORKS
@@ -222,9 +230,11 @@ export const HEDERA_MAINNET_FACILITATOR = 'https://api.blocky402.com';
  * @param {(sale: { tx: string, asset: string, amount: string, what: string, usd?: string }) => unknown} [c.hedera.onSettled]
  *   called once for each payment settled on Hedera (the agent's ledger, hedera-ledger.js); not awaited. It is not told
  *   who paid: a customer's account is not written into the public ledger.
- * @returns {Promise<{ middleware: import('express').RequestHandler | null, info: Record<string, unknown>, step?: import('express').RequestHandler }>}
+ * @returns {Promise<{ middleware: import('express').RequestHandler | null, info: Record<string, unknown>, step?: import('express').RequestHandler, keepBody?: (req: any, res: any, buf: Buffer) => void, lightning?: { network: string, ready: boolean } }>}
  */
 export async function createPaywall(c) {
+	if (c.lightning && c.production) throw new Error('production build: payment over Lightning is not released yet (apps/api/src/release.js)');
+	if (c.lightning && c.mode !== 'x402' && c.mode !== 'near') throw new Error('payment over Lightning needs PAYWALL=x402: its offer stands in the same 402');
 	keepSecret(c.alchemyKey, c.evmRelayerAlchemyKey, c.rpcUrl, ...Object.values(c.evmRpcUrls ?? {}), c.hedera?.apiKey, c.pingApiKey);
 	const log = c.log ?? ((/** @type {string} */ l) => console.log(l));
 	const given = c.networks?.length ? c.networks : c.network ? [c.network] : [];
@@ -390,6 +400,26 @@ export async function createPaywall(c) {
 		])
 	);
 	const first = offers[0].network;
+	// Bitcoin over Lightning, where it is configured (lightning.js): the same routes, the same USD prices, turned
+	// into satoshis per request. It is in no `offers`, so GET / and the other texts do not name it.
+	const lightning = c.lightning
+		? createLightning({
+				...c.lightning,
+				timeoutSeconds: timeout,
+				log,
+				// The USD price of a request, as the routes below price it: by its path and its body's document.
+				usdFor: (req) => {
+					const n = /** @type {string} */ (lightningNetwork);
+					if (req.method !== 'POST') return null;
+					if (req.path === '/eigenbeleg') return priceOf(n, documentOf(req.body));
+					if (req.path === '/eigenbeleg/subscribe') return subscriptionPriceFor(n, documentOf(req.body, 'kontoauszug'));
+					const months = /^\/eigenbeleg\/subscribe\/([1-9]\d?)$/.exec(req.path);
+					return months && MONTH_CHOICES.includes(Number(months[1])) ? subscriptionPriceOf(priceOf(n, documentOf(req.body, 'kontoauszug')), Number(months[1])) : null;
+				}
+			})
+		: null;
+	const lightningNetwork = lightning?.network;
+	const lightningReady = lightning ? await lightning.start() : false;
 	// What to send, in every 402 (describe.js): x402's discovery extension. Only on the one-off
 	// route: a subscription's body carries a mail address, and nobody should try it out from a catalogue.
 	const { bazaarResourceServerExtension } = await import('@x402/extensions/bazaar');
@@ -400,15 +430,33 @@ export async function createPaywall(c) {
 		facilitator.register(/** @type {any} */ (onchain.network.caip2), /** @type {any} */ (onchain.facilitatorScheme));
 		server.register(/** @type {any} */ (onchain.network.caip2), /** @type {any} */ (onchain.serverScheme));
 	}
+	if (lightning) {
+		facilitator.register(/** @type {any} */ (lightning.network), /** @type {any} */ (lightning.facilitatorScheme));
+		server.register(/** @type {any} */ (lightning.network), /** @type {any} */ (lightning.serverScheme));
+	}
 	// Offered: the coin stands in the 402. Switched off (PAY_DOI unset) it stands in none; a payment made
 	// before is let through by the step (res.locals.onchainRedeem) to a second middleware that still knows it.
 	const offered = onchain && c.onchain?.offered === true;
-	const routesWith = (/** @type {boolean} */ coin) => ({ [ROUTE]: { accepts: coin && onchain ? [...accepts, onchain.accept] : accepts, description: DESCRIPTION, mimeType: 'application/pdf', extensions }, [SUBSCRIBE_ROUTE]: { accepts: subscriptionAccepts, description: SUBSCRIBE_DESCRIPTION, mimeType: 'application/json' }, ...monthRoutes });
+	// With `ln`, every route's accepts end with the Lightning offer; its amount and invoice are the request's own.
+	const withLn = (/** @type {any[]} */ list, /** @type {boolean} */ ln) => (ln && lightning ? [...list, lightning.accept] : list);
+	const routesWith = (/** @type {boolean} */ coin, ln = false) => ({
+		[ROUTE]: { accepts: withLn(coin && onchain ? [...accepts, onchain.accept] : accepts, ln), description: DESCRIPTION, mimeType: 'application/pdf', extensions },
+		[SUBSCRIBE_ROUTE]: { accepts: withLn(subscriptionAccepts, ln), description: SUBSCRIBE_DESCRIPTION, mimeType: 'application/json' },
+		...(ln ? Object.fromEntries(Object.entries(monthRoutes).map(([route, r]) => [route, { ...r, accepts: withLn(r.accepts, ln) }])) : monthRoutes)
+	});
 	const main = /** @type {import('express').RequestHandler} */ (paymentMiddleware(/** @type {any} */ (routesWith(Boolean(offered))), server));
 	const redeem = onchain && !offered ? /** @type {import('express').RequestHandler} */ (paymentMiddleware(/** @type {any} */ (routesWith(true)), server)) : null;
+	/** @type {import('express').RequestHandler} */
+	const plain = redeem ? (req, res, next) => (res.locals.onchainRedeem ? redeem : main)(req, res, next) : main;
+	const coinStep = onchain ? onchain.step : coinsOff;
+	// Lightning: a request for which an invoice could be made (or whose Lightning payment holds) goes to a middleware
+	// whose routes carry the offer; every other request to the ones above, whose 402 is what it is without Lightning.
+	const mainLn = lightning ? /** @type {import('express').RequestHandler} */ (paymentMiddleware(/** @type {any} */ (routesWith(Boolean(offered), true)), server)) : null;
+	const redeemLn = lightning && redeem ? /** @type {import('express').RequestHandler} */ (paymentMiddleware(/** @type {any} */ (routesWith(true, true)), server)) : null;
 	return {
-		middleware: redeem ? (req, res, next) => (res.locals.onchainRedeem ? redeem : main)(req, res, next) : main,
-		step: onchain ? onchain.step : coinsOff,
+		middleware: lightning && mainLn ? (req, res, next) => lightning.step(req, res, (/** @type {unknown} */ e) => (e ? next(e) : (lightning.has(req) ? (res.locals.onchainRedeem && redeemLn ? redeemLn : mainLn) : plain)(req, res, next))) : plain,
+		step: lightning ? (req, res, next) => coinStep(req, res, (/** @type {unknown} */ e) => (e ? next(e) : lightning.step(req, res, next))) : coinStep,
+		...(lightning ? { keepBody: lightning.keepBody, lightning: { network: lightning.network, ready: lightningReady } } : {}),
 		relayers: gasRelayers,
 		info: {
 			mode: 'x402',

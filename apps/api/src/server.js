@@ -15,7 +15,10 @@ import { createHederaLedger } from './hedera-ledger.js';
 import { createRateInput, dayCache, onChain, recordSale } from './rate-input.js';
 import { parseRegistrations } from './agent-registration.js';
 import { createEnsCard, ensRoute, expectedRecords, hederaEnsNames } from './ens-card.js';
-import { DEV_TESTNET_FLAG, isProduction } from './release.js';
+import { DEV_TESTNET_FLAG, checkLightning, isProduction } from './release.js';
+import { phoenixdReceiver } from '@eigenbeleg/ln-pay/phoenixd';
+import { createBtcQuote } from './btc-quote.js';
+import { createLightningStore } from './lightning.js';
 import { join } from 'node:path';
 import { createLogoStore, startLogoSweep } from './logos.js';
 import { keepSecret, redact } from './redact.js';
@@ -64,8 +67,31 @@ if (doi.on && !doi.address) {
 // Off, with an address still set: what was paid before stays redeemable, as long as there is any.
 const pending = !doi.on && doi.address ? await pendingPayments({ dir: doi.dir }) : null;
 const redeemDoi = Boolean(pending && (pending.payments || pending.orders));
+// Bitcoin over Lightning (lightning.js): built, and switched off. Only with LN_INVOICE_URL, LN_INVOICE_PASSWORD
+// and LN_PAYTO, and never in a production build, which refuses every LN_* setting (release.js).
+const lightningOn = (() => {
+	try {
+		return checkLightning({ production, allowTestnet: env[DEV_TESTNET_FLAG] === '1', mode: env.PAYWALL ?? 'x402', env });
+	} catch (e) {
+		console.error(`eigenbeleg API not started: ${redact(/** @type {Error} */ (e).message)}`);
+		process.exit(1);
+	}
+})();
 const paywall = await createPaywall({
 	production,
+	lightning: lightningOn
+		? {
+				// The node is on another machine; this server holds a password that creates invoices and spends nothing.
+				receiver: phoenixdReceiver({ url: /** @type {string} */ (env.LN_INVOICE_URL), password: /** @type {string} */ (env.LN_INVOICE_PASSWORD) }),
+				payTo: /** @type {string} */ (env.LN_PAYTO).trim(),
+				network: env.LN_NETWORK === 'testnet' ? 'testnet' : 'mainnet',
+				store: createLightningStore({ dir: join(doi.dir, 'lnbtc') }),
+				quote: createBtcQuote({ log: (l) => console.log(l) }),
+				// The day's euro rate of BTC, as the documents and invoices take theirs (@le-space/rates).
+				eurRate: (date) => dayRates().rateFor('BTC', date),
+				publicUrl: /** @type {string} */ (env.PUBLIC_URL)
+			}
+		: undefined,
 	allowTestnet: env[DEV_TESTNET_FLAG] === '1',
 	mode: /** @type {any} */ (env.PAYWALL ?? 'x402'),
 	price: env.PRICE,
@@ -270,6 +296,7 @@ try {
 	console.error(`eigenbeleg API not started: ${redact(e)}`);
 	process.exit(1);
 }
+if (paywall.lightning) console.log(`Bitcoin over Lightning (${paywall.lightning.network}): built, not released; on for this development instance, ${paywall.lightning.ready ? 'the node answers' : 'the node does not answer yet, so no 402 offers it'}`);
 const app = createApp({ paywall, testnet, ledger, testnetLedger, ens, registrations, marketUrl, x402scanUrl, videoUrl: env.HACKATHON_VIDEO_URL || undefined, filmDir: env.HACKATHON_FILM_DIR || undefined, deps, source: env.SOURCE_URL, publicUrl: env.PUBLIC_URL, mailer, subscriptions, logos, relayerWatch, sales, control, invoices });
 // Behind a reverse proxy (Caddy): trust its X-Forwarded-Proto, so the x402
 // resource URL says https. Express's syntax: e.g. "uniquelocal" or a subnet.

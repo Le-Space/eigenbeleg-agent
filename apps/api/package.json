@@ -7,6 +7,7 @@
   "main": "./src/app.js",
   "dependencies": {
     "@eigenbeleg/ens": "0.1.0",
+    "@eigenbeleg/ln-pay": "0.1.0",
     "@eigenbeleg/onchain-pay": "0.1.0",
     "@eigenbeleg/pipeline": "0.1.0",
     "@hiero-ledger/sdk": "2.90.1",

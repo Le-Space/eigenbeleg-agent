@@ -30,6 +30,7 @@
 // chain's own coin: its txid, amount, time and a hash of the request, so that
 // it is redeemed once (onchain.js).
 
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -45,6 +46,7 @@ import { SECURITY_HTML, SECURITY_MAIL, SECURITY_PATH } from './security-page.js'
 import { ledgerHtml } from './hedera-ledger.js';
 import { hackathonCsp, hackathonHtml } from './hackathon-page.js';
 import { REGISTRATION_PATH, agentRegistration } from './agent-registration.js';
+import { INTERNAL_HEADER, INTERNAL_IP_HEADER, MCP_PATH, createMcp } from './mcp.js';
 import { listingsFrom, listingsHtml } from './directories.js';
 import { MONTHS, cancelUrl, dueDate, newSubscription, subscriptionJob, tokenMatches } from './subscriptions.js';
 import { redact, redactError } from './redact.js';
@@ -98,6 +100,8 @@ const OG_PNG = readFileSync(new URL('../static/og.png', import.meta.url));
  *   for every request paid with x402 on a mainnet network, in the answer and at GET /invoice/<transaction>?key=…;
  *   null: none is issued here, and every text says "on request" as before
  * @param {{ max: number, windowMs: number }} [o.invoiceLimit] fetches of an invoice per IP
+ * @param {boolean} [o.mcp] serve the API as an MCP server at POST /mcp (mcp.js; MCP_ENABLED): the same routes as
+ *   tools, named in the registration file, GET / and /llms.txt; false: 404, and named nowhere
  * @param {ReturnType<typeof createControl>} [o.control] the proof of control (#145, control.js): its secret
  *   (CONTROL_SECRET) and how it reads NEAR's RPC and Hedera's Mirror Node; a fresh secret and `deps`' fetch when not given
  */
@@ -160,6 +164,7 @@ export function createApp({
 	publicUrl,
 	invoices = null,
 	invoiceLimit = { max: 10, windowMs: 60_000 },
+	mcp = false,
 	control: controlGiven
 }) {
 	// The blocks this instance serves: the keyless ones, and Ethereum and Base where an Alchemy key is set.
@@ -359,6 +364,19 @@ export function createApp({
 		res.on('finish', () => log(`${new Date().toISOString()} ${method} ${req.path} ${res.statusCode} ${Date.now() - t0}ms`));
 		next();
 	});
+	// The MCP server's tools ask this server's own routes (mcp.js). Such a request carries this process's secret
+	// and counts for the caller it stands for: the caller's IP for the limits, the caller's scheme for the links.
+	// Without the secret the two headers mean nothing.
+	const internal = randomBytes(32);
+	if (mcp)
+		app.use((req, _res, next) => {
+			const given = Buffer.from(req.get(INTERNAL_HEADER) ?? '', 'hex');
+			if (given.length === internal.length && timingSafeEqual(given, internal)) {
+				Object.defineProperty(req, 'ip', { value: req.get(INTERNAL_IP_HEADER) ?? '', configurable: true });
+				Object.defineProperty(req, 'protocol', { value: req.get('x-forwarded-proto') === 'https' ? 'https' : 'http', configurable: true });
+			}
+			next();
+		});
 
 	// Content negotiation: a browser (Accept: text/html) is sent to the UI;
 	// agents, curl and fetch (application/json, */* or nothing) get the JSON.
@@ -395,6 +413,7 @@ export function createApp({
 			agents: '/llms.txt',
 			openapi: '/openapi.json',
 			registration: { erc8004: REGISTRATION_PATH, registrations },
+			...(mcp ? { mcp: `POST ${MCP_PATH} (Model Context Protocol, Streamable HTTP, stateless): the same routes as tools: preview, challenge, chains, offer (free) and buy (paid with x402, the payment in the call's _meta["x402/payment"])` } : {}),
 			payment: paywall.info,
 			request: {
 				chain: 'near',
@@ -446,7 +465,7 @@ export function createApp({
 	// source of the page's list of directories (directories.js), so the two name the same entries.
 	/** @param {string} base */
 	function registrationFile(base) {
-		return agentRegistration({ base, payment: /** @type {Record<string, any>} */ (paywall.info), ens: ens?.info ?? null, registrations, market: marketUrl, x402scan: x402scanUrl, email: SUPPORT.help, source, subscriptions: Boolean(subs), logos: Boolean(logos), invoices: Boolean(billing) });
+		return agentRegistration({ base, payment: /** @type {Record<string, any>} */ (paywall.info), ens: ens?.info ?? null, registrations, market: marketUrl, x402scan: x402scanUrl, email: SUPPORT.help, source, subscriptions: Boolean(subs), logos: Boolean(logos), invoices: Boolean(billing), mcp });
 	}
 	const usdfc = /** @type {any[]} */ (/** @type {any} */ (paywall.info).accepts ?? []).some((a) => a.network === 'eip155:314');
 	if (hasUi) mountUi(app, /** @type {string} */ (web), publicUrl, { doi: coins.some((c) => c.asset === 'DOI'), usdfc, invoice: Boolean(billing), directories: () => listingsFrom(registrationFile(publicUrl ?? '')) });
@@ -462,6 +481,14 @@ export function createApp({
 		res.setHeader('Access-Control-Allow-Origin', '*');
 		res.json(registrationFile(origin(req, publicUrl)));
 	});
+	// For agents that work through tools (mcp.js): the routes of this API as an MCP server.
+	if (mcp) {
+		const server = createMcp({ secret: internal.toString('hex'), version: build.version, notice: PILOT_NOTICE, terms: TERMS_PATH, base: (req) => origin(req, publicUrl) });
+		app.post(MCP_PATH, express.json({ limit: BODY_WITH_LOGO, type: () => true }), server, (/** @type {any} */ _err, /** @type {any} */ _req, /** @type {any} */ res, /** @type {any} */ _next) => {
+			res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error: the body is not JSON, or too large' } });
+		});
+		app.all(MCP_PATH, server);
+	} else app.all(MCP_PATH, (_req, res) => res.status(404).json({ error: 'this instance serves no MCP endpoint' }));
 	// For x402 catalogues (x402scan's discovery document; it prefers /openapi.json and its x-payment-info): the
 	// paid route of this instance. The subscription is left out: its price depends on the months.
 	app.get('/.well-known/x402', (req, res) => {
@@ -540,7 +567,7 @@ Every request paid with x402 (POST ${base}/eigenbeleg${subs ? ' and the subscrip
 - Kept: ${INVOICE_KEPT}. Tell the person so before buying.
 - None for: the preview, the test route, a refused request (4xx) and a payment that did not settle. Should the header say \`not issued\`, the documents were delivered and the invoice follows by mail: write to ${SUPPORT.payments} with the transaction hash.
 ` : ''}
-The same for tools: GET ${base}/openapi.json (OpenAPI 3.1); every 402 of POST /eigenbeleg also carries the body's JSON Schema and an example (the x402 bazaar extension). For agent registries: GET ${base}${REGISTRATION_PATH}, the agent's ERC-8004 registration file${registrations.length ? ` (registered as ${registrations.map((r) => `agent ${r.agentId} in ${r.agentRegistry}`).join(', ')})` : ''}.${p.mode === 'x402' ? ` For x402 catalogues: GET ${base}/.well-known/x402.` : ''}${marketUrl ? ` The same documents as a job on the NEAR AI Agent Market: ${marketUrl} (hired and paid there, under the market's terms).` : ''}
+The same for tools: GET ${base}/openapi.json (OpenAPI 3.1); every 402 of POST /eigenbeleg also carries the body's JSON Schema and an example (the x402 bazaar extension). For agent registries: GET ${base}${REGISTRATION_PATH}, the agent's ERC-8004 registration file${registrations.length ? ` (registered as ${registrations.map((r) => `agent ${r.agentId} in ${r.agentRegistry}`).join(', ')})` : ''}.${p.mode === 'x402' ? ` For x402 catalogues: GET ${base}/.well-known/x402.` : ''}${mcp ? ` For agents that work through tools: the MCP server at POST ${base}${MCP_PATH} (Streamable HTTP, stateless) has the same routes as tools: preview, challenge, chains and offer, free, and buy, paid with x402 (the payment in the call's \`_meta["x402/payment"]\`, the settlement in the result's \`_meta["x402/payment-response"]\`); everything below holds for the tools as for the routes.` : ''}${marketUrl ? ` The same documents as a job on the NEAR AI Agent Market: ${marketUrl} (hired and paid there, under the market's terms).` : ''}
 
 ## Body
 

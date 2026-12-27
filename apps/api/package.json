@@ -30,7 +30,9 @@
     "viem": "^2.57.17"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@noble/curves": "2.4.0",
-    "@scure/base": "2.4.0"
+    "@scure/base": "2.4.0",
+    "@x402/mcp": "2.35.0"
   }
 }

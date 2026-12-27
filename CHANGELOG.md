@@ -9,6 +9,8 @@ dates that section and deploys it.
 
 ## [Unreleased]
 
+## [0.4.0] – 2026-12-27
+
 ### Added
 
 - **The API as an MCP server** (`POST /mcp`, where `MCP_ENABLED=1`; off by default). An agent that works through tools adds one address and has `preview`, `challenge`, `chains` and `offer`, free, and `buy`, paid with x402: called without a payment, `buy` answers with the route's offer as a tool error (x402's MCP transport, as `@x402/mcp` speaks it); called again with the payment in `_meta["x402/payment"]`, it answers with the summary, every file as an embedded resource (the invoice too, where one is issued) and the settlement in `_meta["x402/payment-response"]`. Every tool is one of the API's own routes, asked for the caller: the same checks before a price is named, the same limits per IP, the same paywall, settlement and invoice; a failed read charges nothing. Stateless Streamable HTTP, no session, no dependency added to the server; the tests speak to it with the official MCP client and pay with x402's MCP client. Where it is on, the ERC-8004 registration file names the service `MCP`, and `GET /` and `/llms.txt` name the endpoint. Subscriptions, the invoice route and the test route stay HTTP only. [docs/mcp.md](docs/mcp.md).

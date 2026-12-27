@@ -218,6 +218,9 @@ export function createLightning({ receiver, payTo, network = 'mainnet', store, q
 		const encoding = String(req.get('content-encoding') ?? '').trim().toLowerCase();
 		if (encoding && encoding !== 'identity') return null;
 		const raw = /** @type {any} */ (req).rawBody;
+		// A body the parser did not read (another content type than JSON) is one whose bytes are not in hand.
+		const sent = Number(req.headers['content-length'] ?? 0) > 0 || req.headers['transfer-encoding'] !== undefined;
+		if (sent && !(raw instanceof Uint8Array)) return null;
 		try {
 			return httpBinding({ method: req.method, url, body: raw instanceof Uint8Array ? raw : new Uint8Array(), headers: /** @type {any} */ (req.headers), bound: [...BOUND_HEADERS] }).requestHash;
 		} catch {
@@ -375,7 +378,10 @@ export function createLightning({ receiver, payTo, network = 'mainnet', store, q
 							if (!res.writableFinished || res.statusCode >= 300) return;
 							store.put(paid.key, { ...paid.record, deliveredAt: now().toISOString() }).catch((e) => say(`a delivered payment could not be marked (${paid.record.paymentHash}): ${String(e?.message ?? e).slice(0, 120)}`));
 						});
-						state.offer = { amount: requirements.amount, extra: requirements.extra };
+						// The transfer method may be left out (it defaults to bolt11): the requirements say it as the client did,
+						// so the middleware finds them in what the client echoes.
+						const { assetTransferMethod, ...rest } = requirements.extra;
+						state.offer = { amount: requirements.amount, extra: payment.accepted.extra.assetTransferMethod === undefined ? rest : { assetTransferMethod, ...rest } };
 						// Paid already: whatever the period holds is delivered, also an empty Eigenbeleg (app.js, emptyEigenbeleg).
 						res.locals.paidOnchain = true;
 						return next();

@@ -188,6 +188,10 @@ test('paid: the preimage opens the request once; the answer names the payment ha
 		assert.equal(t.why(second), 'duplicate_settlement');
 		// The preimage is in no log line.
 		assert.ok(!t.logged.join('\n').includes(preimage));
+		// A client may leave the transfer method out of what it echoes: it defaults to bolt11.
+		const { assetTransferMethod: _method, ...extra } = (await t.offerOf()).extra;
+		const bare = await t.post(job, t.pay({ ...offer, extra }));
+		assert.equal(bare.status, 200);
 		// A sale notice names satoshis, not dollars.
 		assert.deepEqual(paymentOf(header['PAYMENT-SIGNATURE']), { network: LN, paid: '6 sat' });
 	} finally {
@@ -336,6 +340,8 @@ test('Lightning is left out of the 402 when there is no rate, no node, a wrong n
 		later(t, 16);
 		// A GET asks the price of another request than itself; a compressed body is not seen as sent.
 		assert.deepEqual(await networks(fetch(`${t.base}/eigenbeleg`)), ['near:testnet']);
+		// A body that is not JSON is not parsed, so its bytes are not in hand: nothing to tie an invoice to.
+		assert.deepEqual(await networks(t.post('chain=near', { 'content-type': 'text/plain' })), ['near:testnet']);
 		// Another host than the public one (a proxy that rewrites it, a guess): no invoice for a URL that is not ours.
 		const foreign = await new Promise((resolve, reject) => {
 			const req = http.request(`${t.base}/eigenbeleg`, { method: 'POST', headers: { host: 'elsewhere.example', 'content-type': 'application/json' } }, (res) => {

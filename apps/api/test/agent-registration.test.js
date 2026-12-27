@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 import { readAgent } from '@eigenbeleg/ens';
 import { createApp } from '../src/app.js';
-import { IDENTITY_REGISTRY, REGISTRATION_PATH, REGISTRATION_TYPE, ensip25Key, interopAddress, parseRegistrations } from '../src/agent-registration.js';
+import { CATEGORIES, IDENTITY_REGISTRY, REGISTRATION_PATH, REGISTRATION_TYPE, TAGS, ensip25Key, interopAddress, parseRegistrations } from '../src/agent-registration.js';
 import { createEnsCard, expectedRecords } from '../src/ens-card.js';
 
 /** @param {import('express').Express} app */
@@ -58,7 +58,9 @@ test(`GET ${REGISTRATION_PATH}: the ERC-8004 file, made from the instance's sett
 		assert.equal(file.x402Support, true);
 		assert.equal(file.active, true);
 		assert.deepEqual(file.registrations, registrations);
-		assert.ok(!('supportedTrust' in file), 'discovery only: no trust model claimed');
+		assert.deepEqual(file.supportedTrust, ['reputation'], 'feedback in the Reputation Registry, no validator');
+		assert.deepEqual(file.tags, TAGS);
+		assert.deepEqual(file.categories, CATEGORIES);
 		assert.deepEqual(
 			file.services.map((/** @type {any} */ s) => [s.name, s.endpoint]),
 			[
@@ -72,12 +74,14 @@ test(`GET ${REGISTRATION_PATH}: the ERC-8004 file, made from the instance's sett
 				['source', 'https://github.com/example/books']
 			]
 		);
-		// The networks named are the paywall's, nothing prepared; what is kept; the pilot; the free web app.
+		// The networks named are the paywall's, nothing prepared; what is kept; the free web app. What a directory
+		// shows is not where the test phase is told: /llms.txt, which the description points to, and every answer are.
 		assert.match(file.description, /USDC on Hedera, NEAR\./);
 		assert.doesNotMatch(file.description, /Base|Ethereum|Filecoin|USDFC/);
 		assert.match(file.description, /for a business \(§ 14 BGB\)/);
 		assert.match(file.description, /A request's body is used for its answer only, never stored or logged\./);
-		assert.match(file.description, /Test phase \(pilot\)/);
+		assert.doesNotMatch(file.description, /Test phase|pilot|may contain errors|German/);
+		assert.match(file.description, /read https:\/\/books\.example\.org\/llms\.txt first: it has the terms and the notes to pass on to the person\./);
 		assert.match(file.description, /free web app at https:\/\/books\.example\.org\/ui\/, which computes in their browser/);
 		assert.ok(!JSON.stringify(file).includes('0.0.1111') && !JSON.stringify(file).includes('wolkenfabrik.near'), 'no account: the 402 and the ENS name state those');
 		// GET / and llms.txt point to it, with the entry once registered.
@@ -151,6 +155,6 @@ test('the page points agents to the registration file and the ENS name, in both 
 
 test('the description names USDFC on Filecoin apart from USDC', async () => {
 	const { agentRegistration } = await import('../src/agent-registration.js');
-	const file = agentRegistration({ base: 'https://books.example.org', payment: { mode: 'x402', accepts: [{ name: 'Hedera', network: 'hedera:mainnet', asset: 'USDC (HTS token 0.0.456858)' }, { name: 'Base', network: 'eip155:8453', asset: 'USDC (ERC-20, EIP-3009)' }, { name: 'Filecoin', network: 'eip155:314', asset: 'USDFC (FEVM ERC-20, EIP-3009)' }] }, email: 'eigenbeleg@example.org', source: 'https://github.com/example/books', pilot: 'Test phase (pilot).' });
+	const file = agentRegistration({ base: 'https://books.example.org', payment: { mode: 'x402', accepts: [{ name: 'Hedera', network: 'hedera:mainnet', asset: 'USDC (HTS token 0.0.456858)' }, { name: 'Base', network: 'eip155:8453', asset: 'USDC (ERC-20, EIP-3009)' }, { name: 'Filecoin', network: 'eip155:314', asset: 'USDFC (FEVM ERC-20, EIP-3009)' }] }, email: 'eigenbeleg@example.org', source: 'https://github.com/example/books' });
 	assert.match(file.description, /Paid per request with x402: USDC on Hedera, Base, and USDFC on Filecoin\./);
 });

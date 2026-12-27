@@ -27,8 +27,9 @@ Explorers such as 8004scan and the agent0 SDK read the registry's events and the
 
 - `type`, `name`, `description`, `image` (the page's icon): what an ERC-721 app shows. The description names the
   documents, that the API is for agents acting for a business, the networks USDC is taken on, what is kept (a
-  request's body is not; a subscription's details are, encrypted, until its last statement), the pilot phase, and
-  that people use the free web app, which computes in their browser.
+  request's body is not; a subscription's details are, encrypted, until its last statement), and that people use
+  the free web app, which computes in their browser. It sends the reader to `/llms.txt` for the terms and the
+  notes to pass on to the person; the test phase is told there and in every answer, not on a directory's card.
 - `services`: `web` (the page), `llms.txt`, `OpenAPI`, `x402` (the paid route, x402 version 2), `ENS` (the name,
   where the instance reads it on mainnet), `NEAR AI Agent Market` (the listing, where `MARKET_LISTING_URL` is
   set), `x402scan` (the resource page, where `X402SCAN_URL` is set), `email` and `source`.
@@ -41,8 +42,9 @@ file does not; a test checks the page's links against the file. A static host wi
 - `x402Support`: true where the paywall is x402. `active`: true.
 - `registrations`: the agent's entries, from `ERC8004_REGISTRATIONS` (`eip155:<chain id>:<registry>:<agentId>`,
   separated by commas); empty until the agent is registered.
-- No `supportedTrust`: the ERC reads a file without it as one for discovery only. The Reputation Registry takes
-  feedback from anyone either way; the Validation Registry is not deployed.
+- `supportedTrust`: `["reputation"]`. A customer may rate a request in the ERC's Reputation Registry; no
+  validator checks the agent's work (the Validation Registry is not deployed), so nothing else is named.
+- `tags` and `categories`: what directories file the agent under. The ERC names neither; 8004scan reads both.
 
 The file's address is its `agentURI` and at the same time the ERC's optional domain check
 (`https://<domain>/.well-known/agent-registration.json`): one file does both.

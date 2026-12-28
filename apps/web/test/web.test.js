@@ -512,9 +512,14 @@ test('the test phase: the band says it, the form asks for it before creating, th
 	assert.match(html, /<h3>9a\. Kostenlose Seite und Vorschau \(Pilotbetrieb\)<\/h3>/);
 	assert.match(html, /<h3>9a\. Free page and preview \(pilot\)<\/h3>/);
 	assert.match(html, /für sie gilt nur Ziffer 9a\./);
-	// The terms and the privacy policy as of 27 Dec 2026: the invoice of a paid request and what is kept for it (#124).
-	assert.equal((html.match(/<p>Stand: 27\. Dezember 2026<\/p>/g) ?? []).length, 2, 'the terms and the privacy policy');
-	assert.equal((html.match(/<p>Last updated: 27 December 2026<\/p>/g) ?? []).length, 2);
+	// The terms as of 27 Dec 2026: the invoice of a paid request and what is kept for it (#124). The privacy policy as of
+	// 28 Dec 2026: Coinbase's facilitator as a recipient of a payment on Base, where an instance uses it.
+	assert.equal((html.match(/<p>Stand: 27\. Dezember 2026<\/p>/g) ?? []).length, 1, 'the terms');
+	assert.equal((html.match(/<p>Last updated: 27 December 2026<\/p>/g) ?? []).length, 1);
+	assert.equal((html.match(/<p>Stand: 28\. Dezember 2026<\/p>/g) ?? []).length, 1, 'the privacy policy');
+	assert.equal((html.match(/<p>Last updated: 28 December 2026<\/p>/g) ?? []).length, 1);
+	assert.match(html, /Wo wir für Zahlungen auf Base den Facilitator von Coinbase einsetzen[^<]*Sanktionslisten[^<]*Den Inhalt der Anfrage[^<]*erhält er nicht\./);
+	assert.match(html, /Where we use Coinbase's facilitator for payments on Base[^<]*sanctions lists[^<]*It does not receive the content of the request/);
 	// The invoice (#124): the build says "on request"; what an API that issues invoices says instead is in the page,
 	// hidden, and the API swaps the two (apps/api/src/app.js, mountUi). Each part exists in both variants.
 	const onRequest = [...html.matchAll(/<span[^>]*\bdata-no-invoice>/g)];
@@ -534,7 +539,7 @@ test('the test phase: the band says it, the form asks for it before creating, th
 	assert.match(html, /over a challenge our server gave out[^<]*none of it is stored or logged/);
 	assert.match(html, /Filecoin: Glif, api\.node\.glif\.io/);
 	assert.match(html, /auf Filecoin in USDFC/);
-	assert.ok(html.lastIndexOf('Stand: 27. Dezember 2026') > html.indexOf('5. Speicherung in Ihrem Browser'), 'the date is the privacy policy’s');
+	assert.ok(html.lastIndexOf('Stand: 28. Dezember 2026') > html.indexOf('5. Speicherung in Ihrem Browser'), 'the date is the privacy policy’s');
 	assert.doesNotMatch(html, /5a\. Zahlung in DOI|5a\. Payment in DOI|Ziffer 5a|section 5a/);
 	// Jobs through the NEAR AI Agent Market: their own section of the privacy policy, and outside these terms.
 	assert.match(html, /<h3>7\. Aufträge über den NEAR AI Agent Market<\/h3>/);

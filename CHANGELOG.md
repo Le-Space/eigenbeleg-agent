@@ -16,6 +16,7 @@ dates that section and deploys it.
 ### Changed
 
 - **What a catalogue reads of `POST /eigenbeleg`.** The route's description in the 402 names the provider and says what comes back and that it is paid per request (458 characters; Coinbase takes 500), and with `PUBLIC_URL` the 402 names the instance's icon (`resource.iconUrl`). The schema's description of `control` now describes the proof instead of telling the reader what to do: a catalogue keeps out text that reads as an instruction to an agent, and a test holds every description to that.
+- **The privacy policy names Coinbase's facilitator** as a recipient of a payment on Base, where an instance uses it: what it gets (the signed payment, the route's address and description), that it screens the two addresses and may decline, and that it never gets the request. The policy is dated 28 December 2026, also in `docs/privacy.md`.
 - **`/llms.txt` and the page no longer say that "this API's relayer" pays the gas on every network**: on Hedera the facilitator does, and on Base either the relayer or, where switched on, Coinbase's facilitator. The payer pays none, as before.
 
 ## [0.4.0] – 2026-12-27

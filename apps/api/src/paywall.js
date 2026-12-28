@@ -12,6 +12,9 @@
 //           server's EVM relayer (EVM_RELAYER_KEY) submits it and pays the
 //           gas, so the payer needs no ETH. Ethereum's gas costs more than a
 //           cheap document, so each network may have its own price.
+//           With CDP_API_KEY_ID and CDP_API_KEY_SECRET, Base alone goes to Coinbase's hosted
+//           facilitator instead (cdp.js): it verifies, screens and settles the payment, and its
+//           catalogue (the x402 Bazaar) lists the route. Off until both are set.
 //         - eip155:314 (Filecoin, #166): the same with USDFC, Filecoin's
 //           dollar stablecoin, which implements EIP-3009 too; the relayer
 //           pays the gas in FIL. x402 knows no default asset there, so the
@@ -55,6 +58,7 @@ import { createLightning } from './lightning.js';
 import { NOT_JUDGED, REASONS, coinsOff, createOnchain } from './onchain.js';
 import { MONTHS, MONTH_CHOICES, ROUTE as SUBSCRIBE_ROUTE, routeFor } from './subscriptions.js';
 import { discoveryExtensions } from './describe.js';
+import { CDP_FACILITATOR_URL, CDP_NETWORK, cdpForBase, createCdpFacilitator } from './cdp.js';
 import { keepSecret, redact, redactError } from './redact.js';
 
 /** What a payer reads when a settlement fails: a fixed text, the details go to the server log only. */
@@ -115,7 +119,16 @@ export function guardFacilitator(f, log) {
 }
 
 export const ROUTE = 'POST /eigenbeleg';
-export const DESCRIPTION = 'Eigenbeleg (PDF/A + CSV) for the payments of own blockchain addresses in a period';
+/** The instance's icon, a PNG the web UI serves (apps/web/public/icons). */
+export const ICON_PATH = '/ui/icons/icon-192.png';
+/**
+ * What the route sells, in every 402 (`resource.description`) and so in a catalogue that lists the route (the x402
+ * Bazaar): who provides it, what comes back, for whom, and that it is paid per request. It describes; it tells a
+ * reader nothing to do (a catalogue keeps out a text that reads as an instruction to an agent), and stays under the
+ * 500 characters Coinbase's facilitator takes (describe.test.js).
+ */
+export const DESCRIPTION =
+	"Eigenbeleg API by Le Space UG: bookkeeping documents for a business's own blockchain addresses in a period. Returns account statements (Kontoauszug) and self-issued receipts (Eigenbeleg, a proof of payment where nobody invoices) as PDF/A and CSV, each payment valued at the day's EUR rate, from public chain data of NEAR, Bitcoin, Solana, Hedera, Filecoin and other chains. Paid per request; the price depends on the document and is the amount of this offer.";
 export const SUBSCRIBE_DESCRIPTION = `Subscription: ${MONTHS} monthly Kontoauszüge by mail, paid once`;
 /** @param {number} months */
 export const subscribeDescription = (months) => `Subscription: ${months} monthly Kontoauszüge by mail, paid once`;
@@ -230,12 +243,19 @@ export const HEDERA_MAINNET_FACILITATOR = 'https://api.blocky402.com';
  * @param {(sale: { tx: string, asset: string, amount: string, what: string, usd?: string }) => unknown} [c.hedera.onSettled]
  *   called once for each payment settled on Hedera (the agent's ledger, hedera-ledger.js); not awaited. It is not told
  *   who paid: a customer's account is not written into the public ledger.
+ * @param {object} [c.cdp] Coinbase's hosted facilitator for eip155:8453 (cdp.js); without both values of its key: off, and
+ *   Base is settled by this server's relayer like the other EVM networks
+ * @param {string} [c.cdp.keyId] CDP_API_KEY_ID
+ * @param {string} [c.cdp.keySecret] CDP_API_KEY_SECRET; signs each request to the facilitator, never sent or logged
+ * @param {any} [c.cdp.facilitator] a test's facilitator client instead of the HTTP one
+ * @param {string} [c.publicUrl] PUBLIC_URL: with it the 402 of POST /eigenbeleg names the instance's icon (`resource.iconUrl`,
+ *   the web UI's /ui/icons/icon-192.png), which a catalogue shows beside the route
  * @returns {Promise<{ middleware: import('express').RequestHandler | null, info: Record<string, unknown>, step?: import('express').RequestHandler, keepBody?: (req: any, res: any, buf: Buffer) => void, lightning?: { network: string, ready: boolean } }>}
  */
 export async function createPaywall(c) {
 	if (c.lightning && c.production) throw new Error('production build: payment over Lightning is not released yet (apps/api/src/release.js)');
 	if (c.lightning && c.mode !== 'x402' && c.mode !== 'near') throw new Error('payment over Lightning needs PAYWALL=x402: its offer stands in the same 402');
-	keepSecret(c.alchemyKey, c.evmRelayerAlchemyKey, c.rpcUrl, ...Object.values(c.evmRpcUrls ?? {}), c.hedera?.apiKey, c.pingApiKey);
+	keepSecret(c.alchemyKey, c.evmRelayerAlchemyKey, c.rpcUrl, ...Object.values(c.evmRpcUrls ?? {}), c.hedera?.apiKey, c.pingApiKey, c.cdp?.keyId, c.cdp?.keySecret);
 	const log = c.log ?? ((/** @type {string} */ l) => console.log(l));
 	const given = c.networks?.length ? c.networks : c.network ? [c.network] : [];
 	const rpcUrls = [c.rpcUrl, ...Object.values(c.evmRpcUrls ?? {})].filter((u) => typeof u === 'string' && u !== '');
@@ -300,7 +320,7 @@ export async function createPaywall(c) {
 	const timeout = c.timeoutSeconds ?? 300;
 
 	const facilitator = new x402Facilitator();
-	/** This server as the facilitator (NEAR, EVM, a chain's coin), and a hosted one for Hedera. @type {any[]} */
+	/** This server as the facilitator (NEAR, EVM, a chain's coin), a hosted one for Hedera, and with its key Coinbase's for Base. @type {any[]} */
 	const facilitators = [
 		{
 			verify: (/** @type {any} */ p, /** @type {any} */ r) => facilitator.verify(p, r),
@@ -330,6 +350,18 @@ export async function createPaywall(c) {
 		schemes.push([HEDERA_MAINNET, new ExactHederaScheme()]);
 		offers.push({ network: HEDERA_MAINNET, payTo });
 		hosted[HEDERA_MAINNET] = url;
+	}
+
+	// Base through Coinbase's facilitator (cdp.js): only with both values of its API key, and then for Base alone.
+	// It is the one facilitator for Base while it is on; this server's relayer is not a second way (see the EVM block).
+	const cdpKey = { id: c.cdp?.keyId?.trim() ?? '', secret: c.cdp?.keySecret?.trim() ?? '' };
+	if (Boolean(cdpKey.id) !== Boolean(cdpKey.secret)) throw new Error("CDP_API_KEY_ID and CDP_API_KEY_SECRET go together: set both for Coinbase's facilitator on Base, or neither");
+	const cdpGiven = Boolean(c.cdp?.facilitator) || Boolean(cdpKey.id);
+	const cdpOn = cdpGiven && networks.includes(CDP_NETWORK);
+	if (cdpGiven && !cdpOn) log(`CDP_API_KEY_ID is set, but ${CDP_NETWORK} (Base) is not in PAY_NETWORKS: Coinbase's facilitator settles nothing`);
+	if (cdpOn) {
+		facilitators.push(cdpForBase(c.cdp?.facilitator ?? createCdpFacilitator({ keyId: cdpKey.id, keySecret: cdpKey.secret }), log));
+		hosted[CDP_NETWORK] = CDP_FACILITATOR_URL;
 	}
 
 	const server = new x402ResourceServer(facilitators.map((f) => guardFacilitator(f, log)));
@@ -363,23 +395,27 @@ export async function createPaywall(c) {
 	const evm = networks.filter((n) => NETWORKS[/** @type {keyof typeof NETWORKS} */ (n)].family === 'evm');
 	if (evm.length) {
 		if (!c.payToEvm || !/^0x[0-9a-fA-F]{40}$/.test(c.payToEvm)) throw new Error(`${evm.join(', ')} need PAY_TO_EVM (the 0x address that receives the USDC, on Filecoin the USDFC)`);
-		if (!c.evmRelayerKey || !/^0x[0-9a-fA-F]{64}$/.test(c.evmRelayerKey)) throw new Error(`${evm.join(', ')} need EVM_RELAYER_KEY (0x private key of the account that pays the gas)`);
-		const [{ createWalletClient, http, publicActions }, chains, { privateKeyToAccount }] = await Promise.all([import('viem'), import('viem/chains'), import('viem/accounts')]);
-		const account = privateKeyToAccount(/** @type {`0x${string}`} */ (c.evmRelayerKey));
+		// A network a hosted facilitator settles (Base with Coinbase's, cdp.js) needs no relayer here and gets none:
+		// one payment has one facilitator, so a payment the hosted one declined is never settled by this server instead.
+		const own = evm.filter((n) => !hosted[n]);
+		if (own.length && (!c.evmRelayerKey || !/^0x[0-9a-fA-F]{64}$/.test(c.evmRelayerKey))) throw new Error(`${own.join(', ')} need EVM_RELAYER_KEY (0x private key of the account that pays the gas)`);
+		const [{ createWalletClient, http, publicActions }, chains, { privateKeyToAccount }] = own.length ? await Promise.all([import('viem'), import('viem/chains'), import('viem/accounts')]) : [/** @type {any} */ ({}), /** @type {any} */ ({}), /** @type {any} */ ({})];
+		const account = own.length ? privateKeyToAccount(/** @type {`0x${string}`} */ (c.evmRelayerKey)) : null;
 		for (const network of evm) {
 			const meta = /** @type {{ chain: 'base' | 'mainnet' | 'filecoin', alchemy?: string, token?: typeof USDFC }} */ (NETWORKS[/** @type {'eip155:8453' | 'eip155:1' | 'eip155:314'} */ (network)]);
-			const chain = chains[meta.chain];
-			const relayerAlchemyKey = c.evmRelayerAlchemyKey || c.alchemyKey;
-			const rpc = c.evmRpcUrls?.[network] ?? (relayerAlchemyKey && meta.alchemy ? `https://${meta.alchemy}.g.alchemy.com/v2/${relayerAlchemyKey}` : undefined);
-			const client = createWalletClient({ account, chain, transport: http(rpc) }).extend(publicActions);
-			const signer = toFacilitatorEvmSigner(/** @type {any} */ (client));
-			facilitator.register(/** @type {any} */ (network), new EvmFacilitatorScheme(signer));
 			const scheme = new EvmServerScheme();
 			// A network whose dollar is another token than x402's default USDC (Filecoin: USDFC, 1:1).
 			const token = meta.token;
 			if (token) scheme.registerMoneyParser(async (amount, n) => (n === network ? { amount: toUnits(String(amount), token.decimals), asset: token.address, extra: { name: token.name, version: token.version } } : null));
 			server.register(/** @type {any} */ (network), scheme);
 			offers.push({ network, payTo: c.payToEvm });
+			if (!account || hosted[network]) continue;
+			const chain = chains[meta.chain];
+			const relayerAlchemyKey = c.evmRelayerAlchemyKey || c.alchemyKey;
+			const rpc = c.evmRpcUrls?.[network] ?? (relayerAlchemyKey && meta.alchemy ? `https://${meta.alchemy}.g.alchemy.com/v2/${relayerAlchemyKey}` : undefined);
+			const client = createWalletClient({ account, chain, transport: http(rpc) }).extend(publicActions);
+			const signer = toFacilitatorEvmSigner(/** @type {any} */ (client));
+			facilitator.register(/** @type {any} */ (network), new EvmFacilitatorScheme(signer));
 			relayers[network] = account.address;
 			// Its gas, read by relayer-watch.js: the public address only, through the same RPC.
 			gasRelayers.push({ network, name: meta.chain === 'filecoin' ? 'Filecoin' : NETWORKS[/** @type {keyof typeof NETWORKS} */ (network)].name, coin: meta.chain === 'filecoin' ? 'FIL' : 'ETH', address: account.address, balance: () => client.getBalance({ address: account.address }) });
@@ -390,13 +426,18 @@ export async function createPaywall(c) {
 	// eigenbelege by default, a subscription kontoauszug; "beide" costs the sum.
 	/** @param {{ network: string, payTo: string }} o @param {(context: any) => string} price */
 	const exact = (o, price) => ({ scheme: 'exact', price, network: o.network, payTo: o.payTo, maxTimeoutSeconds: timeout });
-	const accepts = offers.map((o) => exact(o, (context) => priceOf(o.network, documentIn(context))));
-	const subscriptionAccepts = offers.map((o) => exact(o, (context) => subscriptionPriceFor(o.network, documentIn(context, 'kontoauszug'))));
+	// The order of a 402's offers: as the networks were configured; with Coinbase's facilitator on, Base first.
+	// Coinbase's validator judged the route by its first offer alone (tried on 28 December 2026), and a client that can pay on several networks and
+	// states no preference takes the first, so the route's payments reach the facilitator that lists it.
+	// GET / and the texts keep their order (`offers`).
+	const listed = cdpOn ? [...offers.filter((o) => o.network === CDP_NETWORK), ...offers.filter((o) => o.network !== CDP_NETWORK)] : offers;
+	const accepts = listed.map((o) => exact(o, (context) => priceOf(o.network, documentIn(context))));
+	const subscriptionAccepts = listed.map((o) => exact(o, (context) => subscriptionPriceFor(o.network, documentIn(context, 'kontoauszug'))));
 	// The route per months (1 to MONTHS) always sells at months × the price: the same networks and recipients.
 	const monthRoutes = Object.fromEntries(
 		MONTH_CHOICES.map((m) => [
 			routeFor(m),
-			{ accepts: offers.map((o) => exact(o, (context) => subscriptionPriceOf(priceOf(o.network, documentIn(context, 'kontoauszug')), m))), description: subscribeDescription(m), mimeType: 'application/json' }
+			{ accepts: listed.map((o) => exact(o, (context) => subscriptionPriceOf(priceOf(o.network, documentIn(context, 'kontoauszug')), m))), description: subscribeDescription(m), mimeType: 'application/json' }
 		])
 	);
 	const first = offers[0].network;
@@ -437,10 +478,11 @@ export async function createPaywall(c) {
 	// Offered: the coin stands in the 402. Switched off (PAY_DOI unset) it stands in none; a payment made
 	// before is let through by the step (res.locals.onchainRedeem) to a second middleware that still knows it.
 	const offered = onchain && c.onchain?.offered === true;
+	const iconUrl = c.publicUrl && /^https:\/\//.test(c.publicUrl) ? `${c.publicUrl.replace(/\/+$/, '')}${ICON_PATH}` : null;
 	// With `ln`, every route's accepts end with the Lightning offer; its amount and invoice are the request's own.
 	const withLn = (/** @type {any[]} */ list, /** @type {boolean} */ ln) => (ln && lightning ? [...list, lightning.accept] : list);
 	const routesWith = (/** @type {boolean} */ coin, ln = false) => ({
-		[ROUTE]: { accepts: withLn(coin && onchain ? [...accepts, onchain.accept] : accepts, ln), description: DESCRIPTION, mimeType: 'application/pdf', extensions },
+		[ROUTE]: { accepts: withLn(coin && onchain ? [...accepts, onchain.accept] : accepts, ln), description: DESCRIPTION, mimeType: 'application/pdf', ...(iconUrl ? { iconUrl } : {}), extensions },
 		[SUBSCRIBE_ROUTE]: { accepts: withLn(subscriptionAccepts, ln), description: SUBSCRIBE_DESCRIPTION, mimeType: 'application/json' },
 		...(ln ? Object.fromEntries(Object.entries(monthRoutes).map(([route, r]) => [route, { ...r, accepts: withLn(r.accepts, ln) }])) : monthRoutes)
 	});

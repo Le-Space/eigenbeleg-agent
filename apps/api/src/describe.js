@@ -10,9 +10,14 @@
 // src/request.js): describe.test.js sends the example through that check.
 //
 // A catalogue such as the x402 Bazaar lists a route when a facilitator that
-// keeps one settles a payment for it. This API is its own facilitator – no
-// third party sees a payment – so these hints do not put it into such a
-// catalogue by themselves; they are what any reader of the 402 gets.
+// keeps one settles a payment for it. By itself this API is its own
+// facilitator, and then these hints put it into no such catalogue; they are
+// what any reader of the 402 gets. Where the instance has Coinbase's
+// facilitator settle its payments on Base (cdp.js, only with a CDP API key),
+// Coinbase gets these hints with each of those payments and lists the route
+// from them. Its catalogue keeps out a text that reads as an instruction to
+// an agent, so every description here says what a field is, never what a
+// reader should do (describe.test.js).
 
 import { CURRENCIES } from '@eigenbeleg/pipeline/request';
 import { byDocument } from '@eigenbeleg/pipeline/prices';
@@ -56,7 +61,7 @@ export const REQUEST_SCHEMA = /** @type {const} */ ({
 		language: { type: 'string', enum: ['de', 'en'], description: 'Optional, default en: the language of the mail. The documents\' language is documentLanguage.' },
 		control: {
 			type: 'object',
-			description: `Optional, for a Kontoauszug on ${CONTROL_CHAINS.join(', ')}: per address, a proof that the requester controls the account (#145). Ask POST /eigenbeleg/challenge with this same body, sign each challenge's message with the account's key (EIP-191 on EVM, NEP-413 with a full-access key on NEAR, hedera_signMessage on Hedera, BIP-322 or BIP-137 on Bitcoin), and send it here within ten minutes. Checked before the 402: a proof that fails is a 400 with a code control-…, and costs nothing. The statement then says when and how control was shown, with the public key and a QR code of the challenge and signature to check it again; without a proof it says that control was not shown. Control of a key is shown, not who owns the account in law. Used for this response only, never stored or logged. Not in the preview, not in a subscription.`,
+			description: `Optional, for a Kontoauszug on ${CONTROL_CHAINS.join(', ')}: per address, a proof that the requester controls the account (#145). The challenges are what POST /eigenbeleg/challenge answers for this same body; each challenge's message is signed with the account's key (EIP-191 on EVM, NEP-413 with a full-access key on NEAR, hedera_signMessage on Hedera, BIP-322 or BIP-137 on Bitcoin) and holds for ten minutes. Checked before the 402: a proof that fails is a 400 with a code control-…, and costs nothing. The statement then says when and how control was shown, with the public key and a QR code of the challenge and signature to check it again; without a proof it says that control was not shown. Control of a key is shown, not who owns the account in law. Used for this response only, never stored or logged. Not in the preview, not in a subscription.`,
 			additionalProperties: {
 				type: 'object',
 				properties: {

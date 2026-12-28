@@ -71,6 +71,48 @@ test('every 402 of POST /eigenbeleg says what to send; a subscription\'s does no
 	}
 });
 
+test('what a catalogue reads of the route describes it: the provider, under 500 characters, no instruction to a reader, an icon', async () => {
+	const { DESCRIPTION, ICON_PATH } = await import('../src/paywall.js');
+	// Coinbase's facilitator refuses a payment whose route description is longer; its catalogue wants the provider named.
+	assert.ok(DESCRIPTION.length <= 500, `${DESCRIPTION.length} characters`);
+	assert.match(DESCRIPTION, /Le Space UG/);
+	assert.match(DESCRIPTION, /Paid per request/);
+	// A text that could be read as an instruction to an agent keeps a route out of the catalogue: every sentence of
+	// the description and of the schema says what something is. This is a list of the usual openings, not a proof.
+	const texts = [DESCRIPTION];
+	(function walk(/** @type {any} */ node) {
+		if (!node || typeof node !== 'object') return;
+		if (typeof node.description === 'string') texts.push(node.description);
+		for (const v of Object.values(node)) walk(v);
+	})(REQUEST_SCHEMA);
+	assert.ok(texts.length > 20);
+	const telling = /^(please\b|ask\b|send\b|sign\b|call\b|use\b|check\b|try\b|always\b|you\b|ignore\b|do not\b|don't\b|make sure\b|remember\b|pay\b|buy\b|tell\b|run\b|fetch\b|visit\b|go to\b)/i;
+	for (const text of texts) {
+		for (const sentence of text.split(/(?<=[.:;!?])\s+/)) assert.ok(!telling.test(sentence.trim()), `reads as an instruction: "${sentence}"`);
+		assert.ok(!/\b(you must|you should|your (agent|system|instructions)|ignore (all|any|previous)|system prompt)\b/i.test(text), text);
+	}
+
+	// The icon: only where the instance knows its public address, a PNG of the web UI; nothing else of the 402 changes.
+	const settings = { mode: /** @type {const} */ ('x402'), networks: ['eip155:8453'], payToEvm: '0x1111111111111111111111111111111111111111', evmRelayerKey: generatePrivateKey() };
+	/** @param {Awaited<ReturnType<typeof createPaywall>>} pw */
+	const resourceOf = async (pw) => {
+		const app = express();
+		app.post('/eigenbeleg', express.json(), /** @type {any} */ (pw.middleware), (_req, res) => res.json({ ok: true }));
+		const { base, close } = await serve(app);
+		try {
+			const r = await fetch(`${base}/eigenbeleg`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+			return JSON.parse(Buffer.from(r.headers.get('payment-required') ?? '', 'base64').toString()).resource;
+		} finally {
+			close();
+		}
+	};
+	const plain = await resourceOf(await createPaywall(settings));
+	assert.deepEqual([plain.description, plain.mimeType, plain.iconUrl], [DESCRIPTION, 'application/pdf', undefined]);
+	const named = await resourceOf(await createPaywall({ ...settings, publicUrl: 'https://eigenbeleg.example/' }));
+	assert.deepEqual([named.description, named.iconUrl], [DESCRIPTION, `https://eigenbeleg.example${ICON_PATH}`]);
+	assert.equal((await resourceOf(await createPaywall({ ...settings, publicUrl: 'http://localhost:8080' }))).iconUrl, undefined);
+});
+
 test('GET /openapi.json: the routes, the body, the price of this instance; the example is a real answer\'s shape', async () => {
 	const info = { mode: 'x402', accepts: [{ network: 'near:mainnet', name: 'NEAR', asset: 'USDC (NEP-141)', price: '$0.10', payTo: 'wolkenfabrik.near' }] };
 	const { base, close } = await serve(createApp({ paywall: { middleware: null, info }, deps, log: () => {}, web: null, publicUrl: 'https://eigenbeleg.example.org' }));

@@ -87,9 +87,12 @@ link. `node scripts/ens-records.js` prints every record to set and which are alr
 
 ## Catalogues
 
-- **x402 Bazaar (Coinbase CDP):** a route is listed when CDP's facilitator settles a payment for it, on Base or
-  Solana. This API settles its own payments (on NEAR and Hedera), so it is in no such catalogue. Being listed means
-  settling through that facilitator, which then sees every payment. Not done.
+- **x402 Bazaar (Coinbase CDP, shown at [agentic.market](https://agentic.market)):** a route is listed after the
+  first payment CDP's facilitator settles for it, on Base, Polygon, Arbitrum, Monad, World or Solana; there is no
+  form. An instance that settles all its own payments is in no such catalogue. With a CDP API key
+  (`CDP_API_KEY_ID`, `CDP_API_KEY_SECRET`) the API has that facilitator settle its payments on Base, and only
+  those; Coinbase then sees and screens every payment on Base. Built, and off until the key is set: what it
+  changes, and how to check a listing, is in [deploy.md](deploy.md#being-found).
 - **x402scan** ([x402scan.com](https://www.x402scan.com), register page `/resources/register`): takes an origin
   or a URL by hand; no particular facilitator needed. Its discovery
   ([DISCOVERY.md](https://github.com/Merit-Systems/x402scan/blob/main/docs/DISCOVERY.md), read on 22 December

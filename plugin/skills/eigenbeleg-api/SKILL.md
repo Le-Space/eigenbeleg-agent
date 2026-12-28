@@ -79,8 +79,8 @@ details until its end (see `GET /`).
    request again with `PAYMENT-SIGNATURE`. On NEAR this is one NEP-366 delegate
    action with one `ft_transfer` of USDC (the payer needs USDC and a USDC storage
    registration, no NEAR). On Base or Ethereum it is one EIP-3009
-   `transferWithAuthorization` of USDC (no ETH needed). The API's relayer pays the
-   gas. Stay within the budget the person gave you; the price is in the 402.
+   `transferWithAuthorization` of USDC (no ETH needed). The payer pays no gas: the
+   API's relayer or its facilitator does. Stay within the budget the person gave you; the price is in the 402.
 5. **Take the files** from the answer: with `format: "json"` the Eigenbelege as
    `pdf` (base64), the statements as `kontoauszuegePdf`, the CSV and a `summary`
    (Eigenbeleg numbers, totals, each statement's balances and whether they

@@ -500,19 +500,33 @@ export function createApp({
 	// For agents (llms.txt convention): what is sold, the price, the x402 flow, and where people go instead.
 	app.get('/llms.txt', (req, res) => {
 		const p = /** @type {Record<string, unknown>} */ (paywall.info);
-		const accepts = /** @type {{ network: string, name: string, asset: string, price: string, prices?: { eigenbelege: string, kontoauszug: string, beide: string }, payTo: string }[]} */ (p.accepts ?? []);
+		const accepts = /** @type {{ network: string, name: string, asset: string, price: string, prices?: { eigenbelege: string, kontoauszug: string, beide: string }, payTo: string, facilitator?: string }[]} */ (p.accepts ?? []);
 		// The price follows the body's document: eigenbelege (the default), kontoauszug, or beide (the sum).
 		const perDoc = (/** @type {{ price: string, prices?: { eigenbelege: string, kontoauszug: string, beide: string } }} */ a) => (a.prices ? byDocument(a.prices) : a.price);
 		const byDoc = [...accepts, ...coins].some((a) => a.prices && byDocument(a.prices) !== a.prices.eigenbelege);
 		const price =
 			p.mode === 'x402'
-				? `USDC on ${accepts.map((a) => `${a.name} (${a.network})${/^USDFC\b/.test(a.asset) ? ', in USDFC' : ''}: ${perDoc(a)} to ${a.payTo}`).join('; ')}. The payer picks one of the 402's accepts; this API's relayer pays the gas on each`
+				? `USDC on ${accepts.map((a) => `${a.name} (${a.network})${/^USDFC\b/.test(a.asset) ? ', in USDFC' : ''}: ${perDoc(a)} to ${a.payTo}`).join('; ')}. The payer picks one of the 402's accepts and pays no gas on any: this API's relayer pays it, or the network's facilitator`
 				: p.mode === 'none'
 					? 'free (development mode)'
 					: `paid via ${p.mode}`;
 		// A coin beside USDC is named in the same line, so an agent that skims sees every way to pay.
 		const orCoins = coins.length ? `; or ${coins.map((c) => `${perDoc(c)} on ${c.name} (below, "Paying in ${c.asset}")`).join('; ')}` : '';
 		const pricing = byDoc ? ` The price follows the body's \`document\`: \`eigenbelege\` (the default), \`kontoauszug\`, or \`beide\` (both, the sum of the two); the 402 names the price of the request sent.` : '';
+		// Who settles, where it is not this server: a hosted facilitator per network, as GET / names it (paywall.js).
+		// Said because it gets the payment: Blocky402 on Hedera, and with a CDP API key Coinbase on Base (cdp.js).
+		const hostOf = (/** @type {string} */ url) => {
+			try {
+				return new URL(url).host;
+			} catch {
+				return url;
+			}
+		};
+		const hostedOffers = accepts.filter((a) => typeof a.facilitator === 'string' && a.facilitator);
+		const coinbase = hostedOffers.some((a) => /(^|\.)coinbase\.com$/.test(hostOf(/** @type {string} */ (a.facilitator))));
+		const settledBy = hostedOffers.length
+			? ` A payment on ${hostedOffers.map((a) => `${a.name} is verified and settled by a hosted facilitator (${hostOf(/** @type {string} */ (a.facilitator))})`).join(', one on ')}: it gets the signed payment (paying account, recipient, amount) with this route's address and description, never the request's body.${coinbase ? " Coinbase's facilitator also screens the paying and the receiving address (sanctions lists, transaction risk) and may decline a payment; nothing is charged then, and the 402's other networks remain." : ''}`
+			: '';
 		/** @type {any} */
 		const sub = p.subscription;
 		// How to sign, only for the networks this instance offers.
@@ -543,7 +557,7 @@ People use the web UI at ${base}/ui/ instead: it does everything in their browse
 
 - POST ${base}/eigenbeleg/preview: free, the same body without \`payer\`; counts and totals, no files. Check here first.
 - POST ${base}/eigenbeleg/challenge: free, the same body as the paid request: per address a challenge for \`control\`, the optional proof that the person controls the account (see the choices below).
-- POST ${base}/eigenbeleg: ${price}${orCoins}.${pricing}${subs ? `\n- POST ${base}/eigenbeleg/subscribe: a subscription, ${MONTHS} monthly Kontoauszüge by mail, paid once: ${sub?.prices ? byDocument(sub.prices) : (sub?.price ?? 'see GET /')} (${MONTHS} × the price of one request for the document, unless set apart); POST ${base}/eigenbeleg/subscribe/<months> buys 1 to ${MONTHS} months in advance at months × the price of one request. The same body as POST /eigenbeleg with \`email\` and without \`period\`; \`document\` is kontoauszug by default. From the 2nd of each month the statement for the month before goes to that address; the answer and every mail carry the cancel link, which deletes everything (no refund of the remaining months). Chain, addresses, payer, e-mail address and options are kept encrypted until the last statement or the cancellation; ${billing ? 'beside that the API keeps only the invoices (below, "Invoice")' : 'everything else this API does stays unstored'}.` : ''}
+- POST ${base}/eigenbeleg: ${price}${orCoins}.${pricing}${settledBy}${subs ? `\n- POST ${base}/eigenbeleg/subscribe: a subscription, ${MONTHS} monthly Kontoauszüge by mail, paid once: ${sub?.prices ? byDocument(sub.prices) : (sub?.price ?? 'see GET /')} (${MONTHS} × the price of one request for the document, unless set apart); POST ${base}/eigenbeleg/subscribe/<months> buys 1 to ${MONTHS} months in advance at months × the price of one request. The same body as POST /eigenbeleg with \`email\` and without \`period\`; \`document\` is kontoauszug by default. From the 2nd of each month the statement for the month before goes to that address; the answer and every mail carry the cancel link, which deletes everything (no refund of the remaining months). Chain, addresses, payer, e-mail address and options are kept encrypted until the last statement or the cancellation; ${billing ? 'beside that the API keeps only the invoices (below, "Invoice")' : 'everything else this API does stays unstored'}.` : ''}
   1. Send the body; the answer is 402 with a \`PAYMENT-REQUIRED\` header (base64 JSON, x402 v2, scheme \`exact\`).
   2. Sign what it asks for and send the same request again with \`PAYMENT-SIGNATURE\`.${signs ? ` ${signs}` : ''}
   3. The answer carries the files and \`PAYMENT-RESPONSE\` (the transaction)${billing ? ', and the invoice of the payment (below, "Invoice")' : ''}. If reading the chain fails, nothing is charged.

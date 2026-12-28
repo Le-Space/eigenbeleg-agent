@@ -117,6 +117,9 @@ const paywall = await createPaywall({
 		apiKey: env.HEDERA_FACILITATOR_API_KEY || undefined,
 		onSettled: (sale) => (ledger && ledgerNetwork === 'hedera:mainnet' ? recordSale(/** @type {any} */ (ledger), null, sale) : undefined)
 	},
+	// Base through Coinbase's hosted facilitator (cdp.js), and with it the x402 Bazaar: only with both values.
+	cdp: { keyId: env.CDP_API_KEY_ID || undefined, keySecret: env.CDP_API_KEY_SECRET || undefined },
+	publicUrl: env.PUBLIC_URL || undefined,
 	timeoutSeconds: env.PAY_TIMEOUT_SECONDS ? Number(env.PAY_TIMEOUT_SECONDS) : undefined,
 	pingApiKey: env.PING_API_KEY,
 	pingUrl: env.PING_FACILITATOR_URL,

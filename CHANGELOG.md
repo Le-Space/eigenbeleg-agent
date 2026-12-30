@@ -19,6 +19,10 @@ dates that section and deploys it.
 - **The privacy policy names Coinbase's facilitator** as a recipient of a payment on Base, where an instance uses it: what it gets (the signed payment, the route's address and description), that it screens the two addresses and may decline, and that it never gets the request. The policy is dated 28 December 2026, also in `docs/privacy.md`.
 - **`/llms.txt` and the page no longer say that "this API's relayer" pays the gas on every network**: on Hedera the facilitator does, and on Base either the relayer or, where switched on, Coinbase's facilitator. The payer pays none, as before.
 
+### Fixed
+
+- **Akash: a top-up the chain cancelled comes back on the Kontoauszug, and ACT swapped back books its AKT** (`@le-space/chains` 0.20.0, [belege#1289](https://github.com/Le-Space/belege/pull/1289)). A top-up (AKT for ACT) or a swap back has two steps: the transaction hands the coins to Akash's burn-mint module, and a later block's end mints the other coin – or cancels the request and pays the coins back. That second step is no transaction, so a cancelled top-up read as AKT gone, the AKT paid back and the AKT paid out for ACT were on no statement, and the opening balance derived from the chain's balance was off by their sum. The module's own ledger is now read from the node's state, at the REST node Akash already asks (PublicNode; no new host, and it answers a browser, so the web UI has it too). A cancelled top-up is a transfer to the module and a transfer back; an executed one is a swap, no longer a transfer, so `includeKinds: ["transfer"]` no longer puts it on an Eigenbeleg; ACT swapped back is the AKT it gave. A node without that ledger leaves the entries as the transactions tell them. With it comes `@le-space/rates` 0.15.0, which chains 0.20.0 asks for.
+
 ## [0.4.0] – 2026-12-27
 
 ### Added

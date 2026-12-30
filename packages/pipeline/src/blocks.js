@@ -20,7 +20,7 @@ import * as monero from './readers/monero.js';
 import { akashUsage } from './readers/akash-usage.js';
 
 /** The version of @le-space/chains the blocks are built on (a test holds it against the installed package). */
-export const CHAINS_VERSION = '0.19.0';
+export const CHAINS_VERSION = '0.20.0';
 
 /**
  * @typedef {object} Block
@@ -107,7 +107,7 @@ export const BLOCKS = {
 		networks: ['mainnet'],
 		assets: ['AKT'],
 		kinds: ['fee', 'transfer'],
-		source: 'Akash RPC (PublicNode) + Akash Console indexer; the deployments from an Akash node\'s REST API (PublicNode)',
+		source: 'Akash RPC (PublicNode) + Akash Console indexer; the deployments and the burn-mint requests from an Akash node\'s REST API (PublicNode)',
 		version: CHAINS_VERSION,
 		// The escrow deposit is a prepayment (on the Kontoauszug); what the escrow paid the providers is consumed.
 		consumption: 'lease payouts of the deployments (ACT at 1 USD; spread over each deployment\'s time up to its last settlement)',

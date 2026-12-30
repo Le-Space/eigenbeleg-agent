@@ -31,7 +31,7 @@ export function dataSources({ akashIndexer = 'https://console-api.akash.network'
 		{ origin: 'https://archival-rpc.mainnet.fastnear.com', chain: 'near', learns: 'addresses', what: 'NEAR mainnet balances, and whether a recipient is a contract (FastNEAR archival RPC)' },
 		{ origin: 'https://archival-rpc.testnet.fastnear.com', chain: 'near', learns: 'addresses', what: 'NEAR testnet balances, and whether a recipient is a contract (FastNEAR archival RPC)' },
 		{ origin: 'https://akash-rpc.publicnode.com', chain: 'akash', learns: 'addresses', what: 'Akash transactions (PublicNode RPC)' },
-		{ origin: 'https://akash-rest.publicnode.com', chain: 'akash', learns: 'addresses', what: 'Akash balances and deployments (PublicNode REST)' },
+		{ origin: 'https://akash-rest.publicnode.com', chain: 'akash', learns: 'addresses', what: 'Akash balances, deployments and burn-mint requests (PublicNode REST)' },
 		...(akashIndexer ? [{ origin: new URL(akashIndexer).origin, chain: 'akash', learns: /** @type {const} */ ('addresses'), what: 'older Akash history and block times (Akash Console indexer)' }] : []),
 		{ origin: new URL(NYX_CHAIN.endpoints.rpc).origin, chain: 'nyx', learns: 'addresses', what: "Nym's Nyx transactions (Nym's own RPC node, pruned)" },
 		{ origin: new URL(NYX_CHAIN.endpoints.rest).origin, chain: 'nyx', learns: 'addresses', what: "Nym's Nyx balances (Nym's own REST API)" },

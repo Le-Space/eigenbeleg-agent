@@ -9,6 +9,8 @@ dates that section and deploys it.
 
 ## [Unreleased]
 
+## [0.5.0] – 2026-12-30
+
 ### Added
 
 - **Base through Coinbase's facilitator, for a listing in the x402 Bazaar: built, and off until configured.** With `CDP_API_KEY_ID` and `CDP_API_KEY_SECRET` an instance has Coinbase's hosted facilitator verify and settle its payments on Base (`eip155:8453`), and only those; Coinbase's catalogue (shown at agentic.market) lists `POST /eigenbeleg` after the first payment it settles. Coinbase then sees every payment on Base (the signed authorization, the route's URL and description, never the request's body), screens the two addresses and may decline a payment, which charges nothing. While the key is set this server's relayer does not settle on Base at all, so a declined payment is never settled here instead; NEAR, Hedera, Ethereum and Filecoin are untouched. Base then stands first in the 402 (Coinbase's validator judged the route by its first offer when tried on 28 December 2026). Without the key nothing changes. The requests are signed with `node:crypto`; no new dependency. `GET /` names the facilitator for Base, `/llms.txt` says who settles and that Coinbase screens, [docs/deploy.md](docs/deploy.md#being-found) has the details.

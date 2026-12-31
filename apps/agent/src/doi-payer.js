@@ -16,7 +16,7 @@
 // A payment is made once. Stopped while waiting, the same job is run again
 // with `resume` (the txid): nothing is paid a second time.
 
-import { DOICHAIN, PaymentError, buildPayment, explorerTx, fromUnits, toUnits, withServer } from '@eigenbeleg/onchain-pay';
+import { DOICHAIN, PaymentError, buildPayment, connectElectrum, explorerTx, fromUnits, toUnits, withServer } from '@le-space/pay';
 import { renderUnicodeCompact } from 'uqr';
 
 export const SCHEME = 'onchain';
@@ -38,7 +38,7 @@ const decode = (/** @type {string | null} */ header) => {
  * @param {string | Uint8Array} [o.key] the DOI key (WIF), for mode `key`
  * @param {string} o.budget the most to pay per request, a decimal of DOI
  * @param {string} [o.resume] the txid of a payment already made for this very request
- * @param {import('@eigenbeleg/onchain-pay/networks').Network} [o.network]
+ * @param {import('@le-space/pay/networks').Network} [o.network]
  * @param {typeof fetch} [o.fetch]
  * @param {<T>(fn: (server: any) => Promise<T>) => Promise<T>} [o.open] runs fn with an ElectrumX server
  * @param {(seconds: number) => Promise<void>} [o.sleep]
@@ -50,7 +50,7 @@ export function createDoiPayer({ mode, key, budget, resume, network = DOICHAIN, 
 	if (mode === 'key' && !key && !resume) throw new Error('paying in DOI needs a key: AGENT_DOI_KEY, AGENT_DOI_KEY_FILE or AGENT_DOI_KEYCHAIN (or --pay qr to pay from a wallet)');
 	if (resume !== undefined && !/^[0-9a-f]{64}$/.test(resume)) throw new Error('--resume takes the txid of the payment (64 hex digits)');
 	const max = toUnits(network, budget);
-	const run = open ?? ((fn) => withServer(network, fn));
+	const run = open ?? ((fn) => withServer(network, fn, { connect: (url) => connectElectrum(url, { client: 'eigenbeleg' }) }));
 	/** @type {{ payment?: any, settlement?: any }} */
 	const last = {};
 

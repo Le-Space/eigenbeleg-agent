@@ -8,7 +8,7 @@ import { createMailer } from './mail.js';
 import { createNotifier } from './notify.js';
 import { createRelayerWatch, linesFrom } from './relayer-watch.js';
 import { createSalesNotices } from './sales-notices.js';
-import { DOICHAIN } from '@eigenbeleg/onchain-pay/networks';
+import { DOICHAIN } from '@le-space/pay/networks';
 import { createOrderStore, createPaymentStore, pendingPayments } from './onchain.js';
 import { createPaywall, createTestnetPaywall } from './paywall.js';
 import { createHederaLedger } from './hedera-ledger.js';
@@ -16,12 +16,12 @@ import { createRateInput, dayCache, onChain, recordSale } from './rate-input.js'
 import { parseRegistrations } from './agent-registration.js';
 import { createEnsCard, ensRoute, expectedRecords, hederaEnsNames } from './ens-card.js';
 import { DEV_TESTNET_FLAG, checkLightning, isProduction } from './release.js';
-import { phoenixdReceiver } from '@eigenbeleg/ln-pay/phoenixd';
-import { createBtcQuote } from './btc-quote.js';
+import { phoenixdReceiver } from '@le-space/pay/lightning';
+import { createBtcQuote } from '@le-space/pay/btc-quote';
 import { createLightningStore } from './lightning.js';
 import { join } from 'node:path';
 import { createLogoStore, startLogoSweep } from './logos.js';
-import { keepSecret, redact } from './redact.js';
+import { keepSecret, redact } from '@le-space/pay/redact';
 import { createStore, startScheduler } from './subscriptions.js';
 import { controlSecret, createControl } from './control.js';
 import { dayRates } from '@eigenbeleg/pipeline/rates';
@@ -38,7 +38,7 @@ try {
 }
 
 const env = process.env;
-// Keys, private keys and keyed URLs never reach a log line or an answer (redact.js), wherever an error names them.
+// Keys, private keys and keyed URLs never reach a log line or an answer (@le-space/pay/redact), wherever an error names them.
 keepSecret(...Object.entries(env).filter(([k]) => /KEY|SECRET|TOKEN|PASSWORD|RPC|SMTP_URL/.test(k)).map(([, v]) => v));
 // Per network, from the environment: PRICE_EIP155_1 is the price on eip155:1, EVM_RPC_EIP155_8453 its RPC.
 const perNetwork = (/** @type {string} */ prefix) =>
@@ -117,7 +117,7 @@ const paywall = await createPaywall({
 		apiKey: env.HEDERA_FACILITATOR_API_KEY || undefined,
 		onSettled: (sale) => (ledger && ledgerNetwork === 'hedera:mainnet' ? recordSale(/** @type {any} */ (ledger), null, sale) : undefined)
 	},
-	// Base through Coinbase's hosted facilitator (cdp.js), and with it the x402 Bazaar: only with both values.
+	// Base through Coinbase's hosted facilitator (@le-space/pay/x402), and with it the x402 Bazaar: only with both values.
 	cdp: { keyId: env.CDP_API_KEY_ID || undefined, keySecret: env.CDP_API_KEY_SECRET || undefined },
 	publicUrl: env.PUBLIC_URL || undefined,
 	timeoutSeconds: env.PAY_TIMEOUT_SECONDS ? Number(env.PAY_TIMEOUT_SECONDS) : undefined,

@@ -35,7 +35,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { PaymentError, UNREACHABLE, broadcast, checkPayment, explorerTx, fromUnits, inspectPayment, isAddress, paymentUri, receiveAddresses, scriptOf, scripthashOf, toUnits, withServer } from '@eigenbeleg/onchain-pay';
+import { PaymentError, UNREACHABLE, broadcast, checkPayment, connectElectrum, explorerTx, fromUnits, inspectPayment, isAddress, paymentUri, receiveAddresses, scriptOf, scripthashOf, toUnits, withServer } from '@le-space/pay';
 import { documentOf } from '@eigenbeleg/pipeline/prices';
 
 export const SCHEME = 'onchain';
@@ -209,7 +209,7 @@ export const bodyHash = (body) => createHash('sha256').update(canonical(body)).d
 
 /**
  * @param {object} o
- * @param {import('@eigenbeleg/onchain-pay/networks').Network} o.network
+ * @param {import('@le-space/pay/networks').Network} o.network
  * @param {string} [o.payTo] one address that receives every payment; or
  * @param {string} [o.xpub] the account's extended public key (xpub… or zpub…): an address per order, so a wallet
  *   can pay by itself. Kept like a secret: it is in no answer, error or log
@@ -220,7 +220,7 @@ export const bodyHash = (body) => createHash('sha256').update(canonical(body)).d
  * @param {number} [o.confirmations] blocks before the documents are built; default 1
  * @param {PaymentStore} o.store
  * @param {string[]} [o.servers] ElectrumX servers instead of the network's
- * @param {<T>(fn: (server: import('@eigenbeleg/onchain-pay').ElectrumServer) => Promise<T>) => Promise<T>} [o.open] runs fn with a server (a test's fake)
+ * @param {<T>(fn: (server: import('@le-space/pay').ElectrumServer) => Promise<T>) => Promise<T>} [o.open] runs fn with a server (a test's fake)
  * @param {() => Date} [o.now]
  * @param {number} [o.limit] judged payments per minute per IP; default 30
  * @param {boolean} [o.redeemOnly] the payment is switched off: offered nowhere, no new order, no new
@@ -256,7 +256,7 @@ export function createOnchain({ network, payTo, xpub, orders = memoryOrders(), g
 	const amountOf = (body) => amounts[documentOf(body)];
 	/** e.g. "0.25 DOI" @param {bigint} units */
 	const coin = (units) => `${fromUnits(network, units)} ${sym}`;
-	const run = open ?? ((fn) => withServer(network, fn, servers?.length ? { servers } : {}));
+	const run = open ?? ((fn) => withServer(network, fn, { ...(servers?.length ? { servers } : {}), connect: (url) => connectElectrum(url, { client: 'eigenbeleg' }) }));
 	const scriptHex = (/** @type {string} */ address) => Buffer.from(/** @type {Uint8Array} */ (scriptOf(network, address))).toString('hex');
 	/** Marks a payment this process's step has judged: nothing a client sends can carry it. */
 	const stamp = randomBytes(16).toString('hex');
@@ -392,7 +392,7 @@ export function createOnchain({ network, payTo, xpub, orders = memoryOrders(), g
 	/**
 	 * @param {Record<string, unknown>} given the client's payload
 	 * @param {unknown} body
-	 * @returns {Promise<{ verdict: string, txid: string, request: string, state?: import('@eigenbeleg/onchain-pay').PaymentState }>}
+	 * @returns {Promise<{ verdict: string, txid: string, request: string, state?: import('@le-space/pay').PaymentState }>}
 	 */
 	async function judge(given, body) {
 		const hex = typeof given.transaction === 'string' ? given.transaction : '';
@@ -554,7 +554,7 @@ export function createOnchain({ network, payTo, xpub, orders = memoryOrders(), g
 			return next(e);
 		}
 		if (judged.verdict === 'waiting') {
-			const s = /** @type {import('@eigenbeleg/onchain-pay').PaymentState} */ (judged.state);
+			const s = /** @type {import('@le-space/pay').PaymentState} */ (judged.state);
 			res.setHeader('Retry-After', String(RETRY_SECONDS));
 			res.status(202).json({
 				status: 'payment seen',

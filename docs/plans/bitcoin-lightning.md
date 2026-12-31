@@ -4,6 +4,8 @@ Status: **draft plan, nothing built.** Written 2026-12-22. No keys, wallets or a
 
 Scope: `POST /eigenbeleg` and the subscription routes behind the x402 paywall (`apps/api/src/paywall.js`). Today they take USDC on NEAR and Hedera mainnet; Base and Filecoin (USDFC) are prepared and off.
 
+Since then `packages/onchain-pay` and `packages/ln-pay`, which this plan names, have moved to `@le-space/pay` (npm, from Le-Space/belege).
+
 Labels used below: **REAL** means shipped, merged into a spec, or in use. **PROPOSAL** means an open PR, a draft, or a roadmap. **UNVERIFIED** means a claim we read but could not confirm.
 
 ---

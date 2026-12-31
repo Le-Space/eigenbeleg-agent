@@ -49,7 +49,7 @@ import { REGISTRATION_PATH, agentRegistration } from './agent-registration.js';
 import { INTERNAL_HEADER, INTERNAL_IP_HEADER, MCP_PATH, createMcp } from './mcp.js';
 import { listingsFrom, listingsHtml } from './directories.js';
 import { MONTHS, cancelUrl, dueDate, newSubscription, subscriptionJob, tokenMatches } from './subscriptions.js';
-import { redact, redactError } from './redact.js';
+import { redact, redactError } from '@le-space/pay/redact';
 import { ControlRefused, createControl } from './control.js';
 import { PAID_IN, TRANSACTION } from './invoices.js';
 import { money } from './invoice-document.js';
@@ -514,7 +514,7 @@ export function createApp({
 		const orCoins = coins.length ? `; or ${coins.map((c) => `${perDoc(c)} on ${c.name} (below, "Paying in ${c.asset}")`).join('; ')}` : '';
 		const pricing = byDoc ? ` The price follows the body's \`document\`: \`eigenbelege\` (the default), \`kontoauszug\`, or \`beide\` (both, the sum of the two); the 402 names the price of the request sent.` : '';
 		// Who settles, where it is not this server: a hosted facilitator per network, as GET / names it (paywall.js).
-		// Said because it gets the payment: Blocky402 on Hedera, and with a CDP API key Coinbase on Base (cdp.js).
+		// Said because it gets the payment: Blocky402 on Hedera, and with a CDP API key Coinbase on Base (paywall.js).
 		const hostOf = (/** @type {string} */ url) => {
 			try {
 				return new URL(url).host;

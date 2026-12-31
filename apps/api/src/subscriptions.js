@@ -22,7 +22,7 @@ import { join } from 'node:path';
 
 import { RequestError, generate, isUsageStatement, issuerLogoImage, parseRequest } from '@eigenbeleg/pipeline';
 import { composeMail } from './mail.js';
-import { redact } from './redact.js';
+import { redact } from '@le-space/pay/redact';
 
 /** How many months a subscription buys by default, and at most: a year. */
 export const MONTHS = 12;

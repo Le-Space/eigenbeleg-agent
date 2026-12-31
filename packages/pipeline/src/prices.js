@@ -40,7 +40,7 @@ export const PRICES = Object.freeze({
 
 /**
  * Published prices of one request in a chain's own coin, per document and by the network's id in
- * @eigenbeleg/onchain-pay, as a decimal of the coin. A production build charges exactly these
+ * @le-space/pay, as a decimal of the coin. A production build charges exactly these
  * (apps/api/src/release.js), and offers the payment only where the instance names an address
  * to receive it (DOI_PAY_TO).
  */

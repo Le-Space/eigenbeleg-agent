@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Base through Coinbase's hosted facilitator (cdp.js): off without its key, and with it Base alone.
+// Base through Coinbase's hosted facilitator (@le-space/pay/x402): off without its key, and with it Base alone.
 // No request leaves the machine: the facilitator is a stub, or `fetch` is one.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import express from 'express';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 
 import { createApp } from '../src/app.js';
-import { CDP_FACILITATOR_URL, CDP_NETWORK, cdpForBase, cdpJwt, cdpSigner } from '../src/cdp.js';
+import { CDP_FACILITATOR_URL, CDP_NETWORK, cdpForBase, cdpJwt, cdpSigner } from '@le-space/pay/x402';
 import { createPaywall, HEDERA_MAINNET_FACILITATOR, SETTLE_FAILED } from '../src/paywall.js';
 
 const payTo = '0x1111111111111111111111111111111111111111';

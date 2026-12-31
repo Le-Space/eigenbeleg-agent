@@ -13,7 +13,7 @@ import { toClientEvmSigner } from '@x402/evm';
 import { ExactEvmScheme } from '@x402/evm/exact/client';
 
 import { createPaywall, guardFacilitator, SETTLE_FAILED, VERIFY_FAILED } from '../src/paywall.js';
-import { keepSecret, redact, redactError, REDACTED } from '../src/redact.js';
+import { keepSecret, redact, redactError, REDACTED } from '@le-space/pay/redact';
 
 /** A made-up key, shaped like an Alchemy key. */
 const KEY = 'Zx9TestKeyNotReal0123456789abcd';

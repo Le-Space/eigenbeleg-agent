@@ -13,21 +13,13 @@ import { alchemyBaseUrl } from '@le-space/chains/alchemy';
 import { CHAINS } from '@le-space/chains/registry';
 import { dataSources } from '../src/sources.js';
 import { KEYED_BLOCKS, keyedSources } from '../src/keyed.js';
-import { NETWORKS } from '../../onchain-pay/src/networks.js';
 import { DOICHAIN as DOICHAIN_CHAIN } from '@le-space/chains/doichain-chain';
 import { BITCOIN } from '@le-space/chains/bitcoin-chain';
 import { NETWORKS as HEDERA } from '@le-space/chains/hedera';
 import { NETWORKS as SOLANA } from '@le-space/chains/solana';
 
 /** Explorer links are printed on the documents, never fetched. */
-/**
- * The explorers of the payment networks (packages/onchain-pay): links in an answer, never fetched. That package's
- * ElectrumX servers (wss://) are asked by the API alone, and only where it takes such a payment (apps/api/src/onchain.js):
- * GET / and /llms.txt name them there. The page and the readers never ask them, so dataSources does not list them.
- */
-const PAYMENT_EXPLORERS = Object.values(NETWORKS).map((n) => new URL(n.explorer.tx.replace('{tx}', 'x')).origin);
-
-const PRINTED_ONLY = new Set(['https://nearblocks.io', 'https://testnet.nearblocks.io', 'https://www.mintscan.io', 'https://filfox.info/en', new URL(ALEPH_EXPLORER).origin, ...PAYMENT_EXPLORERS]);
+const PRINTED_ONLY = new Set(['https://nearblocks.io', 'https://testnet.nearblocks.io', 'https://www.mintscan.io', 'https://filfox.info/en', new URL(ALEPH_EXPLORER).origin]);
 
 /** Every origin in a nested object of endpoint strings. @param {unknown} o */
 const originsIn = (o) => [...JSON.stringify(o).matchAll(/https:\/\/[a-z0-9.-]+\.[a-z]+/g)].map((m) => m[0]);

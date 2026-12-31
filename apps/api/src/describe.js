@@ -13,7 +13,7 @@
 // keeps one settles a payment for it. By itself this API is its own
 // facilitator, and then these hints put it into no such catalogue; they are
 // what any reader of the 402 gets. Where the instance has Coinbase's
-// facilitator settle its payments on Base (cdp.js, only with a CDP API key),
+// facilitator settle its payments on Base (@le-space/pay, only with a CDP API key),
 // Coinbase gets these hints with each of those payments and lists the route
 // from them. Its catalogue keeps out a text that reads as an instruction to
 // an agent, so every description here says what a field is, never what a

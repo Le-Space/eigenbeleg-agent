@@ -9,8 +9,8 @@ import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { encodeInvoice, publicKeyOf, TEST_KEY } from '@eigenbeleg/ln-pay/testing';
-import { DOICHAIN, receiveAddresses } from '@eigenbeleg/onchain-pay';
+import { encodeInvoice, publicKeyOf, TEST_KEY } from '@le-space/pay/testing';
+import { DOICHAIN, receiveAddresses } from '@le-space/pay';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { base58 } from '@scure/base';
 

@@ -18,7 +18,7 @@
 import { x402Client, wrapFetchWithPayment } from '@x402/fetch';
 import { toClientEvmSigner } from '@x402/evm';
 import { ExactEvmScheme } from '@x402/evm/exact/client';
-import { redact } from './redact.js';
+import { redact } from '@le-space/pay/redact';
 
 /** Base Sepolia, and its test USDC (Circle). */
 export const BASE_SEPOLIA = 'eip155:84532';

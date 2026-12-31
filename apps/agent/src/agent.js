@@ -17,7 +17,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { DOICHAIN } from '@eigenbeleg/onchain-pay/networks';
+import { DOICHAIN } from '@le-space/pay/networks';
 import { DOCUMENT_ALIASES } from '@eigenbeleg/pipeline/request';
 
 import { proposeBlock } from './propose.js';

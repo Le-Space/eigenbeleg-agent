@@ -29,7 +29,7 @@
 // summed apart from the account's assets. A sale's entry can carry its value in USD and in euros
 // at the rate bought for it (`usd`, `eur`, `fx`); with a rate bought once per fixing, several sales
 // name the same purchase, and each input says how many (`usedBy`).
-import { redact } from './redact.js';
+import { redact } from '@le-space/pay/redact';
 
 /** The message format's version. */
 export const LEDGER_VERSION = 1;

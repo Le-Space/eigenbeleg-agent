@@ -14,12 +14,13 @@ import { join } from 'node:path';
 
 import { KeyPair } from '@near-js/crypto';
 import { fixedRates } from '@le-space/eigenbeleg';
-import { NETWORKS, decodeInvoice, httpBinding } from '@eigenbeleg/ln-pay';
-import { fakeReceiver } from '@eigenbeleg/ln-pay/testing';
+import { NETWORKS, decodeInvoice, httpBinding } from '@le-space/pay/lightning';
+import { fakeReceiver } from '@le-space/pay/testing';
 import { blocksFor } from '@eigenbeleg/pipeline';
 
 import { createApp } from '../src/app.js';
-import { KRAKEN_TICKER, QUOTE_RETRY_SECONDS, QUOTE_SECONDS, createBtcQuote, satsFor } from '../src/btc-quote.js';
+import { KRAKEN_TICKER, QUOTE_RETRY_SECONDS, QUOTE_SECONDS, createBtcQuote } from '@le-space/pay/btc-quote';
+import { satsFor } from '@le-space/pay/quote';
 import { BOUND_HEADERS, REDEEM_SECONDS, createLightningStore, memoryLightningStore } from '../src/lightning.js';
 import { createPaywall } from '../src/paywall.js';
 import { checkLightning } from '../src/release.js';

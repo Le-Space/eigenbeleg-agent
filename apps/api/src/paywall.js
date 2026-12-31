@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The x402 paywall in front of POST /eigenbeleg.
+// The x402 paywall in front of POST /eigenbeleg: what is sold, at which price, on which route, and what the
+// 402 and GET / say about it. How a payment is verified and settled on each network – the schemes, the
+// facilitators, the relayers – is @le-space/pay/x402 (createX402), shared with Le Space's other services.
 //
 //   x402  x402 `exact`, USDC, on one or more networks (PAY_NETWORKS); the
 //         payer picks one from the 402. This server is its own facilitator:
@@ -13,7 +15,7 @@
 //           gas, so the payer needs no ETH. Ethereum's gas costs more than a
 //           cheap document, so each network may have its own price.
 //           With CDP_API_KEY_ID and CDP_API_KEY_SECRET, Base alone goes to Coinbase's hosted
-//           facilitator instead (cdp.js): it verifies, screens and settles the payment, and its
+//           facilitator instead (@le-space/pay): it verifies, screens and settles the payment, and its
 //           catalogue (the x402 Bazaar) lists the route. Off until both are set.
 //         - eip155:314 (Filecoin, #166): the same with USDFC, Filecoin's
 //           dollar stablecoin, which implements EIP-3009 too; the relayer
@@ -41,14 +43,21 @@
 //   none  no payment, for local development and the tests; the server says so
 //         on every response.
 
-import { paymentMiddleware, x402ResourceServer } from '@x402/express';
-import { x402Facilitator } from '@x402/core/facilitator';
-import { createFacilitatorNearSigner } from '@x402/near';
-import { ExactNearScheme as NearServerScheme } from '@x402/near/exact/server';
-import { ExactNearScheme as NearFacilitatorScheme } from '@x402/near/exact/facilitator';
-import { toFacilitatorEvmSigner } from '@x402/evm';
-import { ExactEvmScheme as EvmServerScheme } from '@x402/evm/exact/server';
-import { ExactEvmScheme as EvmFacilitatorScheme } from '@x402/evm/exact/facilitator';
+import { keepSecret } from '@le-space/pay/redact';
+import { NETWORKS as KNOWN, TEST_NETWORKS, USDFC, toUnits } from '@le-space/pay/stablecoins';
+import {
+	CDP_NETWORK,
+	HEDERA_MAINNET,
+	HEDERA_MAINNET_FACILITATOR,
+	HEDERA_TESTNET,
+	HEDERA_TESTNET_FACILITATOR,
+	SETTLE_FAILED,
+	VERIFY_FAILED,
+	createX402,
+	guardFacilitator as guard,
+	networksOf
+} from '@le-space/pay/x402';
+import { paymentMiddleware } from '@x402/express';
 
 import { coinPriceFor, documentOf, perDocument, priceFor, timesMonths } from '@eigenbeleg/pipeline/prices';
 
@@ -58,65 +67,19 @@ import { createLightning } from './lightning.js';
 import { NOT_JUDGED, REASONS, coinsOff, createOnchain } from './onchain.js';
 import { MONTHS, MONTH_CHOICES, ROUTE as SUBSCRIBE_ROUTE, routeFor } from './subscriptions.js';
 import { discoveryExtensions } from './describe.js';
-import { CDP_FACILITATOR_URL, CDP_NETWORK, cdpForBase, createCdpFacilitator } from './cdp.js';
-import { keepSecret, redact, redactError } from './redact.js';
 
-/** What a payer reads when a settlement fails: a fixed text, the details go to the server log only. */
-export const SETTLE_FAILED = 'the payment could not be settled; details are in the server log';
-/** What a payer reads when a payment cannot be verified: a fixed text, as above. */
-export const VERIFY_FAILED = 'the payment could not be verified; details are in the server log';
-/** An x402 reason code (snake_case); anything else is replaced, it might be an error's text. */
-const REASON_CODE = /^[a-z][a-z0-9_]{0,79}$/;
-/** The refusals of a payment in a chain's own coin (onchain.js): fixed texts of this server, kept. */
+export { HEDERA_MAINNET, HEDERA_MAINNET_FACILITATOR, HEDERA_TESTNET, HEDERA_TESTNET_FACILITATOR, SETTLE_FAILED, USDFC, VERIFY_FAILED, toUnits };
+
+/** The refusals of a payment in a chain's own coin (onchain.js): fixed texts of this server, which a payer may read as they are. */
 const ONCHAIN_REASONS = new Set([NOT_JUDGED, ...Object.entries(REASONS).map(([k, v]) => `onchain_${k}: ${v}`)]);
-/** @param {unknown} r */
-const isReason = (r) => typeof r === 'string' && (REASON_CODE.test(r) || ONCHAIN_REASONS.has(r));
 
 /**
- * A facilitator whose answers carry no error text to the payer. x402 copies `errorMessage` /
- * `invalidMessage` (and, for a thrown error, its message) into the 402's body and the
- * PAYMENT-RESPONSE header; those texts come from RPC clients and remote facilitators and may name
- * a URL with a key. Here they become fixed texts, a reason code stays only where it is one, and
- * the details go to `log`, without keys (redact.js).
+ * A facilitator whose answers carry no error text to the payer (@le-space/pay/x402): fixed texts and reason
+ * codes, and this server's own refusals.
  * @param {any} f a facilitator client: verify, settle, getSupported
  * @param {(line: string) => void} log
  */
-export function guardFacilitator(f, log) {
-	const stamp = () => new Date().toISOString();
-	return {
-		verify: async (/** @type {any} */ payload, /** @type {any} */ req) => {
-			try {
-				const r = await f.verify(payload, req);
-				if (r?.isValid || (r?.invalidMessage === undefined && (r?.invalidReason === undefined || isReason(r.invalidReason)))) return r;
-				log(`${stamp()} x402 verify refused on ${req?.network}: ${redact(r.invalidReason)}${r.invalidMessage ? `: ${redact(r.invalidMessage)}` : ''}`.slice(0, 600));
-				return { ...r, invalidReason: isReason(r.invalidReason) ? r.invalidReason : 'unexpected_verify_error', invalidMessage: VERIFY_FAILED };
-			} catch (e) {
-				log(`${stamp()} x402 verify failed on ${req?.network}: ${redactError(e, 600)}`);
-				return { isValid: false, invalidReason: 'unexpected_verify_error', invalidMessage: VERIFY_FAILED };
-			}
-		},
-		settle: async (/** @type {any} */ payload, /** @type {any} */ req) => {
-			try {
-				const r = await f.settle(payload, req);
-				if (r?.success) return r.errorMessage === undefined ? r : { ...r, errorMessage: undefined };
-				log(`${stamp()} x402 settle failed on ${req?.network}: ${redact(r?.errorReason)}${r?.errorMessage ? `: ${redact(r.errorMessage)}` : ''}`.slice(0, 600));
-				return { ...r, success: false, errorReason: isReason(r?.errorReason) ? r.errorReason : 'unexpected_settle_error', errorMessage: SETTLE_FAILED };
-			} catch (e) {
-				log(`${stamp()} x402 settle failed on ${req?.network}: ${redactError(e, 600)}`);
-				// A thrown SettleError may still name the transaction; keep it (a hash), so the payer can look it up.
-				const ex = /** @type {any} */ (e);
-				return { success: false, errorReason: 'unexpected_settle_error', errorMessage: SETTLE_FAILED, transaction: typeof ex?.transaction === 'string' ? ex.transaction : '', network: req?.network, ...(typeof ex?.payer === 'string' ? { payer: ex.payer } : {}) };
-			}
-		},
-		getSupported: async () => {
-			try {
-				return await f.getSupported();
-			} catch (e) {
-				throw new Error(redact(e));
-			}
-		}
-	};
-}
+export const guardFacilitator = (f, log) => guard(f, log, { reasons: ONCHAIN_REASONS });
 
 export const ROUTE = 'POST /eigenbeleg';
 /** The instance's icon, a PNG the web UI serves (apps/web/public/icons). */
@@ -157,40 +120,14 @@ const DOCS = /** @type {const} */ (['eigenbelege', 'kontoauszug', 'beide']);
  */
 export const documentIn = (context, fallback) => documentOf(context?.adapter?.getBody?.(), fallback);
 
-/** USDFC on Filecoin mainnet (eip155:314): the token and its EIP-712 domain, for x402's EIP-3009 transfer. */
-export const USDFC = Object.freeze({ address: '0x80B98d3aa09ffff255c3ba4A241111Ff1262F045', decimals: 18, name: 'USD for Filecoin Community', version: '1' });
-
 /**
- * A dollar amount ("0.005") in a token's smallest units, exactly: "5000000000000000" for 18 decimals.
- * @param {string} amount decimal, as x402 hands it to a money parser
- * @param {number} decimals
+ * The networks this server can take USDC (on Filecoin USDFC) on, and what the 402 and GET / call them.
+ *
+ * near:testnet in PAY_NETWORKS: development and tests only (EIGENBELEG_DEV_TESTNET=1; a production build refuses it,
+ * release.js). Production takes testnet USDC only on its own test route, for testnet data (createTestnetPaywall).
+ * Hedera is USDC only: HBAR would need a market rate at the moment of payment (prices.js has USD prices).
  */
-export function toUnits(amount, decimals) {
-	if (!/^\d+(\.\d+)?$/.test(amount)) throw new Error(`not a decimal amount: ${amount}`);
-	const [whole, frac = ''] = amount.split('.');
-	if (frac.length > decimals) throw new Error(`${amount} has more than ${decimals} decimals`);
-	return BigInt(whole + frac.padEnd(decimals, '0')).toString();
-}
-
-/** The networks this server can take USDC (on Filecoin USDFC) on, and what the 402 and GET / call them. */
-export const NETWORKS = {
-	'near:mainnet': { name: 'NEAR', asset: 'USDC (NEP-141)', family: 'near' },
-	// In PAY_NETWORKS: development and tests only (EIGENBELEG_DEV_TESTNET=1; a production build refuses it, release.js).
-	// Production takes testnet USDC only on its own test route, for testnet data (createTestnetPaywall).
-	'near:testnet': { name: 'NEAR testnet', asset: 'USDC (NEP-141, testnet)', family: 'near', testnet: true },
-	'eip155:8453': { name: 'Base', asset: 'USDC (ERC-20, EIP-3009)', family: 'evm', chain: 'base', alchemy: 'base-mainnet' },
-	'eip155:1': { name: 'Ethereum', asset: 'USDC (ERC-20, EIP-3009)', family: 'evm', chain: 'mainnet', alchemy: 'eth-mainnet' },
-	// USDFC on the Filecoin EVM (#166). Its EIP-712 domain as the contract computes it (domainSeparator(),
-	// checked on chain 2026-12-17); RPC: EVM_RPC_EIP155_314, else viem's public Filecoin RPC (Glif).
-	'eip155:314': { name: 'Filecoin', asset: 'USDFC (FEVM ERC-20, EIP-3009)', family: 'evm', chain: 'filecoin', token: USDFC },
-	// USDC only: HBAR would need a market rate at the moment of payment (prices.js has USD prices).
-	'hedera:mainnet': { name: 'Hedera', asset: 'USDC (HTS token 0.0.456858)', family: 'hedera' }
-};
-
-/** Hedera on the main route: its network and the hosted facilitator that settles it. */
-export const HEDERA_MAINNET = 'hedera:mainnet';
-/** Blocky402's hosted mainnet facilitator (GET /supported names hedera:mainnet and its fee payer). */
-export const HEDERA_MAINNET_FACILITATOR = 'https://api.blocky402.com';
+export const NETWORKS = KNOWN;
 
 /**
  * @param {object} c
@@ -219,7 +156,7 @@ export const HEDERA_MAINNET_FACILITATOR = 'https://api.blocky402.com';
  * @param {object} [c.onchain] a payment in a chain's own coin beside USDC (onchain.js); unset: not offered
  * @param {boolean} [c.onchain.offered] true: offered in the 402 (PAY_DOI=on). Otherwise switched off: in no 402
  *   and no text, an order gets 410, and only payments made before are still redeemed
- * @param {import('@eigenbeleg/onchain-pay/networks').Network} c.onchain.network
+ * @param {import('@le-space/pay/networks').Network} c.onchain.network
  * @param {string} [c.onchain.payTo] the one address that receives the coin; or
  * @param {string} [c.onchain.xpub] the account's extended public key: an address per order (never in an answer or a log)
  * @param {import('./onchain.js').OrderStore} [c.onchain.orders] where the orders are kept
@@ -243,7 +180,7 @@ export const HEDERA_MAINNET_FACILITATOR = 'https://api.blocky402.com';
  * @param {(sale: { tx: string, asset: string, amount: string, what: string, usd?: string }) => unknown} [c.hedera.onSettled]
  *   called once for each payment settled on Hedera (the agent's ledger, hedera-ledger.js); not awaited. It is not told
  *   who paid: a customer's account is not written into the public ledger.
- * @param {object} [c.cdp] Coinbase's hosted facilitator for eip155:8453 (cdp.js); without both values of its key: off, and
+ * @param {object} [c.cdp] Coinbase's hosted facilitator for eip155:8453 (@le-space/pay/x402); without both values of its key: off, and
  *   Base is settled by this server's relayer like the other EVM networks
  * @param {string} [c.cdp.keyId] CDP_API_KEY_ID
  * @param {string} [c.cdp.keySecret] CDP_API_KEY_SECRET; signs each request to the facilitator, never sent or logged
@@ -299,9 +236,7 @@ export async function createPaywall(c) {
 	}
 
 	if (c.mode !== 'x402' && c.mode !== 'near') throw new Error(`unknown PAYWALL ${c.mode}`);
-	if (!given.length) throw new Error('PAY_NETWORKS: name the networks to take USDC on, e.g. near:mainnet,eip155:8453');
-	const networks = [...new Set(given)];
-	for (const n of networks) if (!Object.hasOwn(NETWORKS, n)) throw new Error(`PAY_NETWORKS: unknown network ${n}; known: ${Object.keys(NETWORKS).join(', ')}`);
+	const networks = networksOf(given);
 	// The published prices (@eigenbeleg/pipeline/prices) per document, unless PRICE / PRICE_<NETWORK>
 	// set others (development only; one price for every document).
 	/** @typedef {import('@eigenbeleg/pipeline/prices').Document} Document */
@@ -319,53 +254,26 @@ export async function createPaywall(c) {
 	}
 	const timeout = c.timeoutSeconds ?? 300;
 
-	const facilitator = new x402Facilitator();
-	/** This server as the facilitator (NEAR, EVM, a chain's coin), a hosted one for Hedera, and with its key Coinbase's for Base. @type {any[]} */
-	const facilitators = [
-		{
-			verify: (/** @type {any} */ p, /** @type {any} */ r) => facilitator.verify(p, r),
-			settle: (/** @type {any} */ p, /** @type {any} */ r) => facilitator.settle(p, r),
-			getSupported: async () => facilitator.getSupported()
-		}
-	];
-	/** The networks and their recipients; the price of each is set per request (below). @type {{ network: string, payTo: string }[]} */
-	const offers = [];
-	/** @type {Record<string, string>} */
-	const relayers = {};
-	/** The hosted facilitator per network, where it is not this server. @type {Record<string, string>} */
-	const hosted = {};
-	/** @type {[string, any][]} */
-	const schemes = [];
-
-	if (networks.includes(HEDERA_MAINNET)) {
-		const payTo = c.hedera?.payTo ?? '';
-		if (!HEDERA_ACCOUNT.test(payTo)) throw new Error(`${HEDERA_MAINNET} needs HEDERA_PAY_TO, a Hedera account id (0.0.x) associated with USDC`);
-		const url = c.hedera?.facilitatorUrl ?? HEDERA_MAINNET_FACILITATOR;
-		if (!/^https:\/\//.test(url) || TEST_HOST.test(url)) throw new Error('HEDERA_FACILITATOR_URL must be a mainnet facilitator over https (its host names no testnet)');
-		const [{ HTTPFacilitatorClient }, { ExactHederaScheme }] = await Promise.all([import('@x402/core/server'), import('@x402/hedera/exact/server')]);
-		const apiKey = c.hedera?.apiKey;
-		const auth = apiKey ? { 'X-Api-Key': apiKey } : null;
-		facilitators.push(c.hedera?.facilitator ?? new HTTPFacilitatorClient({ url, ...(auth ? { createAuthHeaders: async () => ({ verify: auth, settle: auth, supported: auth }) } : {}) }));
-		// "$0.005" becomes the network's default USD asset, mainnet USDC; the scheme adds the facilitator's fee payer.
-		schemes.push([HEDERA_MAINNET, new ExactHederaScheme()]);
-		offers.push({ network: HEDERA_MAINNET, payTo });
-		hosted[HEDERA_MAINNET] = url;
-	}
-
-	// Base through Coinbase's facilitator (cdp.js): only with both values of its API key, and then for Base alone.
-	// It is the one facilitator for Base while it is on; this server's relayer is not a second way (see the EVM block).
-	const cdpKey = { id: c.cdp?.keyId?.trim() ?? '', secret: c.cdp?.keySecret?.trim() ?? '' };
-	if (Boolean(cdpKey.id) !== Boolean(cdpKey.secret)) throw new Error("CDP_API_KEY_ID and CDP_API_KEY_SECRET go together: set both for Coinbase's facilitator on Base, or neither");
-	const cdpGiven = Boolean(c.cdp?.facilitator) || Boolean(cdpKey.id);
-	const cdpOn = cdpGiven && networks.includes(CDP_NETWORK);
-	if (cdpGiven && !cdpOn) log(`CDP_API_KEY_ID is set, but ${CDP_NETWORK} (Base) is not in PAY_NETWORKS: Coinbase's facilitator settles nothing`);
-	if (cdpOn) {
-		facilitators.push(cdpForBase(c.cdp?.facilitator ?? createCdpFacilitator({ keyId: cdpKey.id, keySecret: cdpKey.secret }), log));
-		hosted[CDP_NETWORK] = CDP_FACILITATOR_URL;
-	}
-
-	const server = new x402ResourceServer(facilitators.map((f) => guardFacilitator(f, log)));
-	for (const [network, scheme] of schemes) server.register(/** @type {any} */ (network), scheme);
+	const {
+		server,
+		facilitator,
+		/** The networks and their recipients; the price of each is set per request (below). */
+		offers,
+		relayers,
+		hosted,
+		gasRelayers,
+		cdp: cdpOn,
+		accept
+	} = await createX402({
+		networks,
+		near: { payTo: c.payTo, relayerId: c.relayerId, relayerKey: (short) => nearSecretKey(/** @type {string} */ (c.relayerId), short, c.relayerKey), rpcUrl: c.rpcUrl },
+		evm: { payTo: c.payToEvm, relayerKey: c.evmRelayerKey, rpcUrls: c.evmRpcUrls, alchemyKey: c.evmRelayerAlchemyKey || c.alchemyKey },
+		hedera: c.hedera,
+		cdp: c.cdp,
+		reasons: ONCHAIN_REASONS,
+		timeoutSeconds: timeout,
+		log
+	});
 	if (c.hedera?.onSettled && hosted[HEDERA_MAINNET]) {
 		const onSettled = c.hedera.onSettled;
 		// After the money moved: tell the ledger, without the payer, and do not make the payer wait for it.
@@ -377,55 +285,10 @@ export async function createPaywall(c) {
 		});
 	}
 
-	for (const network of networks.filter((n) => NETWORKS[/** @type {keyof typeof NETWORKS} */ (n)].family === 'near')) {
-		if (!c.payTo) throw new Error(`${network} needs PAY_TO (the NEAR account that receives the USDC)`);
-		if (!c.relayerId) throw new Error(`${network} needs RELAYER_ACCOUNT_ID (pays the gas of the payment)`);
-		const short = /** @type {'mainnet' | 'testnet'} */ (network.split(':')[1]);
-		const secretKey = await nearSecretKey(c.relayerId, short, c.relayerKey);
-		const rpcUrls = c.rpcUrl ? { [network]: c.rpcUrl } : undefined;
-		const signer = createFacilitatorNearSigner({ relayers: [{ accountId: c.relayerId, secretKey }], rpcUrls });
-		facilitator.register(/** @type {any} */ (network), new NearFacilitatorScheme(signer));
-		server.register(/** @type {any} */ (network), new NearServerScheme());
-		offers.push({ network, payTo: c.payTo });
-		relayers[network] = c.relayerId;
-	}
-
-	/** The EVM relayer per network, for relayer-watch.js. @type {import('./relayer-watch.js').Relayer[]} */
-	const gasRelayers = [];
-	const evm = networks.filter((n) => NETWORKS[/** @type {keyof typeof NETWORKS} */ (n)].family === 'evm');
-	if (evm.length) {
-		if (!c.payToEvm || !/^0x[0-9a-fA-F]{40}$/.test(c.payToEvm)) throw new Error(`${evm.join(', ')} need PAY_TO_EVM (the 0x address that receives the USDC, on Filecoin the USDFC)`);
-		// A network a hosted facilitator settles (Base with Coinbase's, cdp.js) needs no relayer here and gets none:
-		// one payment has one facilitator, so a payment the hosted one declined is never settled by this server instead.
-		const own = evm.filter((n) => !hosted[n]);
-		if (own.length && (!c.evmRelayerKey || !/^0x[0-9a-fA-F]{64}$/.test(c.evmRelayerKey))) throw new Error(`${own.join(', ')} need EVM_RELAYER_KEY (0x private key of the account that pays the gas)`);
-		const [{ createWalletClient, http, publicActions }, chains, { privateKeyToAccount }] = own.length ? await Promise.all([import('viem'), import('viem/chains'), import('viem/accounts')]) : [/** @type {any} */ ({}), /** @type {any} */ ({}), /** @type {any} */ ({})];
-		const account = own.length ? privateKeyToAccount(/** @type {`0x${string}`} */ (c.evmRelayerKey)) : null;
-		for (const network of evm) {
-			const meta = /** @type {{ chain: 'base' | 'mainnet' | 'filecoin', alchemy?: string, token?: typeof USDFC }} */ (NETWORKS[/** @type {'eip155:8453' | 'eip155:1' | 'eip155:314'} */ (network)]);
-			const scheme = new EvmServerScheme();
-			// A network whose dollar is another token than x402's default USDC (Filecoin: USDFC, 1:1).
-			const token = meta.token;
-			if (token) scheme.registerMoneyParser(async (amount, n) => (n === network ? { amount: toUnits(String(amount), token.decimals), asset: token.address, extra: { name: token.name, version: token.version } } : null));
-			server.register(/** @type {any} */ (network), scheme);
-			offers.push({ network, payTo: c.payToEvm });
-			if (!account || hosted[network]) continue;
-			const chain = chains[meta.chain];
-			const relayerAlchemyKey = c.evmRelayerAlchemyKey || c.alchemyKey;
-			const rpc = c.evmRpcUrls?.[network] ?? (relayerAlchemyKey && meta.alchemy ? `https://${meta.alchemy}.g.alchemy.com/v2/${relayerAlchemyKey}` : undefined);
-			const client = createWalletClient({ account, chain, transport: http(rpc) }).extend(publicActions);
-			const signer = toFacilitatorEvmSigner(/** @type {any} */ (client));
-			facilitator.register(/** @type {any} */ (network), new EvmFacilitatorScheme(signer));
-			relayers[network] = account.address;
-			// Its gas, read by relayer-watch.js: the public address only, through the same RPC.
-			gasRelayers.push({ network, name: meta.chain === 'filecoin' ? 'Filecoin' : NETWORKS[/** @type {keyof typeof NETWORKS} */ (network)].name, coin: meta.chain === 'filecoin' ? 'FIL' : 'ETH', address: account.address, balance: () => client.getBalance({ address: account.address }) });
-		}
-	}
-
 	// The price of each request follows the document its body asks for: POST /eigenbeleg is
 	// eigenbelege by default, a subscription kontoauszug; "beide" costs the sum.
-	/** @param {{ network: string, payTo: string }} o @param {(context: any) => string} price */
-	const exact = (o, price) => ({ scheme: 'exact', price, network: o.network, payTo: o.payTo, maxTimeoutSeconds: timeout });
+	/** @param {{ network: string }} o @param {(context: any) => string} price */
+	const exact = (o, price) => accept(o.network, price);
 	// The order of a 402's offers: as the networks were configured; with Coinbase's facilitator on, Base first.
 	// Coinbase's validator judged the route by its first offer alone (tried on 28 December 2026), and a client that can pay on several networks and
 	// states no preference takes the first, so the route's payments reach the facilitator that lists it.
@@ -536,14 +399,6 @@ export const TESTNET_DESCRIPTION = 'TESTNET, test only, no value: an Eigenbeleg 
 /** A NEAR testnet account: named (….testnet) or implicit (64 hex). */
 const TESTNET_ACCOUNT = /^([a-z0-9_-]+\.)*[a-z0-9_-]+\.testnet$|^[0-9a-f]{64}$/;
 
-/** Hedera on the test route: the network, its facilitator, and what the 402 and GET / call its assets. */
-export const HEDERA_TESTNET = 'hedera:testnet';
-/** Blocky402's hosted testnet facilitator: no API key, it pays the transaction fee (https://blocky402.com/docs/). */
-export const HEDERA_TESTNET_FACILITATOR = 'https://api.testnet.blocky402.com';
-/** A Hedera account as shard.realm.num; an alias is refused (the facilitator's default policy). */
-const HEDERA_ACCOUNT = /^0\.0\.[1-9]\d{0,17}$/;
-const TEST_HOST = /testnet|localhost|127\.0\.0\.1/i;
-
 /**
  * A USD price in tinybars at a fixed test rate: "$0.005" at 10 HBAR per USD → "5000000".
  * Testnet HBAR has no value, so the rate is a setting, not a market price.
@@ -605,59 +460,50 @@ export async function createTestnetPaywall(c) {
 	const hedera = c.hedera?.payTo ? c.hedera : null;
 	if (!c.payTo && !hedera) return null;
 	keepSecret(c.rpcUrl);
-	const log = c.log ?? ((/** @type {string} */ l) => console.log(l));
-	const timeout = c.timeoutSeconds ?? 300;
-	/** @type {any[]} */
-	const facilitators = [];
-	const register = [];
+	const NEAR = 'near:testnet';
+	if (c.payTo) {
+		if (!TESTNET_ACCOUNT.test(c.payTo)) throw new Error('TESTNET_PAY_TO must be a NEAR testnet account (….testnet)');
+		if (!c.relayerId || !TESTNET_ACCOUNT.test(c.relayerId)) throw new Error('the test route needs TESTNET_RELAYER_ACCOUNT_ID, a NEAR testnet account (….testnet) that pays the gas');
+		if (c.rpcUrl && !/testnet/i.test(c.rpcUrl)) throw new Error('TESTNET_NEAR_RPC_URL must be a NEAR testnet RPC');
+	}
+	const { server, hosted, accept } = await createX402({
+		networks: [...(c.payTo ? [NEAR] : []), ...(hedera ? [HEDERA_TESTNET] : [])],
+		near: { payTo: c.payTo, relayerId: c.relayerId, relayerKey: (short) => nearSecretKey(/** @type {string} */ (c.relayerId), short, c.relayerKey), rpcUrl: c.rpcUrl },
+		hedera: hedera ? { payTo: hedera.payTo, facilitatorUrl: hedera.facilitatorUrl, facilitator: hedera.facilitator } : undefined,
+		reasons: ONCHAIN_REASONS,
+		timeoutSeconds: c.timeoutSeconds ?? 300,
+		log: c.log
+	});
 	/** @type {any[]} */
 	const accepts = [];
 	/** @type {Record<string, unknown>[]} */
 	const offers = [];
 
 	if (c.payTo) {
-		const network = 'near:testnet';
-		if (!TESTNET_ACCOUNT.test(c.payTo)) throw new Error('TESTNET_PAY_TO must be a NEAR testnet account (….testnet)');
-		if (!c.relayerId || !TESTNET_ACCOUNT.test(c.relayerId)) throw new Error('the test route needs TESTNET_RELAYER_ACCOUNT_ID, a NEAR testnet account (….testnet) that pays the gas');
-		if (c.rpcUrl && !/testnet/i.test(c.rpcUrl)) throw new Error('TESTNET_NEAR_RPC_URL must be a NEAR testnet RPC');
-		const secretKey = await nearSecretKey(c.relayerId, 'testnet', c.relayerKey);
-		const facilitator = new x402Facilitator();
-		const signer = createFacilitatorNearSigner({ relayers: [{ accountId: c.relayerId, secretKey }], rpcUrls: c.rpcUrl ? { [network]: c.rpcUrl } : undefined });
-		facilitator.register(/** @type {any} */ (network), new NearFacilitatorScheme(signer));
-		facilitators.push({ verify: (/** @type {any} */ p, /** @type {any} */ r) => facilitator.verify(p, r), settle: (/** @type {any} */ p, /** @type {any} */ r) => facilitator.settle(p, r), getSupported: async () => facilitator.getSupported() });
-		register.push(/** @type {const} */ ([network, new NearServerScheme()]));
 		// The published prices, by the body's document, as on POST /eigenbeleg.
-		accepts.push({ scheme: 'exact', price: (/** @type {any} */ context) => priceFor(network, documentIn(context)), network, payTo: c.payTo, maxTimeoutSeconds: timeout });
-		const meta = NETWORKS[network];
-		offers.push({ network, name: meta.name, asset: meta.asset, price: priceFor(network), prices: perDocument((d) => priceFor(network, d)), payTo: c.payTo, relayer: c.relayerId, gasless: true });
+		accepts.push(accept(NEAR, (/** @type {any} */ context) => priceFor(NEAR, documentIn(context))));
+		const meta = NETWORKS[NEAR];
+		offers.push({ network: NEAR, name: meta.name, asset: meta.asset, price: priceFor(NEAR), prices: perDocument((d) => priceFor(NEAR, d)), payTo: c.payTo, relayer: c.relayerId, gasless: true });
 	}
 
 	if (hedera) {
 		const network = HEDERA_TESTNET;
-		const payTo = /** @type {string} */ (hedera.payTo);
-		if (!HEDERA_ACCOUNT.test(payTo)) throw new Error('TESTNET_HEDERA_PAY_TO must be a Hedera account id (0.0.x)');
-		const url = hedera.facilitatorUrl ?? HEDERA_TESTNET_FACILITATOR;
-		if (!/^https?:\/\//.test(url) || !TEST_HOST.test(url)) throw new Error('TESTNET_HEDERA_FACILITATOR_URL must be a testnet facilitator (its host names testnet)');
 		const rate = hedera.hbarPerUsd;
 		if (rate !== undefined) tinybarsFor('$1', rate);
-		const [{ HTTPFacilitatorClient }, { ExactHederaScheme }, { HBAR_ASSET_ID, HEDERA_TESTNET_USDC }] = await Promise.all([import('@x402/core/server'), import('@x402/hedera/exact/server'), import('@x402/hedera')]);
-		facilitators.push(hedera.facilitator ?? new HTTPFacilitatorClient({ url }));
-		// "$0.005" becomes the network's default USD asset, testnet USDC; the scheme adds the
-		// facilitator's fee payer (GET /supported) to every offer.
-		register.push(/** @type {const} */ ([network, new ExactHederaScheme()]));
 		const usd = (/** @type {import('@eigenbeleg/pipeline/prices').Document} */ d) => priceFor(network, d);
-		accepts.push({ scheme: 'exact', price: (/** @type {any} */ context) => usd(documentIn(context)), network, payTo, maxTimeoutSeconds: timeout });
-		const shared = { network, name: 'Hedera testnet', payTo, facilitator: url, gasless: true };
-		offers.push({ ...shared, asset: `USDC (HTS token ${HEDERA_TESTNET_USDC}, testnet)`, price: usd('eigenbelege'), prices: perDocument(usd) });
+		accepts.push(accept(network, (/** @type {any} */ context) => usd(documentIn(context))));
+		const { name, asset } = TEST_NETWORKS[network];
+		const shared = { network, name, payTo: hedera.payTo, facilitator: hosted[network], gasless: true };
+		offers.push({ ...shared, asset, price: usd('eigenbelege'), prices: perDocument(usd) });
 		if (rate !== undefined) {
+			const { HBAR_ASSET_ID } = await import('@x402/hedera');
 			const hbar = (/** @type {import('@eigenbeleg/pipeline/prices').Document} */ d) => tinybarsFor(usd(d), rate);
-			accepts.push({ scheme: 'exact', price: (/** @type {any} */ context) => ({ amount: hbar(documentIn(context)), asset: HBAR_ASSET_ID }), network, payTo, maxTimeoutSeconds: timeout });
+			accepts.push(accept(network, (/** @type {any} */ context) => ({ amount: hbar(documentIn(context)), asset: HBAR_ASSET_ID })));
 			const inHbar = (/** @type {string} */ tinybars) => `${Number(tinybars) / 1e8} HBAR`;
 			offers.push({ ...shared, asset: `HBAR (testnet, asset ${HBAR_ASSET_ID}; amounts in tinybars)`, price: inHbar(hbar('eigenbelege')), prices: perDocument((d) => inHbar(hbar(d))), rate: `${rate} testnet HBAR per USD, a fixed test rate` });
 		}
 	}
 
-	const server = new x402ResourceServer(facilitators.map((f) => guardFacilitator(f, log)));
 	if (hedera?.onSettled) {
 		const onSettled = hedera.onSettled;
 		// After the money moved: tell the ledger, and do not make the payer wait for it.
@@ -669,7 +515,6 @@ export async function createTestnetPaywall(c) {
 				.catch(() => {});
 		});
 	}
-	for (const [network, scheme] of register) server.register(/** @type {any} */ (network), /** @type {any} */ (scheme));
 	return {
 		middleware: /** @type {any} */ (paymentMiddleware(/** @type {any} */ ({ [TESTNET_ROUTE]: { accepts, description: TESTNET_DESCRIPTION, mimeType: 'application/pdf' } }), server)),
 		info: { mode: 'x402', testnet: true, endpoint: TESTNET_ROUTE, accepts: offers }

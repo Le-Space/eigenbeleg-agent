@@ -12,8 +12,8 @@ import { join } from 'node:path';
 import { KeyPair } from '@near-js/crypto';
 import { fixedRates } from '@le-space/eigenbeleg';
 import { coinPriceFor } from '@eigenbeleg/pipeline/prices';
-import { DOICHAIN, PaymentError, addressOfKey, broadcast, buildPayment, receiveAddresses } from '@eigenbeleg/onchain-pay';
-import { fakeChain, fakeKey } from '@eigenbeleg/onchain-pay/testing';
+import { DOICHAIN, PaymentError, addressOfKey, broadcast, buildPayment, receiveAddresses } from '@le-space/pay';
+import { fakeChain, fakeKey } from '@le-space/pay/testing';
 
 import { createApp } from '../src/app.js';
 import { ORDER_SECONDS, REDEEM_SECONDS, SCHEME, SWITCHED_OFF, createOnchain, pendingPayments, createOrderStore, createPaymentStore, memoryOrders, memoryPaymentStore, requestHash } from '../src/onchain.js';

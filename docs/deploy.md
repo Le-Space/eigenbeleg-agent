@@ -110,7 +110,7 @@ By itself this API is its own x402 facilitator on NEAR, Base, Ethereum and Filec
 
 The 402 says what the route takes (the `bazaar` discovery extension), and `/openapi.json` and `/llms.txt` describe the API. A catalogue such as the x402 Bazaar lists a route when a facilitator that keeps one settles a payment for it; an instance that settles all its own payments is in no such catalogue.
 
-**The x402 Bazaar (Coinbase, shown at [agentic.market](https://agentic.market)).** With `CDP_API_KEY_ID` and `CDP_API_KEY_SECRET` the instance has Coinbase's facilitator settle its payments on Base ([`apps/api/src/cdp.js`](../apps/api/src/cdp.js)); shipped, and off until both are set. What that changes:
+**The x402 Bazaar (Coinbase, shown at [agentic.market](https://agentic.market)).** With `CDP_API_KEY_ID` and `CDP_API_KEY_SECRET` the instance has Coinbase's facilitator settle its payments on Base (`cdp.js` of `@le-space/pay/x402`); shipped, and off until both are set. What that changes:
 
 - **Base only.** Coinbase's facilitator knows Base, Polygon, Arbitrum, Monad, World and Solana, none of NEAR, Hedera, Filecoin or Ethereum mainnet; those keep their facilitator. Of all Coinbase supports, the server registers `exact` on `eip155:8453` and nothing else.
 - **Coinbase sees and screens those payments.** With each payment on Base it gets the payer's signed EIP-3009 authorization (paying address, recipient, amount), the route's URL and description and the 402's discovery metadata; never the request's body. It checks the paying and the receiving address against sanctions lists and transaction-risk signals (OFAC, KYT) and may decline; nothing moves on chain then, the payer gets a 402 with the reason code (`kyt_risk_detected`), and the 402's other networks remain.

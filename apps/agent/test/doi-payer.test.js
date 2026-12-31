@@ -10,8 +10,8 @@ import { join } from 'node:path';
 
 import { KeyPair } from '@near-js/crypto';
 import { fixedRates } from '@le-space/eigenbeleg';
-import { DOICHAIN, addressOfKey, receiveAddresses } from '@eigenbeleg/onchain-pay';
-import { fakeChain, fakeKey } from '@eigenbeleg/onchain-pay/testing';
+import { DOICHAIN, addressOfKey, receiveAddresses } from '@le-space/pay';
+import { fakeChain, fakeKey } from '@le-space/pay/testing';
 
 import { createApp } from '../../api/src/app.js';
 import { memoryOrders, memoryPaymentStore } from '../../api/src/onchain.js';
